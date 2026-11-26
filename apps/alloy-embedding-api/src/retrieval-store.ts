@@ -304,6 +304,20 @@ export async function buildEmbeddingReadinessReport(): Promise<EmbeddingReadines
       pooling: 'mean',
       normalize: true,
     });
+    if (
+      isProductionRuntime(process.env, ['AEF_ENV']) &&
+      (!result.execution ||
+        result.execution.modelRevision !== selection.modelRevision ||
+        result.execution.artifactSetDigest !== selection.artifactSetDigest ||
+        result.execution.promotionState !== selection.promotionState)
+    ) {
+      return {
+        ready: false,
+        backendId: selection.backendId,
+        model: selection.model,
+        detail: 'inference contract did not return the admitted immutable artifact identity',
+      };
+    }
     return {
       ready: true,
       backendId: selection.backendId,

@@ -135,6 +135,11 @@ describe('embedding backend readiness', () => {
       backendId: 'external-http',
       model: 'BAAI/bge-m3',
       detail: 'inference contract verified',
+      execution: {
+        modelRevision: MODEL_REVISION,
+        artifactSetDigest: ARTIFACT_SET_DIGEST,
+        promotionState: 'QUALIFIED',
+      },
     });
     expect(fetchMock).toHaveBeenCalledWith(
       'https://embed.example.test/aef/embed',
