@@ -223,6 +223,26 @@ describe('retrieval storage admission', () => {
       detail: expect.stringContaining('reachability is verified by requests'),
     });
   });
+
+  it('rejects non-PostgreSQL production database URLs', () => {
+    for (const DATABASE_URL of ['sqlite:///tmp/aef.db', 'pglite://./aef', 'not-a-database-url']) {
+      expect(() =>
+        resolveRetrievalStoreBackend({
+          NODE_ENV: 'production',
+          DATABASE_URL,
+        }),
+      ).toThrowError(/PostgreSQL DATABASE_URL/);
+    }
+  });
+
+  it('rejects non-PostgreSQL URLs when pgvector is explicitly configured', () => {
+    expect(() =>
+      resolveRetrievalStoreBackend({
+        DATABASE_URL: 'sqlite:///tmp/aef.db',
+        AEF_STORE_BACKEND: 'pgvector',
+      }),
+    ).toThrowError(/PostgreSQL DATABASE_URL/);
+  });
 });
 
 describe('aggregate API readiness', () => {

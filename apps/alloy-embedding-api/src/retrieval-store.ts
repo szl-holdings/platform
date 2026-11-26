@@ -56,6 +56,16 @@ function firstNonBlank(...values: Array<string | undefined>): string | undefined
   return undefined;
 }
 
+function isPostgresDatabaseUrl(value: string | undefined): boolean {
+  if (!value) return false;
+  try {
+    const protocol = new URL(value).protocol;
+    return protocol === 'postgres:' || protocol === 'postgresql:';
+  } catch {
+    return false;
+  }
+}
+
 function resolveExternalEmbeddingUrl(env: NodeJS.ProcessEnv = process.env): string | undefined {
   return firstNonBlank(env.SUBSTRATE_EMBED_URL, env.HF_EMBED_URL);
 }
@@ -140,16 +150,23 @@ export function resolveRetrievalStoreBackend(
     );
   }
 
-  const hasDatabase = Boolean(env.DATABASE_URL?.trim());
+  const databaseUrl = firstNonBlank(env.DATABASE_URL);
+  const hasDatabase = Boolean(databaseUrl);
+  const hasPostgresDatabase = isPostgresDatabaseUrl(databaseUrl);
   if (configured === 'pgvector' && !hasDatabase) {
     throw new RetrievalStoreConfigurationError(
       'DATABASE_URL is required when AEF_STORE_BACKEND=pgvector',
     );
   }
+  if (configured === 'pgvector' && !hasPostgresDatabase) {
+    throw new RetrievalStoreConfigurationError(
+      'AEF_STORE_BACKEND=pgvector requires a PostgreSQL DATABASE_URL',
+    );
+  }
   if (isProductionRuntime(env, ['AEF_ENV'])) {
-    if (configured === 'in-memory' || !hasDatabase) {
+    if (configured === 'in-memory' || !hasPostgresDatabase) {
       throw new RetrievalStoreConfigurationError(
-        'Production hybrid retrieval requires DATABASE_URL and does not admit the in-memory store',
+        'Production hybrid retrieval requires a PostgreSQL DATABASE_URL and does not admit SQLite, PGlite, or in-memory storage',
       );
     }
     return 'pgvector';

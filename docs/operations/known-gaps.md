@@ -1,5 +1,13 @@
 # SZL Holdings â€” Known Gaps Register (Security & Operations)
 
+### AEF-POSTGRES-ADMISSION-20261126 - source gate repaired
+
+- Status: source-level repair applied in `apps/alloy-embedding-api`.
+- Production retrieval admission now requires a PostgreSQL connection URL and rejects SQLite, PGlite, malformed URLs, and the in-memory store. Explicit `pgvector` configuration has the same URL requirement.
+- Focused regression coverage was added to `apps/alloy-embedding-api/src/__tests__/readiness.test.ts`.
+- Remaining boundary: this does not prove database reachability, migration state, durable evidence-ledger storage, receipt publication, deployment identity, or production traffic. Cloud validation remains required.
+
+
 ### AGENTIC-PROBE-20261111 — candidate endpoint-liveness correction
 
 - Status: source candidate; deployment and inference readiness remain unverified.
