@@ -1,0 +1,186 @@
+import { createHash } from 'node:crypto';
+import { createRequire } from 'node:module';
+import type { EvidenceEntry } from './types.js';
+import { EvidenceEntrySchema } from './types.js';
+import type { LedgerStore } from './store.js';
+
+interface PgQueryResult {
+  rows: Array<Record<string, unknown>>;
+  rowCount?: number | null;
+}
+
+interface PgClientLike {
+  query(sql: string, params?: unknown[]): Promise<PgQueryResult>;
+  release(): void;
+}
+
+interface PgPoolLike {
+  connect(): Promise<PgClientLike>;
+  end(): Promise<void>;
+}
+
+const require = createRequire(import.meta.url);
+const CHAIN_LOCK_KEY = 'aef_evidence_ledger';
+
+function createPool(connectionString: string): PgPoolLike {
+  let pg: { Pool: new (config: { connectionString: string }) => PgPoolLike };
+  try {
+    pg = require('pg') as typeof pg;
+  } catch {
+    throw new Error(
+      "The 'pg' package is required for the production AEF evidence ledger. " +
+        'Install the optional Postgres dependency before enabling production routes.',
+    );
+  }
+  return new pg.Pool({ connectionString });
+}
+
+function canonicalize(value: unknown): string {
+  if (value === undefined) return 'null';
+  if (value === null || typeof value !== 'object') return JSON.stringify(value);
+  if (Array.isArray(value)) return `[${value.map(canonicalize).join(',')}]`;
+  const object = value as Record<string, unknown>;
+  return `{${Object.keys(object)
+    .sort()
+    .filter((key) => object[key] !== undefined)
+    .map((key) => `${JSON.stringify(key)}:${canonicalize(object[key])}`)
+    .join(',')}}`;
+}
+
+function digestEntry(entry: EvidenceEntry): string {
+  return createHash('sha256').update(canonicalize(entry), 'utf8').digest('hex');
+}
+
+function matchesQuery(entry: EvidenceEntry, options: Parameters<LedgerStore['query']>[0]): boolean {
+  if (options.requestId !== undefined && entry.requestId !== options.requestId) return false;
+  if (options.tenantId !== undefined && entry.tenantId !== options.tenantId) return false;
+  if (options.profileId !== undefined && entry.profileId !== options.profileId) return false;
+  if (options.sourceId !== undefined && entry.sourceId !== options.sourceId) return false;
+  if (options.policyAllow !== undefined && entry.policyAllow !== options.policyAllow) return false;
+  if (options.after !== undefined && entry.requestedAt < options.after) return false;
+  if (options.before !== undefined && entry.requestedAt > options.before) return false;
+  return true;
+}
+
+/**
+ * Postgres-backed AEF evidence ledger.
+ *
+ * appendAsync is the production write path. It serializes the chain, records
+ * the canonical entry digest, and refuses an entry-id collision with different
+ * bytes. Synchronous query methods expose the current-process cache for legacy
+ * callers. Durable reads belong in the operational audit query path.
+ */
+export class PostgresLedgerStore implements LedgerStore {
+  private readonly pool: PgPoolLike;
+  private readonly cache = new Map<string, EvidenceEntry>();
+  private readonly insertOrder: string[] = [];
+
+  constructor(connectionString: string, pool?: PgPoolLike) {
+    this.pool = pool ?? createPool(connectionString);
+  }
+
+  append(_entry: EvidenceEntry): never {
+    throw new Error('PostgresLedgerStore requires appendDurable()');
+  }
+
+  async appendAsync(entry: EvidenceEntry): Promise<void> {
+    const parsed = EvidenceEntrySchema.parse(entry);
+    const entryDigest = digestEntry(parsed);
+    const client = await this.pool.connect();
+    try {
+      await client.query('BEGIN');
+      await client.query('SELECT pg_advisory_xact_lock(hashtext($1))', [CHAIN_LOCK_KEY]);
+      const previous = await client.query(
+        'SELECT entry_sha256 FROM aef_evidence_ledger ORDER BY ledger_sequence DESC LIMIT 1 FOR UPDATE',
+      );
+      const previousDigest = previous.rows[0]?.entry_sha256
+        ? String(previous.rows[0].entry_sha256)
+        : null;
+      const nextSequence = await client.query(
+        'SELECT COALESCE(MAX(ledger_sequence), 0) + 1 AS next_sequence FROM aef_evidence_ledger',
+      );
+      const sequence = Number(nextSequence.rows[0]?.next_sequence ?? 1);
+      const inserted = await client.query(
+        `INSERT INTO aef_evidence_ledger
+           (ledger_sequence, entry_id, request_id, tenant_id, entry_json, entry_sha256, previous_sha256)
+         VALUES ($1, $2, $3, $4, $5::jsonb, $6, $7)
+         ON CONFLICT (entry_id) DO NOTHING
+         RETURNING entry_id`,
+        [sequence, parsed.entryId, parsed.requestId, parsed.tenantId, JSON.stringify(parsed), entryDigest, previousDigest],
+      );
+      if ((inserted.rowCount ?? 0) === 0) {
+        const existing = await client.query(
+          'SELECT entry_sha256 FROM aef_evidence_ledger WHERE entry_id = $1',
+          [parsed.entryId],
+        );
+        if (String(existing.rows[0]?.entry_sha256 ?? '') !== entryDigest) {
+          throw new Error(`Evidence ledger entry collision: ${parsed.entryId}`);
+        }
+      }
+      await client.query('COMMIT');
+      if (!this.cache.has(parsed.entryId)) this.insertOrder.push(parsed.entryId);
+      this.cache.set(parsed.entryId, parsed);
+    } catch (error) {
+      await client.query('ROLLBACK').catch(() => undefined);
+      throw error;
+    } finally {
+      client.release();
+    }
+  }
+
+  get(entryId: string): EvidenceEntry | undefined {
+    return this.cache.get(entryId);
+  }
+
+  query(options: Parameters<LedgerStore['query']>[0]): EvidenceEntry[] {
+    const { limit = 100, offset = 0 } = options;
+    return this.insertOrder
+      .map((id) => this.cache.get(id))
+      .filter((entry): entry is EvidenceEntry => entry !== undefined && matchesQuery(entry, options))
+      .slice(offset, offset + limit);
+  }
+
+  count(): number {
+    return this.cache.size;
+  }
+
+  clear(): never {
+    throw new Error('PostgresLedgerStore is append-only');
+  }
+
+  async probe(): Promise<void> {
+    const client = await this.pool.connect();
+    try {
+      const result = await client.query(
+        `SELECT 1
+           FROM information_schema.tables
+          WHERE table_schema = 'public'
+            AND table_name = 'aef_evidence_ledger'`,
+      );
+      if ((result.rowCount ?? 0) !== 1) {
+        throw new Error(
+          'AEF evidence ledger migration is missing. Apply packages/db-migrations/sql/0002_aef_evidence_ledger.sql',
+        );
+      }
+      await client.query(
+        `SELECT entry_sha256, previous_sha256
+           FROM aef_evidence_ledger
+          ORDER BY ledger_sequence DESC
+          LIMIT 1`,
+      );
+    } finally {
+      client.release();
+    }
+  }
+
+  close(): Promise<void> {
+    return this.pool.end();
+  }
+}
+
+export function createPostgresLedgerStore(connectionString = process.env.DATABASE_URL): PostgresLedgerStore {
+  if (!connectionString?.trim()) {
+    throw new Error('DATABASE_URL is required for the production AEF evidence ledger');
+  }
+  return new PostgresLedgerStore(connectionString.trim());
+}

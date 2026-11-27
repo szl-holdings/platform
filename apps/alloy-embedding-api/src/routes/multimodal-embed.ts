@@ -1,6 +1,5 @@
 import { randomUUID } from 'node:crypto';
 import { isProductionRuntime, MultimodalEmbedRequestSchema } from '@workspace/aef-contracts';
-import { defaultLedgerStore } from '@workspace/aef-evidence-ledger';
 import { PolicyEngine } from '@workspace/aef-policy-guard';
 import {
   MultimodalHttpEmbeddingClient,
@@ -9,7 +8,10 @@ import {
   OVIS_OMNI_REVISION,
 } from '@workspace/alloy-embed-worker';
 import { type IRouter, type Request, type RequestHandler, type Response, Router } from 'express';
-import { evidenceLedgerRuntimeAdmission } from '../evidence-ledger-runtime.js';
+import {
+  appendEvidenceLedgerEntry,
+  evidenceLedgerRuntimeAdmission,
+} from '../evidence-ledger-runtime.js';
 import { logger } from '../middleware/logger.js';
 import { errorBudgetCounter } from '../middleware/prometheus.js';
 import { enforceTenantRequestConsistency } from '../middleware/tenant.js';
@@ -170,7 +172,7 @@ multimodalEmbedRouter.post(
     }
 
     const completedAt = new Date().toISOString();
-    const evidenceEntries = result.vectors.map((vector, index) => {
+    const evidenceEntries = await Promise.all(result.vectors.map(async (vector, index) => {
       const entry = {
         entryId: randomUUID(),
         requestId: body.requestId,
@@ -199,9 +201,9 @@ multimodalEmbedRouter.post(
         completedAt,
         scoreBreakdown: { itemIndex: index },
       };
-      defaultLedgerStore.append(entry);
+      await appendEvidenceLedgerEntry(entry);
       return entry;
-    });
+    }));
 
     const processingMs = Date.now() - start;
     res.status(200).json({

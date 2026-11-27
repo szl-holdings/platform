@@ -2,6 +2,7 @@ import type { EvidenceEntry, LedgerQueryOptions } from './types.js';
 
 export interface LedgerStore {
   append(entry: EvidenceEntry): void;
+  appendAsync?(entry: EvidenceEntry): Promise<void>;
   get(entryId: string): EvidenceEntry | undefined;
   query(options: LedgerQueryOptions): EvidenceEntry[];
   count(): number;
@@ -75,6 +76,14 @@ export class MutableLedgerStore implements LedgerStore {
   }
 
   append(entry: EvidenceEntry): void {
+    this.backend.append(entry);
+  }
+
+  async appendAsync(entry: EvidenceEntry): Promise<void> {
+    if (this.backend.appendAsync) {
+      await this.backend.appendAsync(entry);
+      return;
+    }
     this.backend.append(entry);
   }
   get(entryId: string): EvidenceEntry | undefined {

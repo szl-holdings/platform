@@ -1,10 +1,12 @@
 import { randomUUID } from 'node:crypto';
 import { type EmbeddingExecutionReceipt, EmbedRequestSchema } from '@workspace/aef-contracts';
-import { defaultLedgerStore } from '@workspace/aef-evidence-ledger';
 import { PolicyEngine } from '@workspace/aef-policy-guard';
 import { embedTextsWithReceipt } from '@workspace/alloy-embed-worker';
 import { type IRouter, type Request, type RequestHandler, type Response, Router } from 'express';
-import { evidenceLedgerRuntimeAdmission } from '../evidence-ledger-runtime.js';
+import {
+  appendEvidenceLedgerEntry,
+  evidenceLedgerRuntimeAdmission,
+} from '../evidence-ledger-runtime.js';
 import { logger } from '../middleware/logger.js';
 import { errorBudgetCounter } from '../middleware/prometheus.js';
 import { enforceTenantRequestConsistency } from '../middleware/tenant.js';
@@ -122,7 +124,7 @@ embedRouter.post('/v1/embed', (async (req: Request, res: Response) => {
     supportedModalities: ['text'],
   };
 
-  const evidenceEntries = body.texts.map((_text, index) => {
+  const evidenceEntries = await Promise.all(body.texts.map(async (_text, index) => {
     const entry = {
       entryId: randomUUID(),
       requestId: body.requestId,
@@ -149,9 +151,9 @@ embedRouter.post('/v1/embed', (async (req: Request, res: Response) => {
       requestedAt,
       completedAt,
     };
-    defaultLedgerStore.append(entry);
+    await appendEvidenceLedgerEntry(entry);
     return entry;
-  });
+  }));
 
   res.status(200).json({
     requestId: body.requestId,

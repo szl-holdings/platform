@@ -1,4 +1,9 @@
 import { isProductionRuntime } from '@workspace/aef-contracts';
+import {
+  createPostgresLedgerStore,
+  defaultLedgerStore,
+  type EvidenceEntry,
+} from '@workspace/aef-evidence-ledger';
 import type { NextFunction, Request, Response } from 'express';
 
 export const EVIDENCE_LEDGER_HOLD_CODE = 'EVIDENCE_LEDGER_DURABILITY_REQUIRED';
@@ -6,9 +11,9 @@ export const EVIDENCE_LEDGER_HOLD_CODE = 'EVIDENCE_LEDGER_DURABILITY_REQUIRED';
 export interface EvidenceLedgerRuntimeAdmission {
   ready: boolean;
   promotionState: 'DEVELOPMENT' | 'EVALUATION_HOLD';
-  backend: 'in-memory';
-  durable: false;
-  tamperEvident: false;
+  backend: 'in-memory' | 'postgres';
+  durable: boolean;
+  tamperEvident: boolean;
   detail: string;
   blockers: readonly string[];
 }
@@ -19,26 +24,49 @@ const EVIDENCE_LEDGER_BLOCKERS = [
   'no durable production ledger backend is configured and probed',
 ] as const;
 
+let productionLedgerReady = false;
+
 /**
- * No checked-in backend currently satisfies the production evidence contract.
- * In particular, the filesystem JSONL adapter is mutable and not hash-chained,
- * so an environment flag cannot promote it into an authoritative ledger.
+ * Production admission is granted only after the Postgres backend has probed
+ * the forward-only ledger migration. Development keeps the process-local store.
  */
 export function resolveEvidenceLedgerRuntimeAdmission(
   env: NodeJS.ProcessEnv = process.env,
 ): EvidenceLedgerRuntimeAdmission {
   const production = isProductionRuntime(env, ['AEF_ENV']);
+  const durable = production && productionLedgerReady;
   return {
-    ready: !production,
-    promotionState: production ? 'EVALUATION_HOLD' : 'DEVELOPMENT',
-    backend: 'in-memory',
-    durable: false,
-    tamperEvident: false,
-    detail: production
+    ready: !production || durable,
+    promotionState: production && !durable ? 'EVALUATION_HOLD' : 'DEVELOPMENT',
+    backend: durable ? 'postgres' : 'in-memory',
+    durable,
+    tamperEvident: durable,
+    detail: production && !durable
       ? 'Production evidence writes are held until a durable tamper-evident ledger exists'
-      : 'Development-only process-local evidence ledger',
-    blockers: EVIDENCE_LEDGER_BLOCKERS,
+      : durable
+        ? 'Postgres evidence ledger is initialized and probed'
+        : 'Development-only process-local evidence ledger',
+    blockers: durable ? [] : EVIDENCE_LEDGER_BLOCKERS,
   };
+}
+
+export async function initializeEvidenceLedgerRuntime(
+  env: NodeJS.ProcessEnv = process.env,
+): Promise<void> {
+  if (!isProductionRuntime(env, ['AEF_ENV'])) return;
+  const backend = createPostgresLedgerStore(env.DATABASE_URL);
+  try {
+    await backend.probe();
+    defaultLedgerStore.setBackend(backend);
+    productionLedgerReady = true;
+  } catch (error) {
+    await backend.close().catch(() => undefined);
+    throw error;
+  }
+}
+
+export async function appendEvidenceLedgerEntry(entry: EvidenceEntry): Promise<void> {
+  await defaultLedgerStore.appendAsync(entry);
 }
 
 /** Fail before inference/retrieval so a held request mints no evidence IDs. */
