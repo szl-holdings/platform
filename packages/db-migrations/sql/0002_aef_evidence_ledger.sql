@@ -26,3 +26,7 @@ CREATE INDEX IF NOT EXISTS aef_evidence_ledger_tenant_idx
 -- owner may still administer the table, while the runtime role is granted only
 -- SELECT and INSERT by the deployment-specific privilege step.
 REVOKE UPDATE, DELETE, TRUNCATE ON aef_evidence_ledger FROM PUBLIC;
+
+-- The production AEF runtime uses the least-privilege database role. Keep
+-- append and audit reads available while leaving destructive mutations denied.
+GRANT SELECT, INSERT ON aef_evidence_ledger TO david_runtime;
