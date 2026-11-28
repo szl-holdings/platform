@@ -40,14 +40,14 @@ the current-tree metrics from whichever commit is checked out.
 | Total packages (`packages/` + `lib/`) | **217** | 164 + 53 |
 | Apps (`apps/`) | **12** | Unique tracked top-level children of `apps/`, including `vertical-cells` |
 | Services (`services/`) | **11** | Unique tracked top-level children of `services/` |
-| Workers (`workers/`) | **5** | Unique tracked top-level children of `workers/` |
+| Workers (`workers/`) | **6** | Unique tracked top-level children of `workers/` |
 | DB schema files | **197** | Tracked `lib/db/src/schema/**/*.ts` files |
 | DB `pgTable` call sites | **1,067** | Source call sites; not a claim about currently provisioned tables |
 | DB migrations (SQL files) | **149** | Tracked `lib/db/drizzle/*.sql` files; duplicate sequence numbers may exist |
 | API route source files | **44** | Non-test files under `apps/`, `services/`, and `artifacts/api-server/` containing a detected Express route declaration |
 | API handler declarations | **334** | Static non-test HTTP method declarations on `app`, `router`, and named Express Router receivers in the current runtime roots |
-| CI workflows | **48** | Permanent tracked `.github/workflows/*.yml` and `*.yaml`, including exact-head screenshot evidence, hosted observability proof, public npm release paths, the frontier receipt-chain gate, and locked Ovis CPU contracts; excludes the retired DCO compatibility workflow |
-| Environment variables (in `.env.example`) | **246** | Lines matching `^[A-Z_]+=` |
+| CI workflows | **51** | Permanent tracked `.github/workflows/*.yml` and `*.yaml`, including exact-head screenshot evidence, hosted observability proof, public npm release paths, the frontier receipt-chain gate, and locked Ovis CPU contracts; excludes the retired DCO compatibility workflow |
+| Environment variables (in `.env.example`) | **247** | Lines matching `^[A-Z_]+=` |
 
 These are source-tree measurements. They do not by themselves prove that a
 service is deployed, reachable, authenticated correctly, or returning HTTP 200.

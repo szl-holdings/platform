@@ -67,14 +67,15 @@
       "computed": "2026-07-25"
     },
     "workers": {
-      "count": 5,
+      "count": 6,
       "command": "Count unique tracked top-level children of workers/",
-      "computed": "2026-07-25",
+      "computed": "2026-11-28",
       "list": [
         "alloy-embed-worker",
         "alloy-rank-worker",
         "alloy-rerank-worker",
         "alloy-vector-worker",
+        "platform-db-gateway",
         "substrate-python"
       ]
     }
@@ -128,17 +129,17 @@
   },
   "ci": {
     "workflows": {
-      "count": 48,
+      "count": 51,
       "command": "Count tracked .github/workflows/*.yml and *.yaml files",
-      "computed": "2026-10-11",
-      "note": "Counts the permanent protected-source workflows after the read-only legacy DCO compatibility workflow was retired. The frontier receipt-chain and locked Ovis CPU contract gates remain included."
+      "computed": "2026-11-28",
+      "note": "Counts the permanent protected-source workflows after the read-only legacy DCO compatibility workflow was retired. The frontier receipt-chain and locked Ovis CPU contract gates remain included. Bumped 48 to 51 on 2026-11-28 for the P0 db-gap workflows (clean-database rebuild, encrypted backup restore drill, hyperdrive data-access gate)."
     }
   },
   "env": {
     "declared_vars": {
-      "count": 246,
+      "count": 247,
       "command": "Count .env.example lines matching ^[A-Z_]+=",
-      "computed": "2026-09-29"
+      "computed": "2026-11-28"
     }
   },
   "mobile": {
