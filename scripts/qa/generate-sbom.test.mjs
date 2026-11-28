@@ -27,7 +27,7 @@ import {
 } from './generate-sbom.js';
 
 const ROOT = fileURLToPath(new URL('../..', import.meta.url));
-const EXPECTED_CURRENT_WORKSPACE_MANIFEST_COUNT = 204;
+const EXPECTED_CURRENT_WORKSPACE_MANIFEST_COUNT = 205;
 
 function sha256(value) {
   return createHash('sha256').update(value).digest('hex');
