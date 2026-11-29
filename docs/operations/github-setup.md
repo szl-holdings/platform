@@ -21,7 +21,7 @@
 | Contributing guide | ✅ `CONTRIBUTING.md` |
 | License | ✅ `LICENSE.md` |
 | Code of Conduct | ✅ `CODE_OF_CONDUCT.md` |
-| CI workflows | 48 workflows measured in `artifacts/SOURCE_OF_TRUTH.json`; current run status must be checked separately |
+| CI workflows | [measured workflow inventory](../../artifacts/SOURCE_OF_TRUTH.json). Check individual runs for current status. |
 | Branch protection | ✅ Applied to both `master` (default) and `main` (1 review, code owners, required checks, strict, no force push, enforce admins) |
 | Repo description + topics | ✅ Applied (description, homepage, 8 topics from task spec) |
 | Merge settings | ✅ Squash-only, auto-delete head branches, auto-merge enabled |

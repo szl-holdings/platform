@@ -28,7 +28,7 @@
 | Artifact directories on disk | 19 |
 | Library packages (lib/) | 51 |
 | Standalone packages (packages/) | 101 |
-| Total packages | 204 (MEASURED; `artifacts/SOURCE_OF_TRUTH.json`) |
+| pnpm workspace packages | [measured workspace inventory](../artifacts/SOURCE_OF_TRUTH.json) (`metrics.monorepo_packages`) |
 
 ### Artifact Registry
 

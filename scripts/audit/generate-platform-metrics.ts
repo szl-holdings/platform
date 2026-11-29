@@ -195,7 +195,7 @@ const md = `# SZL Holdings — Platform Metrics
 | Registered artifacts | ${metrics.architecture.artifacts} |
 | Library packages (lib/) | ${metrics.architecture.lib_packages} |
 | Standalone packages (packages/) | ${metrics.architecture.standalone_packages} |
-| Total packages | ${metrics.architecture.total_packages} |
+| pnpm workspace packages | [measured workspace inventory](../artifacts/SOURCE_OF_TRUTH.json) (\`metrics.monorepo_packages\`) |
 
 ### Artifact Registry
 

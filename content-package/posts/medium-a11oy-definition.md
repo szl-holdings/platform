@@ -154,8 +154,8 @@ SZL Holdings Platform
 | **Backend** | Express 5, Node.js 22 |
 | **Database** | PostgreSQL 16, Drizzle ORM |
 | **AI** | Multi-provider (Anthropic, OpenAI, Gemini, Groq) — policy-governed routing |
-| **Monorepo** | 204 pnpm workspace packages (measured in `artifacts/SOURCE_OF_TRUTH.json`) |
-| **CI/CD** | 48 GitHub Actions workflows (measured) |
+| **Monorepo** | pnpm ([measured workspace inventory](https://github.com/szl-holdings/platform/blob/main/artifacts/SOURCE_OF_TRUTH.json)) |
+| **CI/CD** | GitHub Actions ([measured workflow inventory](https://github.com/szl-holdings/platform/blob/main/artifacts/SOURCE_OF_TRUTH.json)) |
 
 ---
 

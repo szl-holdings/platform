@@ -38,5 +38,5 @@ A bird's-eye view of the platform's command surfaces, decision workflows, and tr
 ## Key Takeaways
 - Real operational depth (442 tables, 1,618 endpoints)
 - AI governance with human-in-the-loop approval
-- Professional engineering discipline (48 CI/CD workflows, measured in `artifacts/SOURCE_OF_TRUTH.json`)
+- GitHub Actions automates CI/CD. The [measured workflow inventory](../../artifacts/SOURCE_OF_TRUTH.json) records its current size.
 - Investor-grade documentation and trust posture
