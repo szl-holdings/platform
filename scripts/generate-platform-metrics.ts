@@ -189,7 +189,6 @@ writeFileSync(registryPath, newContent, 'utf-8');
 
 // Regenerate docs/platform-facts.md from computed values
 const today = new Date().toISOString().split('T')[0];
-const totalPackages = structural.packageCount + structural.libCount;
 const docsMarkdown = `# Platform Facts
 
 **Source:** \`packages/platform-metrics-registry\` | **Generated:** ${today} | **Codename:** AEEP
@@ -242,7 +241,7 @@ All counts are derived from the platform metrics registry. **Do not edit this fi
 |--------|-------|
 | Domain packages (\`packages/\`) | ${structural.packageCount} |
 | Shared library packages (\`lib/\`) | ${structural.libCount} |
-| Total packages | ${totalPackages} |
+| pnpm workspace packages | [measured workspace inventory](../artifacts/SOURCE_OF_TRUTH.json) (\`metrics.monorepo_packages\`) |
 
 ---
 
