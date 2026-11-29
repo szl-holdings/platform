@@ -129,10 +129,10 @@
   },
   "ci": {
     "workflows": {
-      "count": 51,
+      "count": 52,
       "command": "Count tracked .github/workflows/*.yml and *.yaml files",
-      "computed": "2026-11-28",
-      "note": "Counts the permanent protected-source workflows after the read-only legacy DCO compatibility workflow was retired. The frontier receipt-chain and locked Ovis CPU contract gates remain included. Bumped 48 to 51 on 2026-11-28 for the P0 db-gap workflows (clean-database rebuild, encrypted backup restore drill, hyperdrive data-access gate)."
+      "computed": "2026-11-29",
+      "note": "Counts the permanent protected-source workflows after the read-only legacy DCO compatibility workflow was retired. The frontier receipt-chain and locked Ovis CPU contract gates remain included. Bumped 48 to 51 on 2026-11-28 for the P0 db-gap workflows (clean-database rebuild, encrypted backup restore drill, hyperdrive data-access gate). The PR commit signature reporting workflow brought the tracked count to 52 on 2026-11-29."
     }
   },
   "env": {
