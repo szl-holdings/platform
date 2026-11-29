@@ -71,7 +71,7 @@ szl-holdings-platform/
 │   ├── replit-agent/             # Inventory & target architecture
 │   └── [other ops subdirs]
 │
-├── .github/workflows/            # 48 CI/CD workflows (MEASURED)
+├── .github/workflows/            # CI/CD definitions (count in artifacts/SOURCE_OF_TRUTH.json)
 │   ├── ci.yml                    # Lint + typecheck + test
 │   ├── e2e.yml                   # Playwright E2E (PARTIAL STALE)
 │   ├── security.yml              # Dependency audit + SBOM

@@ -30,7 +30,7 @@
 
 ### Infrastructure Layer
 - Replit managed hosting
-- GitHub Actions CI/CD (48 workflows, measured in `artifacts/SOURCE_OF_TRUTH.json`)
+- GitHub Actions runs CI/CD. See the [measured workflow inventory](../../artifacts/SOURCE_OF_TRUTH.json) for the current count.
 - pnpm monorepo workspace
 - Environment-based configuration
 
