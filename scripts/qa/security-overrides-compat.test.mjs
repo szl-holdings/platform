@@ -65,6 +65,14 @@ test('@hono/node-server override is the patched release Dependabot could not ins
   assert.equal(lock.packages['@hono/node-server@2.1.3'], undefined);
 });
 
+test('minimatch@10 override eliminates the GHSA-g3hv-75wg-m249 release', () => {
+  const workspace = parseYaml(readFileSync(path.join(root, 'pnpm-workspace.yaml'), 'utf8'));
+  assert.equal(workspace.overrides['minimatch@10'], '11.0.4');
+  assert.equal(lock.overrides['minimatch@10'], '11.0.4');
+  assert.equal(lock.packages['minimatch@10.2.6'], undefined);
+  assert.equal(lock.snapshots['minimatch@10.2.6'], undefined);
+});
+
 test('lockfile contains every covered consumer and only patched brace releases', () => {
   assert.ok(minimatchSnapshots.length > 0, 'missing minimatch snapshots');
   const observedMajors = new Set();
@@ -76,9 +84,11 @@ test('lockfile contains every covered consumer and only patched brace releases',
     assert.ok(braceByMinimatchMajor.has(major), `unreviewed minimatch major: ${major}`);
     assert.equal(snapshot.dependencies?.['brace-expansion'], braceByMinimatchMajor.get(major));
   }
+  // GHSA-g3hv-75wg-m249: the minimatch@10 override retires 10.2.6 entirely,
+  // so only reviewed, patched majors remain in the lockfile.
   assert.deepEqual(
     [...observedMajors].sort((a, b) => a - b),
-    [3, 5, 10, 11],
+    [3, 5, 11],
   );
   const braceVersions = Object.keys(lock.packages ?? {})
     .filter((key) => key.startsWith('brace-expansion@'))
@@ -366,18 +376,22 @@ test('@joshwooding/vite-plugin-react-docgen-typescript@0.5.0 builds its program 
 
 // typedoc 0.28.x declares minimatch ^10 and its glob discovery calls
 // Minimatch#matchOne, which minimatch 11 removed. No typedoc release supports
-// minimatch 11, so minimatch is deliberately NOT overridden to 11 for typedoc
-// (GHSA-g3hv-75wg-m249 stays reported until typedoc leaves or supports 11).
+// minimatch 11 (registry verified through 0.28.20), so typedoc@0.28.20 is
+// patched (patches/typedoc@0.28.20.patch) to route shouldRecurse through the
+// public minimatch 11 match(file, partial) API. The minimatch@10 override can
+// therefore retire minimatch@10.2.6 entirely (GHSA-g3hv-75wg-m249 fixed).
 for (const [snapshotKey, snapshot] of Object.entries(lock.snapshots ?? {}).filter(([key]) =>
   key.startsWith('typedoc@'),
 )) {
-  test(`${snapshotKey} keeps a minimatch its entry-point discovery can run on`, async () => {
+  test(`${snapshotKey} runs its patched entry-point discovery on overridden minimatch 11`, async () => {
     const { consumerRequire } = installedConsumer(snapshotIdentity(snapshotKey));
     const locked = snapshot.dependencies?.minimatch;
     assert.ok(locked, `${snapshotKey} has no locked minimatch`);
+    assert.equal(locked, '11.0.4', `${snapshotKey} must run on the patched minimatch floor`);
     assert.equal(installedPackage(consumerRequire, 'minimatch').manifest.version, locked);
     const { Minimatch } = consumerRequire('minimatch');
-    assert.equal(typeof new Minimatch('src/**/*.ts').matchOne, 'function');
+    assert.equal(typeof new Minimatch('src/**/*.ts').matchOne, 'undefined');
+    assert.equal(typeof new Minimatch('src/**/*.ts').match, 'function');
     const { Application } = await import(pathToFileURL(consumerRequire.resolve('typedoc')).href);
     await withFixture(
       {
