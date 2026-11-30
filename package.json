@@ -223,5 +223,10 @@
     "slate": "^0.124.0",
     "slate-react": "^0.124.0",
     "yaml": "^2.8.3"
+  },
+  "pnpm": {
+    "overrides": {
+      "minimatch@10": "11.0.4"
+    }
   }
 }
