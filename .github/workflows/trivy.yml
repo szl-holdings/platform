@@ -39,7 +39,7 @@ jobs:
           trivyignores: '.trivyignore'
 
       - name: Upload Trivy SARIF to GitHub Security tab
-        uses: github/codeql-action/upload-sarif@1bd86f2fdb4b86187fa4059f16f31a3202acc9ea # v4
+        uses: github/codeql-action/upload-sarif@915412ff23e8b7659517e607487dbeae018f2934 # v4
         with:
           sarif_file: trivy-results.sarif
 
@@ -57,7 +57,7 @@ jobs:
       - name: Scan repository filesystem with Grype (raw JSON)
         # Grype never suppresses a finding here. The later fail-closed gate keeps
         # every raw result visible and admits only exact, verified local patches.
-        uses: anchore/scan-action@27805bf3b4e84b4a5c980df22ed233c00390a439 # v7.4.2
+        uses: anchore/scan-action@11983a512817154c80a9db660c1a184be7513ed6 # v7.4.3
         with:
           path: "."
           fail-build: false
@@ -74,7 +74,7 @@ jobs:
           sha256sum grype-results.json > grype-results.json.sha256
 
       - name: Scan repository filesystem with Grype (SARIF)
-        uses: anchore/scan-action@27805bf3b4e84b4a5c980df22ed233c00390a439 # v7.4.2
+        uses: anchore/scan-action@11983a512817154c80a9db660c1a184be7513ed6 # v7.4.3
         id: grype-sarif
         if: always()
         with:
@@ -146,7 +146,7 @@ jobs:
           retention-days: 90
 
       - name: Upload Grype SARIF
-        uses: github/codeql-action/upload-sarif@1bd86f2fdb4b86187fa4059f16f31a3202acc9ea # v4
+        uses: github/codeql-action/upload-sarif@915412ff23e8b7659517e607487dbeae018f2934 # v4
         if: always() && steps.grype-sarif.outputs.sarif != ''
         with:
           sarif_file: ${{ steps.grype-sarif.outputs.sarif }}
