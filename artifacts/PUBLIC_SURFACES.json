@@ -397,7 +397,7 @@
         "status": 200,
         "final_url": "https://szlholdings-killinchu.hf.space/api/build-info"
       },
-      "note": "MEASURED at 2026-10-15T01:01:32Z: a bounded exact JSON read reported Killinchu source 4a434f8d07feb7badc5a274c89549452f49ff0d1, manifest sha256:38c7d69a6a374afe157f23ab2760bab4b58146efa1beee00bc30519b990216d5 and deployment-release attestation reference 55856266. The immutable manifest from publisher run 38573192794 passed gh attestation verify with the exact hf-sync.yml signer workflow, refs/heads/main and source digest. GET minted no receipt. This verifies the referenced publisher evidence and response contract, not aggregate readiness or authorization."
+      "note": "MEASURED at 2026-11-30T07:42:33Z: a bounded exact JSON read reported Killinchu source f979c9ddfe5a76cd381d7384bc4ed39f90e18907, manifest sha256:7bee8f25c6a492c1603b12acaa4f24096b0afb49cd4a40c37b858d60a395bbeb and deployment-release attestation reference 73772723. The immutable manifest from publisher run 46306056246 passed gh attestation verify with the exact hf-sync.yml signer workflow, refs/heads/main and source digest. GET minted no receipt. This verifies the referenced publisher evidence and response contract, not aggregate readiness or authorization."
     },
     {
       "id": "killinchu-public-console",

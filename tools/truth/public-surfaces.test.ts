@@ -184,7 +184,7 @@ const KILLINCHU_BUILD_INFO_BODY = {
   service: 'killinchu',
   build: {
     state: 'OBSERVED',
-    revision: '4a434f8d07feb7badc5a274c89549452f49ff0d1',
+    revision: 'f979c9ddfe5a76cd381d7384bc4ed39f90e18907',
     revision_source: 'env:SZL_GIT_SHA',
   },
   receipt_minted: true,
@@ -192,11 +192,11 @@ const KILLINCHU_BUILD_INFO_BODY = {
   receipt_minted_scope: 'DEPLOYMENT_RELEASE_REFERENCE',
   release_receipt: {
     state: 'GITHUB_OIDC_ATTESTED',
-    source_revision: '4a434f8d07feb7badc5a274c89549452f49ff0d1',
+    source_revision: 'f979c9ddfe5a76cd381d7384bc4ed39f90e18907',
     subject: 'hf-deploy-manifest.json',
-    subject_sha256: '38c7d69a6a374afe157f23ab2760bab4b58146efa1beee00bc30519b990216d5',
-    attestation_id: '55856266',
-    attestation_url: 'https://github.com/szl-holdings/killinchu/attestations/55856266',
+    subject_sha256: '7bee8f25c6a492c1603b12acaa4f24096b0afb49cd4a40c37b858d60a395bbeb',
+    attestation_id: '73772723',
+    attestation_url: 'https://github.com/szl-holdings/killinchu/attestations/73772723',
     verification:
       'Download hf-deploy-manifest.json from the matching deployment run and run gh attestation verify hf-deploy-manifest.json -R szl-holdings/killinchu',
   },
@@ -1061,14 +1061,30 @@ test('validates the exact Killinchu build-info source-binding body', async () =>
   assert.deepEqual(await verify(redeployed), [
     'killinchu-build-info-api: API body does not match the exact source-binding contract: ' +
       `the runtime reports release ${'b'.repeat(40)} (attestation 61234567), not the verified ` +
-      'release 4a434f8d07feb7badc5a274c89549452f49ff0d1 (attestation 55856266); verify the new ' +
+      'release f979c9ddfe5a76cd381d7384bc4ed39f90e18907 (attestation 73772723); verify the new ' +
+      'release attestation before rebinding the registry',
+  ]);
+
+  // A previously verified release must not be accepted after the reviewed rebind.
+  const previousRelease = structuredClone(KILLINCHU_BUILD_INFO_BODY);
+  previousRelease.build.revision = '4a434f8d07feb7badc5a274c89549452f49ff0d1';
+  previousRelease.release_receipt.source_revision = previousRelease.build.revision;
+  previousRelease.release_receipt.subject_sha256 =
+    '38c7d69a6a374afe157f23ab2760bab4b58146efa1beee00bc30519b990216d5';
+  previousRelease.release_receipt.attestation_id = '55856266';
+  previousRelease.release_receipt.attestation_url =
+    'https://github.com/szl-holdings/killinchu/attestations/55856266';
+  assert.deepEqual(await verify(previousRelease), [
+    'killinchu-build-info-api: API body does not match the exact source-binding contract: ' +
+      'the runtime reports release 4a434f8d07feb7badc5a274c89549452f49ff0d1 (attestation 55856266), not the verified ' +
+      'release f979c9ddfe5a76cd381d7384bc4ed39f90e18907 (attestation 73772723); verify the new ' +
       'release attestation before rebinding the registry',
   ]);
 
   // Inconsistent or malformed identities are never echoed and keep the generic failure.
   const inconsistentRedeploy = structuredClone(redeployed);
   inconsistentRedeploy.release_receipt.attestation_url =
-    'https://github.com/szl-holdings/killinchu/attestations/55856266';
+    'https://github.com/szl-holdings/killinchu/attestations/73772723';
   const malformedRevision = structuredClone(redeployed);
   malformedRevision.build.revision = `${'b'.repeat(39)}\n`;
   malformedRevision.release_receipt.source_revision = `${'b'.repeat(39)}\n`;
@@ -1221,8 +1237,8 @@ test('rejects duplicate, trailing, and over-depth JSON before API contract valid
 
   const candidate = configuredSurface('killinchu-build-info-api');
   const duplicateBody = JSON.stringify(KILLINCHU_BUILD_INFO_BODY).replace(
-    '"source_revision":"4a434f8d07feb7badc5a274c89549452f49ff0d1"',
-    '"source_revision":"4a434f8d07feb7badc5a274c89549452f49ff0d1","source\\u005frevision":"4a434f8d07feb7badc5a274c89549452f49ff0d1"',
+    '"source_revision":"f979c9ddfe5a76cd381d7384bc4ed39f90e18907"',
+    '"source_revision":"f979c9ddfe5a76cd381d7384bc4ed39f90e18907","source\\u005frevision":"f979c9ddfe5a76cd381d7384bc4ed39f90e18907"',
   );
   const failures = await verifyLivePublicSurfaces(registry([candidate]), async (url) =>
     apiResponse(url, duplicateBody),
