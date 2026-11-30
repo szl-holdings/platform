@@ -741,7 +741,7 @@ test('tracked latest SBOM exactly reflects the current lockfile and verified pat
   const workspaceText = readFileSync(path.join(ROOT, 'pnpm-workspace.yaml'), 'utf8');
   const lockfileText = readFileSync(path.join(ROOT, 'pnpm-lock.yaml'), 'utf8');
   const patches = parsePatchMetadata({ workspaceText, lockfileText, root: ROOT });
-  assert.deepEqual(Object.keys(patches), ['@storybook/core@8.6.19']);
+  assert.deepEqual(Object.keys(patches), ['@storybook/core@8.6.19', 'typedoc@0.28.20']);
 
   const latestPath = path.join(ROOT, 'security', 'sbom-latest.json');
   const latestText = readFileSync(latestPath, 'utf8');
@@ -765,7 +765,7 @@ test('tracked latest SBOM exactly reflects the current lockfile and verified pat
   const patchedComponents = latest.components.filter((component) =>
     component.properties?.some(({ name }) => name === 'szl:pnpm:patch:sha256'),
   );
-  assert.equal(patchedComponents.length, 1);
+  assert.equal(patchedComponents.length, 2);
   const hardenedBraces = latest.components.filter(
     (component) => component.name === '@szl-holdings/braces-safe',
   );

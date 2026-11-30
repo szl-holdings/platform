@@ -91,8 +91,33 @@ minification stays disabled. This patch does not touch the preview origin
 validation fix. The upstream 8.6.19 release, not the local reproducibility
 patch, addresses [GHSA-f2ph-cmg5-wxc8](https://github.com/storybookjs/storybook/security/advisories/GHSA-f2ph-cmg5-wxc8).
 
+
+## `typedoc@0.28.20`
+
+- Patch: [`typedoc@0.28.20.patch`](typedoc@0.28.20.patch)
+- Patch SHA-256: `1d70bf95b6c774b0acc70a0e90daf72f8ada953928c2835fce045c5d123fa41d`
+- npm release metadata: [`https://registry.npmjs.org/typedoc/0.28.20`](https://registry.npmjs.org/typedoc/0.28.20)
+- npm integrity: `sha512-uSKqkh8Cr48vllnEy+jdaAgOeR6Y+QCBW7usgUsKj7gJEfR7stw9U/fE49LBnj2tPRKPY0c0EBJSWe9Appmplg==`
+- Upstream release commit: [`34d843be0953fc81de0fde14bea8db72d0bbccc6`](https://github.com/TypeStrong/TypeDoc/tree/34d843be0953fc81de0fde14bea8db72d0bbccc6)
+- License: Apache-2.0
+- Preserved upstream license: [`licenses/typedoc-0.28.20.LICENSE`](licenses/typedoc-0.28.20.LICENSE),
+  SHA-256 `6dc0e068dcf3a5bc8e054205b85b7720e1d49265bbc64bf515d2cf79197df69a`;
+  [upstream source](https://github.com/TypeStrong/TypeDoc/blob/34d843be0953fc81de0fde14bea8db72d0bbccc6/LICENSE)
+
+Modified by SZL Holdings on 2026-11-30 to keep typedoc 0.28.20 entry-point
+discovery running after the `minimatch@10` override retires the vulnerable
+minimatch 10.x line (GHSA-g3hv-75wg-m249 / CVE-2026-118764). No typedoc release
+supports minimatch 11: typedoc 0.28.x calls `Minimatch#matchOne`, which
+minimatch 11 removed. The single change routes `shouldRecurse` in
+`dist/node-utils.js` through the public `Minimatch#match(file, partial)` API;
+the port was verified behavior-identical across a 110-case battery on
+minimatch 10.2.6 versus 11.0.4, and the entry-point discovery fixture in
+`scripts/qa/security-overrides-compat.test.mjs` exercises it end to end. It is a
+local compatibility shim, not upstream work.
+
 The exact active package registration is in `pnpm-workspace.yaml` and
-`pnpm-lock.yaml`. Only the Storybook patch is currently applied by pnpm; it is a
-reproducibility control, not a vulnerability mitigation. The live
+`pnpm-lock.yaml`. The Storybook patch is a reproducibility control; the typedoc
+patch is a compatibility shim that lets the `minimatch@10` override remove the
+affected minimatch versions from the lockfile entirely. The live
 `security/vulnerability-mitigations.json` registry is empty because the current
 lockfile has no High/Critical finding admitted through a local dependency patch.

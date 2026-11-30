@@ -264,3 +264,7 @@ patchedDependencies:
   # Storybook resolves absolute cache-entry paths before manager bundling.
   # Keep syntax/whitespace minification while avoiding path-sensitive identifier mangling.
   '@storybook/core@8.6.19': patches/@storybook__core@8.6.19.patch
+  # typedoc 0.28.x calls Minimatch#matchOne, which minimatch 11 removed
+  # (GHSA-g3hv-75wg-m249). The patch routes shouldRecurse through the public
+  # minimatch 11 match(file, partial) API so the override can retire minimatch@10.
+  'typedoc@0.28.20': patches/typedoc@0.28.20.patch

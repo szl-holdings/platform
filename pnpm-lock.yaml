@@ -205,6 +205,9 @@ patchedDependencies:
   '@storybook/core@8.6.19':
     hash: db18ac6524d85465bc10ecabfe24bf0ccdf5dd676a65f6333f5454ec4ed24cbd
     path: patches/@storybook__core@8.6.19.patch
+  typedoc@0.28.20:
+    hash: 1d70bf95b6c774b0acc70a0e90daf72f8ada953928c2835fce045c5d123fa41d
+    path: patches/typedoc@0.28.20.patch
 
 importers:
 
@@ -14283,7 +14286,7 @@ snapshots:
       jsesc: 3.1.0
       remeda: 2.45.0
       tinyglobby: 0.2.17
-      typedoc: 0.28.20(typescript@6.0.3)
+      typedoc: 0.28.20(patch_hash=1d70bf95b6c774b0acc70a0e90daf72f8ada953928c2835fce045c5d123fa41d)(typescript@6.0.3)
     transitivePeerDependencies:
       - supports-color
       - typescript
@@ -18964,9 +18967,9 @@ snapshots:
       js-yaml: 4.3.2
       remeda: 2.45.0
       string-argv: 0.3.2
-      typedoc: 0.28.20(typescript@6.0.3)
-      typedoc-plugin-coverage: 4.0.3(typedoc@0.28.20(typescript@6.0.3))
-      typedoc-plugin-markdown: 4.13.0(typedoc@0.28.20(typescript@6.0.3))
+      typedoc: 0.28.20(patch_hash=1d70bf95b6c774b0acc70a0e90daf72f8ada953928c2835fce045c5d123fa41d)(typescript@6.0.3)
+      typedoc-plugin-coverage: 4.0.3(typedoc@0.28.20(patch_hash=1d70bf95b6c774b0acc70a0e90daf72f8ada953928c2835fce045c5d123fa41d)(typescript@6.0.3))
+      typedoc-plugin-markdown: 4.13.0(typedoc@0.28.20(patch_hash=1d70bf95b6c774b0acc70a0e90daf72f8ada953928c2835fce045c5d123fa41d)(typescript@6.0.3))
     optionalDependencies:
       prettier: 3.8.4
     transitivePeerDependencies:
@@ -20413,15 +20416,15 @@ snapshots:
       media-typer: 1.1.0
       mime-types: 3.0.2
 
-  typedoc-plugin-coverage@4.0.3(typedoc@0.28.20(typescript@6.0.3)):
+  typedoc-plugin-coverage@4.0.3(typedoc@0.28.20(patch_hash=1d70bf95b6c774b0acc70a0e90daf72f8ada953928c2835fce045c5d123fa41d)(typescript@6.0.3)):
     dependencies:
-      typedoc: 0.28.20(typescript@6.0.3)
+      typedoc: 0.28.20(patch_hash=1d70bf95b6c774b0acc70a0e90daf72f8ada953928c2835fce045c5d123fa41d)(typescript@6.0.3)
 
-  typedoc-plugin-markdown@4.13.0(typedoc@0.28.20(typescript@6.0.3)):
+  typedoc-plugin-markdown@4.13.0(typedoc@0.28.20(patch_hash=1d70bf95b6c774b0acc70a0e90daf72f8ada953928c2835fce045c5d123fa41d)(typescript@6.0.3)):
     dependencies:
-      typedoc: 0.28.20(typescript@6.0.3)
+      typedoc: 0.28.20(patch_hash=1d70bf95b6c774b0acc70a0e90daf72f8ada953928c2835fce045c5d123fa41d)(typescript@6.0.3)
 
-  typedoc@0.28.20(typescript@6.0.3):
+  typedoc@0.28.20(patch_hash=1d70bf95b6c774b0acc70a0e90daf72f8ada953928c2835fce045c5d123fa41d)(typescript@6.0.3):
     dependencies:
       '@gerrit0/mini-shiki': 3.23.0
       lunr: 2.3.9

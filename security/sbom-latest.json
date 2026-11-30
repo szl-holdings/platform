@@ -3,7 +3,7 @@
   "bomFormat": "CycloneDX",
   "specVersion": "1.4",
   "version": 1,
-  "serialNumber": "urn:uuid:cd1b4dea-844d-5c90-9ed2-13d05d3ef742",
+  "serialNumber": "urn:uuid:02551d06-b0c9-56c0-86e5-7b78ec5add22",
   "metadata": {
     "tools": [
       {
@@ -35,7 +35,7 @@
       },
       {
         "name": "szl:sbom:component-count",
-        "value": "1845"
+        "value": "1844"
       }
     ]
   },
@@ -9665,12 +9665,6 @@
     {
       "type": "library",
       "name": "minimatch",
-      "version": "10.2.6",
-      "purl": "pkg:npm/minimatch@10.2.6"
-    },
-    {
-      "type": "library",
-      "name": "minimatch",
       "version": "11.0.4",
       "purl": "pkg:npm/minimatch@11.0.4"
     },
@@ -11808,7 +11802,17 @@
       "type": "library",
       "name": "typedoc",
       "version": "0.28.20",
-      "purl": "pkg:npm/typedoc@0.28.20"
+      "purl": "pkg:npm/typedoc@0.28.20",
+      "properties": [
+        {
+          "name": "szl:pnpm:patch:path",
+          "value": "patches/typedoc@0.28.20.patch"
+        },
+        {
+          "name": "szl:pnpm:patch:sha256",
+          "value": "1d70bf95b6c774b0acc70a0e90daf72f8ada953928c2835fce045c5d123fa41d"
+        }
+      ]
     },
     {
       "type": "library",
