@@ -85,9 +85,9 @@ type KillinchuReleaseIdentity = Readonly<{
 
 // The release whose GitHub OIDC attestation was verified and recorded for this registry.
 const PINNED_KILLINCHU_RELEASE: KillinchuReleaseIdentity = {
-  revision: '4a434f8d07feb7badc5a274c89549452f49ff0d1',
-  manifestSha256: '38c7d69a6a374afe157f23ab2760bab4b58146efa1beee00bc30519b990216d5',
-  attestationId: '55856266',
+  revision: '16eece0cfa2d01894aa1598ac8e702442917853e',
+  manifestSha256: 'd13154f03c5a87a7edaeef75726036c24f875790fb3dedbec28a4a477b5a0f10',
+  attestationId: '74340350',
 };
 const GIT_REVISION_PATTERN = /^[0-9a-f]{40}$/;
 const SHA256_HEX_PATTERN = /^[0-9a-f]{64}$/;
