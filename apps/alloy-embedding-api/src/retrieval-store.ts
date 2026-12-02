@@ -166,7 +166,7 @@ export function resolveRetrievalStoreBackend(
   if (isProductionRuntime(env, ['AEF_ENV'])) {
     if (configured === 'in-memory' || !hasPostgresDatabase) {
       throw new RetrievalStoreConfigurationError(
-        'Production hybrid retrieval requires a PostgreSQL DATABASE_URL and does not admit SQLite, PGlite, or in-memory storage',
+        'Production hybrid retrieval requires a PostgreSQL DATABASE_URL and does not admit the in-memory store, SQLite, or PGlite storage',
       );
     }
     return 'pgvector';
