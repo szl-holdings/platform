@@ -8,7 +8,7 @@ import { PolicyEngine } from '@workspace/aef-policy-guard';
 import { rerankCandidates } from '@workspace/alloy-rerank-worker';
 import { type IRouter, type Request, type RequestHandler, type Response, Router } from 'express';
 import {
-  appendEvidenceLedgerEntry,
+  appendEvidenceLedgerEntries,
   evidenceLedgerRuntimeAdmission,
 } from '../evidence-ledger-runtime.js';
 import { logger } from '../middleware/logger.js';
@@ -113,7 +113,7 @@ rerankRouter.post('/v1/rerank', (async (req: Request, res: Response) => {
   const processingMs = Date.now() - rerankStart;
   const completedAt = new Date().toISOString();
 
-  const evidenceEntries = await Promise.all(rerankResult.results.map(async (r) => {
+  const evidenceEntries = rerankResult.results.map((r) => {
     const entry = {
       entryId: randomUUID(),
       requestId: body.requestId,
@@ -137,9 +137,9 @@ rerankRouter.post('/v1/rerank', (async (req: Request, res: Response) => {
       requestedAt,
       completedAt,
     };
-    await appendEvidenceLedgerEntry(entry);
     return entry;
-  }));
+  });
+  await appendEvidenceLedgerEntries(evidenceEntries);
 
   const candidateMap = new Map(body.candidates.map((c) => [c.id, c]));
 

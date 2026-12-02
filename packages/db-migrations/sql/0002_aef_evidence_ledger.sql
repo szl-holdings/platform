@@ -29,4 +29,10 @@ REVOKE UPDATE, DELETE, TRUNCATE ON aef_evidence_ledger FROM PUBLIC;
 
 -- The production AEF runtime uses the least-privilege database role. Keep
 -- append and audit reads available while leaving destructive mutations denied.
-GRANT SELECT, INSERT ON aef_evidence_ledger TO david_runtime;
+DO $$
+BEGIN
+  IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'david_runtime') THEN
+    EXECUTE 'GRANT SELECT, INSERT ON aef_evidence_ledger TO david_runtime';
+  END IF;
+END
+$$;

@@ -9,7 +9,7 @@ import {
 } from '@workspace/alloy-embed-worker';
 import { type IRouter, type Request, type RequestHandler, type Response, Router } from 'express';
 import {
-  appendEvidenceLedgerEntry,
+  appendEvidenceLedgerEntries,
   evidenceLedgerRuntimeAdmission,
 } from '../evidence-ledger-runtime.js';
 import { logger } from '../middleware/logger.js';
@@ -172,7 +172,7 @@ multimodalEmbedRouter.post(
     }
 
     const completedAt = new Date().toISOString();
-    const evidenceEntries = await Promise.all(result.vectors.map(async (vector, index) => {
+    const evidenceEntries = result.vectors.map((vector, index) => {
       const entry = {
         entryId: randomUUID(),
         requestId: body.requestId,
@@ -201,9 +201,9 @@ multimodalEmbedRouter.post(
         completedAt,
         scoreBreakdown: { itemIndex: index },
       };
-      await appendEvidenceLedgerEntry(entry);
       return entry;
-    }));
+    });
+    await appendEvidenceLedgerEntries(evidenceEntries);
 
     const processingMs = Date.now() - start;
     res.status(200).json({

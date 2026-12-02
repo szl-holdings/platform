@@ -1,4 +1,4 @@
-import { createHash } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { createRequire } from 'node:module';
 import type { EvidenceEntry } from './types.js';
 import { EvidenceEntrySchema } from './types.js';
@@ -84,8 +84,12 @@ export class PostgresLedgerStore implements LedgerStore {
   }
 
   async appendAsync(entry: EvidenceEntry): Promise<void> {
-    const parsed = EvidenceEntrySchema.parse(entry);
-    const entryDigest = digestEntry(parsed);
+    await this.appendBatchAsync([entry]);
+  }
+
+  async appendBatchAsync(entries: EvidenceEntry[]): Promise<void> {
+    const parsedEntries = entries.map((entry) => EvidenceEntrySchema.parse(entry));
+    if (parsedEntries.length === 0) return;
     const client = await this.pool.connect();
     try {
       await client.query('BEGIN');
@@ -99,27 +103,36 @@ export class PostgresLedgerStore implements LedgerStore {
       const nextSequence = await client.query(
         'SELECT COALESCE(MAX(ledger_sequence), 0) + 1 AS next_sequence FROM aef_evidence_ledger',
       );
-      const sequence = Number(nextSequence.rows[0]?.next_sequence ?? 1);
-      const inserted = await client.query(
-        `INSERT INTO aef_evidence_ledger
-           (ledger_sequence, entry_id, request_id, tenant_id, entry_json, entry_sha256, previous_sha256)
-         VALUES ($1, $2, $3, $4, $5::jsonb, $6, $7)
-         ON CONFLICT (entry_id) DO NOTHING
-         RETURNING entry_id`,
-        [sequence, parsed.entryId, parsed.requestId, parsed.tenantId, JSON.stringify(parsed), entryDigest, previousDigest],
-      );
-      if ((inserted.rowCount ?? 0) === 0) {
-        const existing = await client.query(
-          'SELECT entry_sha256 FROM aef_evidence_ledger WHERE entry_id = $1',
-          [parsed.entryId],
+      let sequence = Number(nextSequence.rows[0]?.next_sequence ?? 1);
+      let chainHead = previousDigest;
+      for (const parsedEntry of parsedEntries) {
+        const entryDigest = digestEntry(parsedEntry);
+        const inserted = await client.query(
+          `INSERT INTO aef_evidence_ledger
+             (ledger_sequence, entry_id, request_id, tenant_id, entry_json, entry_sha256, previous_sha256)
+           VALUES ($1, $2, $3, $4, $5::jsonb, $6, $7)
+           ON CONFLICT (entry_id) DO NOTHING
+           RETURNING entry_id`,
+          [sequence, parsedEntry.entryId, parsedEntry.requestId, parsedEntry.tenantId, JSON.stringify(parsedEntry), entryDigest, chainHead],
         );
-        if (String(existing.rows[0]?.entry_sha256 ?? '') !== entryDigest) {
-          throw new Error(`Evidence ledger entry collision: ${parsed.entryId}`);
+        if ((inserted.rowCount ?? 0) === 0) {
+          const existing = await client.query(
+            'SELECT entry_sha256 FROM aef_evidence_ledger WHERE entry_id = $1',
+            [parsedEntry.entryId],
+          );
+          if (String(existing.rows[0]?.entry_sha256 ?? '') !== entryDigest) {
+            throw new Error(`Evidence ledger entry collision: ${parsedEntry.entryId}`);
+          }
+          continue;
         }
+        chainHead = entryDigest;
+        sequence += 1;
       }
       await client.query('COMMIT');
-      if (!this.cache.has(parsed.entryId)) this.insertOrder.push(parsed.entryId);
-      this.cache.set(parsed.entryId, parsed);
+      for (const parsedEntry of parsedEntries) {
+        if (!this.cache.has(parsedEntry.entryId)) this.insertOrder.push(parsedEntry.entryId);
+        this.cache.set(parsedEntry.entryId, parsedEntry);
+      }
     } catch (error) {
       await client.query('ROLLBACK').catch(() => undefined);
       throw error;
@@ -151,6 +164,8 @@ export class PostgresLedgerStore implements LedgerStore {
   async probe(): Promise<void> {
     const client = await this.pool.connect();
     try {
+      await client.query('BEGIN');
+      await client.query('SELECT pg_advisory_xact_lock(hashtext($1))', [CHAIN_LOCK_KEY]);
       const result = await client.query(
         `SELECT 1
            FROM information_schema.tables
@@ -168,6 +183,19 @@ export class PostgresLedgerStore implements LedgerStore {
           ORDER BY ledger_sequence DESC
           LIMIT 1`,
       );
+      const nextSequence = await client.query(
+        'SELECT COALESCE(MAX(ledger_sequence), 0) + 1 AS next_sequence FROM aef_evidence_ledger',
+      );
+      await client.query(
+        `INSERT INTO aef_evidence_ledger
+           (ledger_sequence, entry_id, request_id, tenant_id, entry_json, entry_sha256, previous_sha256)
+         VALUES ($1, $2, $3, $4, '{}'::jsonb, $5, NULL)`,
+        [Number(nextSequence.rows[0]?.next_sequence ?? 1), `aef-ledger-probe-${randomUUID()}`, 'aef-ledger-probe', 'aef-ledger-probe', '0'.repeat(64)],
+      );
+      await client.query('ROLLBACK');
+    } catch (error) {
+      await client.query('ROLLBACK').catch(() => undefined);
+      throw error;
     } finally {
       client.release();
     }

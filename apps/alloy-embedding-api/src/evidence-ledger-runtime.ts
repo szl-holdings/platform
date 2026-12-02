@@ -65,8 +65,16 @@ export async function initializeEvidenceLedgerRuntime(
   }
 }
 
+export async function appendEvidenceLedgerEntries(entries: EvidenceEntry[]): Promise<void> {
+  if (defaultLedgerStore.appendBatchAsync) {
+    await defaultLedgerStore.appendBatchAsync(entries);
+    return;
+  }
+  for (const entry of entries) await defaultLedgerStore.appendAsync(entry);
+}
+
 export async function appendEvidenceLedgerEntry(entry: EvidenceEntry): Promise<void> {
-  await defaultLedgerStore.appendAsync(entry);
+  await appendEvidenceLedgerEntries([entry]);
 }
 
 /** Fail before inference/retrieval so a held request mints no evidence IDs. */
