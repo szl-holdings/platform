@@ -53,7 +53,7 @@ jobs:
       - name: Install pinned public-key verifier
         run: python -m pip install --disable-pip-version-check --no-cache-dir cryptography==50.0.2
       - name: Verify fail-closed signature and receipt contracts offline
-        run: python -m unittest discover -s platform/agents/readiness/_lib -p test_pr_public_receipt_gate.py -q
+        run: python -m unittest discover -s platform/agents/readiness/_lib -p pr_public_receipt_gate_spec.py -q
       - name: Require authentic, recent, GREEN flagship evidence
         env:
           PROTECTED_BASE_SHA: ${{ github.event.pull_request.base.sha }}
@@ -77,7 +77,7 @@ jobs:
       - name: Install pinned public-key verifier
         run: python -m pip install --disable-pip-version-check --no-cache-dir cryptography==50.0.2
       - name: Verify fail-closed signature and receipt contracts offline
-        run: python -m unittest discover -s platform/agents/readiness/_lib -p test_pr_public_receipt_gate.py -q
+        run: python -m unittest discover -s platform/agents/readiness/_lib -p pr_public_receipt_gate_spec.py -q
       - name: Require authentic, recent, GREEN protected-base security evidence
         env:
           PROTECTED_BASE_SHA: ${{ github.event.pull_request.base.sha }}

@@ -161,4 +161,4 @@ of age; rejects future, RED, skipped, incomplete and unavailable evidence.
 Security admission also binds Platform protected main to the PR base SHA.
 The scheduled producers and their independent signing/publication requirements
 remain unchanged. No source check alone proves runtime deployment or release
-readiness. Synthetic negative controls live in test_pr_public_receipt_gate.py.
+readiness. Synthetic negative controls live in pr_public_receipt_gate_spec.py.
