@@ -177,12 +177,29 @@ export class PostgresLedgerStore implements LedgerStore {
           'AEF evidence ledger migration is missing. Apply packages/db-migrations/sql/0002_aef_evidence_ledger.sql',
         );
       }
-      await client.query(
-        `SELECT entry_sha256, previous_sha256
+      const rows = await client.query(
+        `SELECT ledger_sequence, entry_id, entry_json, entry_sha256, previous_sha256
            FROM aef_evidence_ledger
-          ORDER BY ledger_sequence DESC
-          LIMIT 1`,
+          ORDER BY ledger_sequence ASC`,
       );
+      const verifiedEntries: EvidenceEntry[] = [];
+      let previousDigest: string | null = null;
+      let expectedSequence = 1;
+      for (const row of rows.rows) {
+        if (Number(row.ledger_sequence) !== expectedSequence) {
+          throw new Error('AEF evidence ledger sequence is not contiguous');
+        }
+        const parsed = EvidenceEntrySchema.parse(row.entry_json);
+        const entryDigest = digestEntry(parsed);
+        const storedDigest = String(row.entry_sha256 ?? '');
+        const storedPrevious = row.previous_sha256 == null ? null : String(row.previous_sha256);
+        if (parsed.entryId !== String(row.entry_id) || entryDigest !== storedDigest || storedPrevious !== previousDigest) {
+          throw new Error(`AEF evidence ledger digest chain verification failed at sequence ${expectedSequence}`);
+        }
+        verifiedEntries.push(parsed);
+        previousDigest = entryDigest;
+        expectedSequence += 1;
+      }
       const nextSequence = await client.query(
         'SELECT COALESCE(MAX(ledger_sequence), 0) + 1 AS next_sequence FROM aef_evidence_ledger',
       );
@@ -193,6 +210,12 @@ export class PostgresLedgerStore implements LedgerStore {
         [Number(nextSequence.rows[0]?.next_sequence ?? 1), `aef-ledger-probe-${randomUUID()}`, 'aef-ledger-probe', 'aef-ledger-probe', '0'.repeat(64)],
       );
       await client.query('ROLLBACK');
+      this.cache.clear();
+      this.insertOrder.length = 0;
+      for (const entry of verifiedEntries) {
+        this.cache.set(entry.entryId, entry);
+        this.insertOrder.push(entry.entryId);
+      }
     } catch (error) {
       await client.query('ROLLBACK').catch(() => undefined);
       throw error;

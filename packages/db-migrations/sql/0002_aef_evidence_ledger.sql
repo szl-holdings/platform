@@ -32,6 +32,7 @@ REVOKE UPDATE, DELETE, TRUNCATE ON aef_evidence_ledger FROM PUBLIC;
 DO $$
 BEGIN
   IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'david_runtime') THEN
+    EXECUTE 'REVOKE UPDATE, DELETE, TRUNCATE ON aef_evidence_ledger FROM david_runtime';
     EXECUTE 'GRANT SELECT, INSERT ON aef_evidence_ledger TO david_runtime';
   END IF;
 END
