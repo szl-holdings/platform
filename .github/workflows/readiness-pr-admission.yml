@@ -1,0 +1,86 @@
+# SPDX-License-Identifier: Apache-2.0
+# PR-only, least-privilege verification of independently signed public receipts.
+# The existing scheduled publishers stay unchanged and require real credentials.
+name: Verify public signed readiness for source PRs
+
+on:
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: public-readiness-pr-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  flagship:
+    name: Flagship health state-machine contract
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout PR source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Set up Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+      - name: Verify bounded flagship incident lifecycle without live mutation
+        run: |
+          set -euo pipefail
+          python -m py_compile .github/scripts/warm_flagships.py .github/scripts/test_warm_flagships.py \
+            packages/szl-kernels/deploy/szl_kernels_organ.py packages/szl-kernels/tests/test_szl_kernels_organ.py
+          python .github/scripts/test_warm_flagships.py
+          python packages/szl-kernels/tests/test_szl_kernels_organ.py
+          git diff --check
+
+  reliability:
+    name: READINESS-RELIABILITY
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Checkout PR source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Set up Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+      - name: Install pinned public-key verifier
+        run: python -m pip install --disable-pip-version-check --no-cache-dir cryptography==50.0.2
+      - name: Verify fail-closed signature and receipt contracts offline
+        run: python -m unittest discover -s platform/agents/readiness/_lib -p test_pr_public_receipt_gate.py -q
+      - name: Require authentic, recent, GREEN flagship evidence
+        env:
+          PROTECTED_BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: |
+          python -I platform/agents/readiness/_lib/pr_public_receipt_gate.py \
+            --agent readiness-reliability --expected-base-sha "$PROTECTED_BASE_SHA"
+
+  security:
+    name: READINESS-SECURITY
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Checkout PR source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Set up Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+      - name: Install pinned public-key verifier
+        run: python -m pip install --disable-pip-version-check --no-cache-dir cryptography==50.0.2
+      - name: Verify fail-closed signature and receipt contracts offline
+        run: python -m unittest discover -s platform/agents/readiness/_lib -p test_pr_public_receipt_gate.py -q
+      - name: Require authentic, recent, GREEN protected-base security evidence
+        env:
+          PROTECTED_BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: |
+          python -I platform/agents/readiness/_lib/pr_public_receipt_gate.py \
+            --agent readiness-security --expected-base-sha "$PROTECTED_BASE_SHA"

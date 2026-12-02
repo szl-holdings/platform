@@ -147,3 +147,18 @@ GitHub Actions readiness result.
 
 ---
 Author: **Yachay <yachay@szlholdings.dev>** · Doctrine v11 (LOCKED) · 749/14/163
+
+## Source PR readiness admission is not deployment admission
+
+The read-only workflow readiness-pr-admission.yml verifies a fresh signed
+public receipt for security and reliability, plus the complete offline flagship
+controller contract. It never receives production secrets, signs or publishes
+a receipt, opens issues, or performs deployment.
+
+The receipt verifier compares Ed25519 bytes and canonical digests to the
+pinned fleet public key in _lib/fleet_signer.json; allows at most 180 minutes
+of age; rejects future, RED, skipped, incomplete and unavailable evidence.
+Security admission also binds Platform protected main to the PR base SHA.
+The scheduled producers and their independent signing/publication requirements
+remain unchanged. No source check alone proves runtime deployment or release
+readiness. Synthetic negative controls live in test_pr_public_receipt_gate.py.

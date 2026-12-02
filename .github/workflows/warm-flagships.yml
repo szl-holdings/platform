@@ -38,7 +38,7 @@ env:
 
 jobs:
   controller-contract:
-    name: Flagship health state-machine contract
+    name: Flagship controller incident lifecycle (scheduled/path-change)
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
