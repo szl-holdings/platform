@@ -67,8 +67,12 @@ test('@hono/node-server override is the patched release Dependabot could not ins
 
 test('minimatch@10 override eliminates the GHSA-g3hv-75wg-m249 release', () => {
   const workspace = parseYaml(readFileSync(path.join(root, 'pnpm-workspace.yaml'), 'utf8'));
-  assert.equal(workspace.overrides['minimatch@10'], '11.0.4');
-  assert.equal(lock.overrides['minimatch@10'], '11.0.4');
+  assert.equal(workspace.overrides['minimatch@10'], '11.0.10');
+  assert.equal(lock.overrides['minimatch@10'], '11.0.10');
+  assert.equal(workspace.overrides['minimatch@11'], '11.0.10');
+  assert.equal(lock.overrides['minimatch@11'], '11.0.10');
+  assert.equal(lock.packages['minimatch@11.0.4'], undefined);
+  assert.equal(lock.snapshots['minimatch@11.0.4'], undefined);
   assert.equal(lock.packages['minimatch@10.2.6'], undefined);
   assert.equal(lock.snapshots['minimatch@10.2.6'], undefined);
 });
@@ -221,7 +225,7 @@ test('lockfile routes every reviewed glob consumer to patched glob 14.0.3', () =
   // 7.2.3 is outside the advisory range (>=9.0.0 <=14.0.1).
   assert.deepEqual(globVersions, [PATCHED_GLOB, '7.2.3']);
   assert.equal(lock.overrides?.['glob@>=9.0.0 <14.0.2'], PATCHED_GLOB);
-  assert.equal(lock.snapshots[`glob@${PATCHED_GLOB}`]?.dependencies?.minimatch, '11.0.4');
+  assert.equal(lock.snapshots[`glob@${PATCHED_GLOB}`]?.dependencies?.minimatch, '11.0.10');
   const consumers = Object.entries(lock.snapshots ?? {})
     .filter(([, snapshot]) => snapshot.dependencies?.glob === PATCHED_GLOB)
     .map(([key]) => snapshotIdentity(key))
@@ -387,7 +391,7 @@ for (const [snapshotKey, snapshot] of Object.entries(lock.snapshots ?? {}).filte
     const { consumerRequire } = installedConsumer(snapshotIdentity(snapshotKey));
     const locked = snapshot.dependencies?.minimatch;
     assert.ok(locked, `${snapshotKey} has no locked minimatch`);
-    assert.equal(locked, '11.0.4', `${snapshotKey} must run on the patched minimatch floor`);
+    assert.equal(locked, '11.0.10', `${snapshotKey} must run on the patched minimatch floor`);
     assert.equal(installedPackage(consumerRequire, 'minimatch').manifest.version, locked);
     const { Minimatch } = consumerRequire('minimatch');
     assert.equal(typeof new Minimatch('src/**/*.ts').matchOne, 'undefined');
