@@ -1,8 +1,10 @@
 {
-  // Platform Postgres data-access Worker (gap G1). NOT deployed.
-  // Deploying needs: a named Postgres host, a Hyperdrive config created from its
-  // POOLED connection string with a least-privilege app role (never the owner),
-  // and the real Hyperdrive id below. Each is a separate named yes.
+  // Platform Postgres data-access Worker (gap G1). NOT deployed: no CI workflow
+  // deploys this Worker, and a deploy stays a separate named yes.
+  // Hyperdrive config `szl-platform` (created 2026-12-03) points at the Neon
+  // POOLED endpoint of project szl-platform (aws-us-east-2) as the least-privilege
+  // `platform_app` role (DML only, never the owner). The id below is an
+  // identifier, not a credential; the origin password lives only in Hyperdrive.
   "$schema": "../../node_modules/wrangler/config-schema.json",
   "name": "platform-db-gateway",
   "main": "src/index.ts",
@@ -15,7 +17,7 @@
   "hyperdrive": [
     {
       "binding": "HYPERDRIVE",
-      "id": "REPLACE_WITH_HYPERDRIVE_CONFIG_ID",
+      "id": "98f7d0db320d4287a449d502551e9b2e",
       // `wrangler dev` only: a local Postgres, never production.
       "localConnectionString": "postgresql://postgres@127.0.0.1:5432/platform_dev"
     }
