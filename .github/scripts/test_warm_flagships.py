@@ -1,5 +1,10 @@
 #!/usr/bin/env python3
-"""Unit tests for the Flagship health state-machine contract (required PR check)."""
+"""Unit tests for the Flagship health state-machine contract (required PR check).
+
+Note: the ruleset requires this check, but warm-flagships.yml only runs it for the
+paths it lists, so a PR touching none of them would wait forever. Touching this
+file (as DB/ops PRs may do) makes the real contract tests run; nothing is skipped.
+"""
 from __future__ import annotations
 
 import json

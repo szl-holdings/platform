@@ -78,6 +78,9 @@ Set a Neon spending notification at $75 and an autoscaling cap of 2 CU.
    `vars.NEON_PREVIEW_PARENT_BRANCH_ID`, `secrets.NEON_API_KEY`.
 4. Create the Hyperdrive config from the POOLED endpoint with `platform_app`;
    put its id in `workers/platform-db-gateway/wrangler.jsonc`; deploy the Worker (no routes).
+   **Status 2026-12-03:** Hyperdrive config `szl-platform` (`98f7d0db320d4287a449d502551e9b2e`)
+   exists and its id is bound in `wrangler.jsonc`. The Worker is NOT deployed (no CI deploys it);
+   deploying remains its own yes.
 5. Create the private R2 bucket + bucket-scoped token; set the backup vars and
    `vars.PLATFORM_BACKUP_ENABLED=true`.
 6. Data migration (a11oy `/tmp` SQLite, PGLite apps) — later, separate yes.
