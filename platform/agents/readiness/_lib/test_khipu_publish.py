@@ -642,9 +642,28 @@ class FleetWorkflowContractTest(unittest.TestCase):
             for agent in self.agents
         }
 
+    # Reliability and security also run an offline PR contract. Schedule and
+    # workflow_dispatch must still take the shared publish lock and must not
+    # cancel in-progress publishers. pull_request must use a separate group.
+    PR_CONTRACT_AGENTS = frozenset({"readiness-reliability", "readiness-security"})
+
     def test_every_agent_holds_the_shared_per_asset_lock(self) -> None:
+        pr_lock = (
+            r"(?m)^concurrency:\n"
+            r"  group: \$\{\{ github\.event_name == 'pull_request' && "
+            r"format\('readiness-pr/\{0\}/\{1\}', github\.workflow, "
+            r"github\.event\.pull_request\.number\) \|\| '"
+            + re.escape(LOCK)
+            + r"' \}\}\n"
+            r"  cancel-in-progress: \$\{\{ github\.event_name == 'pull_request' \}\}$"
+        )
         for agent, text in self.text.items():
             with self.subTest(agent=agent):
+                if agent in self.PR_CONTRACT_AGENTS:
+                    self.assertRegex(text, pr_lock)
+                    self.assertIn("if: github.event_name != 'pull_request'", text)
+                    self.assertIn("if: always() && github.event_name != 'pull_request'", text)
+                    continue
                 self.assertRegex(
                     text,
                     rf"(?m)^concurrency:\n  group: {re.escape(LOCK)}\n  cancel-in-progress: false$",
