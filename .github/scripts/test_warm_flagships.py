@@ -4,6 +4,7 @@
 Note: the ruleset requires this check, but warm-flagships.yml only runs it for the
 paths it lists, so a PR touching none of them would wait forever. Touching this
 file (as DB/ops PRs may do) makes the real contract tests run; nothing is skipped.
+The DB preview-branch guard PR (#1131) touches it for the same reason.
 """
 from __future__ import annotations
 

@@ -76,6 +76,11 @@ Set a Neon spending notification at $75 and an autoscaling cap of 2 CU.
    then `pnpm --filter @szl-holdings/db migrate` (must be a no-op).
 3. Create a schema-only root branch `preview-base`; set `vars.NEON_PROJECT_ID`,
    `vars.NEON_PREVIEW_PARENT_BRANCH_ID`, `secrets.NEON_API_KEY`.
+   `db-preview-branch.yml` verifies the parent before every run (named `preview-base`, not the
+   default/primary branch, existing previews descend from it, row tripwire on the preview branch;
+   `lib/db/scripts/verify-preview-parent.mjs`) and stays off until `vars.NEON_PREVIEW_ENABLED=true`.
+   **Status 2026-12-03:** project `dark-tooth-60328534`, parent `br-falling-field-bdvmam50` set as vars;
+   `NEON_API_KEY` is not set yet, so the workflow is disabled.
 4. Create the Hyperdrive config from the POOLED endpoint with `platform_app`;
    put its id in `workers/platform-db-gateway/wrangler.jsonc`; deploy the Worker (no routes).
    **Status 2026-12-03:** Hyperdrive config `szl-platform` (`98f7d0db320d4287a449d502551e9b2e`)
