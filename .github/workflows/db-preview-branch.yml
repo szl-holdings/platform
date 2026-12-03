@@ -8,8 +8,17 @@ name: DB preview branch (Neon)
 # synthetic data only), NEVER the production branch. Preview branches expire
 # automatically (7 days) and are deleted when the PR closes.
 #
-# Inert unless vars.NEON_PROJECT_ID and vars.NEON_PREVIEW_PARENT_BRANCH_ID are
-# set (both are named decisions). Needs secrets.NEON_API_KEY (project-scoped key).
+# Parent verification (issue #1127): before any branch is created or reused, the
+# parent is fetched from the Neon API and must be named `preview-base`
+# (vars.NEON_PREVIEW_PARENT_NAME overrides) and be neither the default nor the
+# primary branch. An existing preview branch must descend from that parent. After
+# install, a row-count tripwire on the preview branch (limit vars.PREVIEW_MAX_ROWS,
+# default 1000, migration trackers excluded) fails closed if it carries real data.
+# See lib/db/scripts/verify-preview-parent.mjs.
+#
+# Inert unless vars.NEON_PREVIEW_ENABLED == 'true' AND vars.NEON_PROJECT_ID and
+# vars.NEON_PREVIEW_PARENT_BRANCH_ID are set (each a named decision). Needs
+# secrets.NEON_API_KEY (project-scoped key).
 # Fork PRs never receive secrets, so they skip automatically.
 
 on:
@@ -33,7 +42,7 @@ env:
 jobs:
   migrate-preview:
     name: Create/refresh preview branch and migrate it
-    if: github.event.action != 'closed' && vars.NEON_PROJECT_ID != '' && vars.NEON_PREVIEW_PARENT_BRANCH_ID != ''
+    if: github.event.action != 'closed' && vars.NEON_PREVIEW_ENABLED == 'true' && vars.NEON_PROJECT_ID != '' && vars.NEON_PREVIEW_PARENT_BRANCH_ID != ''
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -48,12 +57,22 @@ jobs:
           PARENT: ${{ vars.NEON_PREVIEW_PARENT_BRANCH_ID }}
           DB_NAME: ${{ vars.NEON_DATABASE_NAME || 'platform' }}
           DB_ROLE: ${{ vars.NEON_MIGRATION_ROLE || 'platform_migrator' }}
+          PREVIEW_PARENT_NAME: ${{ vars.NEON_PREVIEW_PARENT_NAME || 'preview-base' }}
+          NEON_PROJECT_ID: ${{ vars.NEON_PROJECT_ID }}
         run: |
           set -euo pipefail
           [ -n "$NEON_API_KEY" ] || { echo "::error::NEON_API_KEY secret missing"; exit 1; }
           auth=(-H "Authorization: Bearer $NEON_API_KEY" -H 'Accept: application/json')
+          # Fail closed unless the parent is the schema-only preview-base (never production).
+          curl -fsS "${auth[@]}" "$NEON_API/projects/$PROJECT/branches/$PARENT" \
+            | node lib/db/scripts/verify-preview-parent.mjs branch
           id=$(curl -fsS "${auth[@]}" "$NEON_API/projects/$PROJECT/branches?search=$BRANCH_NAME" \
                  | jq -r --arg n "$BRANCH_NAME" '.branches[] | select(.name == $n) | .id' | head -n1)
+          if [ -n "$id" ]; then
+            # Reused branch: it must really descend from the verified parent.
+            curl -fsS "${auth[@]}" "$NEON_API/projects/$PROJECT/branches/$id" \
+              | PARENT="$PARENT" node lib/db/scripts/verify-preview-parent.mjs lineage
+          fi
           if [ -z "$id" ]; then
             expires=$(date -u -d '+7 days' +%Y-%m-%dT%H:%M:%SZ)
             body=$(jq -n --arg p "$PARENT" --arg n "$BRANCH_NAME" --arg e "$expires" \
@@ -74,6 +93,11 @@ jobs:
           node-version: '24'
           cache: pnpm
       - run: pnpm install --frozen-lockfile --filter '@szl-holdings/db...'
+      - name: Row tripwire (the preview branch must carry no real data)
+        working-directory: lib/db
+        env:
+          PREVIEW_MAX_ROWS: ${{ vars.PREVIEW_MAX_ROWS }}
+        run: node scripts/verify-preview-parent.mjs rows
       - name: Journal guard, then migrate the preview branch (direct URL)
         working-directory: lib/db
         run: |
@@ -86,7 +110,7 @@ jobs:
 
   delete-preview:
     name: Delete preview branch
-    if: github.event.action == 'closed' && vars.NEON_PROJECT_ID != ''
+    if: github.event.action == 'closed' && vars.NEON_PREVIEW_ENABLED == 'true' && vars.NEON_PROJECT_ID != ''
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
