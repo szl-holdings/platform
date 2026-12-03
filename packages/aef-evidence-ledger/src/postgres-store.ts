@@ -21,6 +21,8 @@ interface PgPoolLike {
 
 const require = createRequire(import.meta.url);
 const CHAIN_LOCK_KEY = 'aef_evidence_ledger';
+const LEDGER_VERIFY_PAGE_SIZE = 256;
+const LEDGER_CACHE_LIMIT = 1000;
 
 function createPool(connectionString: string): PgPoolLike {
   let pg: { Pool: new (config: { connectionString: string }) => PgPoolLike };
@@ -177,28 +179,49 @@ export class PostgresLedgerStore implements LedgerStore {
           'AEF evidence ledger migration is missing. Apply packages/db-migrations/sql/0002_aef_evidence_ledger.sql',
         );
       }
-      const rows = await client.query(
-        `SELECT ledger_sequence, entry_id, entry_json, entry_sha256, previous_sha256
-           FROM aef_evidence_ledger
-          ORDER BY ledger_sequence ASC`,
+      const countResult = await client.query(
+        'SELECT COUNT(*)::bigint AS ledger_count FROM aef_evidence_ledger',
       );
+      const ledgerCount = Number(countResult.rows[0]?.ledger_count ?? 0);
+      if (!Number.isSafeInteger(ledgerCount) || ledgerCount < 0) {
+        throw new Error('AEF evidence ledger row count is outside the supported range');
+      }
       const verifiedEntries: EvidenceEntry[] = [];
       let previousDigest: string | null = null;
       let expectedSequence = 1;
-      for (const row of rows.rows) {
-        if (Number(row.ledger_sequence) !== expectedSequence) {
-          throw new Error('AEF evidence ledger sequence is not contiguous');
+      let lastSequence = 0;
+      while (lastSequence < ledgerCount) {
+        const rows = await client.query(
+          `SELECT ledger_sequence, entry_id, entry_json, entry_sha256, previous_sha256
+             FROM aef_evidence_ledger
+            WHERE ledger_sequence > $1
+            ORDER BY ledger_sequence ASC
+            LIMIT $2`,
+          [lastSequence, LEDGER_VERIFY_PAGE_SIZE],
+        );
+        if (rows.rows.length === 0) {
+          throw new Error('AEF evidence ledger row count does not match its sequence');
         }
-        const parsed = EvidenceEntrySchema.parse(row.entry_json);
-        const entryDigest = digestEntry(parsed);
-        const storedDigest = String(row.entry_sha256 ?? '');
-        const storedPrevious = row.previous_sha256 == null ? null : String(row.previous_sha256);
-        if (parsed.entryId !== String(row.entry_id) || entryDigest !== storedDigest || storedPrevious !== previousDigest) {
-          throw new Error(`AEF evidence ledger digest chain verification failed at sequence ${expectedSequence}`);
+        for (const row of rows.rows) {
+          if (Number(row.ledger_sequence) !== expectedSequence) {
+            throw new Error('AEF evidence ledger sequence is not contiguous');
+          }
+          const parsed = EvidenceEntrySchema.parse(row.entry_json);
+          const entryDigest = digestEntry(parsed);
+          const storedDigest = String(row.entry_sha256 ?? '');
+          const storedPrevious = row.previous_sha256 == null ? null : String(row.previous_sha256);
+          if (parsed.entryId !== String(row.entry_id) || entryDigest !== storedDigest || storedPrevious !== previousDigest) {
+            throw new Error(`AEF evidence ledger digest chain verification failed at sequence ${expectedSequence}`);
+          }
+          if (verifiedEntries.length === LEDGER_CACHE_LIMIT) verifiedEntries.shift();
+          verifiedEntries.push(parsed);
+          previousDigest = entryDigest;
+          expectedSequence += 1;
         }
-        verifiedEntries.push(parsed);
-        previousDigest = entryDigest;
-        expectedSequence += 1;
+        lastSequence = expectedSequence - 1;
+      }
+      if (expectedSequence - 1 !== ledgerCount) {
+        throw new Error('AEF evidence ledger row count does not match its sequence');
       }
       const nextSequence = await client.query(
         'SELECT COALESCE(MAX(ledger_sequence), 0) + 1 AS next_sequence FROM aef_evidence_ledger',
