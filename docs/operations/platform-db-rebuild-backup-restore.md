@@ -36,7 +36,7 @@ is NOT in those dumps) should be retired once this is enabled.
 ## 3. Restore drill (spec R1)
 
     RESTORE_ADMIN_URL=<isolated scratch server> BACKUP_AGE_IDENTITY_FILE=<key> \
-    RESTORE_DRILL_CONFIRM=throwaway node lib/db/scripts/restore-drill.mjs <name>.manifest.json --report drill.json
+    RESTORE_DRILL_CONFIRM=<hostname of RESTORE_ADMIN_URL> node lib/db/scripts/restore-drill.mjs <name>.manifest.json --report drill.json
 
 Restores into a new `restore_drill_<ts>` database (never an existing one), checks
 hashes, exact row counts, trackers, constraint validity, extensions and
