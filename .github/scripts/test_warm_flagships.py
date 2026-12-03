@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Unit tests for the Flagship health state-machine contract, a required PR check."""
+"""Unit tests for the Flagship health state-machine contract (required PR check)."""
 from __future__ import annotations
 
 import json
