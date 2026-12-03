@@ -181,7 +181,13 @@ class ReliabilityPreflightWorkflowTest(unittest.TestCase):
         ):
             self.assertIn(env_line, executor_step)
         self.assertNotRegex(text, r"(?m)^\s*continue-on-error:")
-        self.assertEqual(re.findall(r"(?m)^\s*if:.*$", text), ["        if: always()"])
+        ifs = re.findall(r"(?m)^\s*if:.*$", text)
+        self.assertTrue(ifs)
+        self.assertTrue(all("github.event_name != 'pull_request'" in line for line in ifs))
+        self.assertIn("        if: always() && github.event_name != 'pull_request'", ifs)
+        for step in (signing_step, publisher_step, executor_step):
+            self.assertIn("if: github.event_name != 'pull_request'", step)
+
 
 
 class LanePreflightWorkflowTest(unittest.TestCase):
