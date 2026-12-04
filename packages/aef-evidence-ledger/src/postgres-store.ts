@@ -1,7 +1,6 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { createRequire } from 'node:module';
-import type { EvidenceEntry } from './types.js';
-import { EvidenceEntrySchema } from './types.js';
+import { EvidenceEntrySchema, type EvidenceEntry } from './types.js';
 import type { LedgerStore } from './store.js';
 
 interface PgQueryResult {
