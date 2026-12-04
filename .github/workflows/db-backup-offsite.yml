@@ -1,0 +1,65 @@
+name: Platform Postgres off-account second copy (ciphertext only)
+
+# Copies the newest age-encrypted Platform Postgres backup from private R2
+# szl-platform-db-backups to GitHub Release assets in the EXISTING private repo
+# szl-holdings/alloyscape-estate-backup (a different provider from Cloudflare, $0).
+# The destination is the data owner's call: this workflow does nothing unless
+# repository variable PLATFORM_BACKUP_OFFSITE_ENABLED == 'true' (not set = off).
+#
+# Never decrypts. Refuses non-age artifacts, sha256 mismatches, and a non-private destination.
+#
+# Required when enabled:
+#   secrets.R2_BACKUP_ACCESS_KEY_ID / secrets.R2_BACKUP_SECRET_ACCESS_KEY  (read on the backup bucket)
+#   secrets.OFFSITE_GITHUB_TOKEN   fine-grained token, Contents: write on the destination repo only
+#   vars.R2_ACCOUNT_ID, vars.PLATFORM_BACKUP_BUCKET
+# Optional:
+#   vars.OFFSITE_GITHUB_REPO       default szl-holdings/alloyscape-estate-backup
+
+on:
+  schedule:
+    - cron: '23 9 * * *'   # daily 09:23 UTC (04:23 ET), after the 07:23 UTC R2 backup
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: platform-db-backup-offsite
+  cancel-in-progress: false
+
+jobs:
+  offsite:
+    name: Copy newest ciphertext to private GitHub release
+    if: vars.PLATFORM_BACKUP_OFFSITE_ENABLED == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Preflight (fail closed)
+        env:
+          HAS_KEY_ID: ${{ secrets.R2_BACKUP_ACCESS_KEY_ID != '' }}
+          HAS_SECRET: ${{ secrets.R2_BACKUP_SECRET_ACCESS_KEY != '' }}
+          HAS_GH: ${{ secrets.OFFSITE_GITHUB_TOKEN != '' }}
+          ACCOUNT: ${{ vars.R2_ACCOUNT_ID }}
+          BUCKET: ${{ vars.PLATFORM_BACKUP_BUCKET }}
+        run: |
+          set -euo pipefail
+          fail=0
+          [ "$HAS_KEY_ID" = "true" ] && [ "$HAS_SECRET" = "true" ] || { echo "::error::R2 backup credentials missing"; fail=1; }
+          [ "$HAS_GH" = "true" ] || { echo "::error::OFFSITE_GITHUB_TOKEN secret missing"; fail=1; }
+          [ -n "$ACCOUNT" ] || { echo "::error::vars.R2_ACCOUNT_ID missing"; fail=1; }
+          [ -n "$BUCKET" ] || { echo "::error::vars.PLATFORM_BACKUP_BUCKET missing"; fail=1; }
+          exit $fail
+      - name: Copy ciphertext to off-account destination
+        env:
+          R2_ACCOUNT_ID: ${{ vars.R2_ACCOUNT_ID }}
+          PLATFORM_BACKUP_BUCKET: ${{ vars.PLATFORM_BACKUP_BUCKET }}
+          R2_BACKUP_ACCESS_KEY_ID: ${{ secrets.R2_BACKUP_ACCESS_KEY_ID }}
+          R2_BACKUP_SECRET_ACCESS_KEY: ${{ secrets.R2_BACKUP_SECRET_ACCESS_KEY }}
+          OFFSITE_GITHUB_TOKEN: ${{ secrets.OFFSITE_GITHUB_TOKEN }}
+          OFFSITE_GITHUB_REPO: ${{ vars.OFFSITE_GITHUB_REPO || 'szl-holdings/alloyscape-estate-backup' }}
+        run: |
+          set -euo pipefail
+          python3 scripts/offsite-backup/offsite_copy.py | tee -a "$GITHUB_STEP_SUMMARY"
