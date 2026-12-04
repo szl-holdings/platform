@@ -5,6 +5,7 @@ import {
   type EvidenceEntry,
 } from '@workspace/aef-evidence-ledger';
 import type { NextFunction, Request, Response } from 'express';
+import { logger } from './middleware/logger.js';
 
 export const EVIDENCE_LEDGER_HOLD_CODE = 'EVIDENCE_LEDGER_DURABILITY_REQUIRED';
 
@@ -54,14 +55,23 @@ export async function initializeEvidenceLedgerRuntime(
   env: NodeJS.ProcessEnv = process.env,
 ): Promise<void> {
   if (!isProductionRuntime(env, ['AEF_ENV'])) return;
-  const backend = createPostgresLedgerStore(env.DATABASE_URL);
+  let backend: ReturnType<typeof createPostgresLedgerStore> | undefined;
   try {
+    backend = createPostgresLedgerStore(env.DATABASE_URL);
     await backend.probe();
     defaultLedgerStore.setBackend(backend);
     productionLedgerReady = true;
   } catch (error) {
-    await backend.close().catch(() => undefined);
-    throw error;
+    // Honest degradation: production keeps serving and reporting readiness
+    // while evidence writes stay held. The admission contract surfaces
+    // EVALUATION_HOLD with the durability blockers; crashing here would hide
+    // the hold the readiness endpoint is designed to report.
+    await backend?.close().catch(() => undefined);
+    const detail = error instanceof Error ? error.message : String(error);
+    logger.warn(
+      { error: detail },
+      'Evidence ledger backend unavailable; production evidence writes are held in EVALUATION_HOLD',
+    );
   }
 }
 
