@@ -192,5 +192,91 @@ class SamplingTest(unittest.TestCase):
         self.assertEqual(result["khipu_verify"]["success_rate"], 0.0)
 
 
+class MissingOperatorAuthorizationTests(unittest.TestCase):
+    """Preserve RED evidence while avoiding unauthenticated A11oy signing calls."""
+
+    @staticmethod
+    def one_iteration(flagship, origin, token=None):
+        env = {} if token is None else {"READINESS_OPERATOR_TOKEN": token}
+        replies = [(True, 11.0, b"health"), (True, 22.0, b"metrics")]
+        signed = {"khipu_sign": (True, 12.0, True),
+                  "khipu_verify": (True, 13.0, True)}
+        with patch.dict(os.environ, env, clear=True), \
+                patch.object(reliability, "WINDOW_SECONDS", 1), \
+                patch.object(reliability.time, "time", side_effect=[0.0, 0.0, 2.0]), \
+                patch.object(reliability.time, "sleep"), \
+                patch.object(reliability, "_request", side_effect=replies) as requests, \
+                patch.object(reliability, "_probe_sign_verify", return_value=signed) as signer:
+            result = reliability.probe_flagship(origin, flagship=flagship)
+        return result, requests, signer
+
+    def test_no_operator_token_never_attempts_a11oy_signing(self) -> None:
+        result, requests, signer = self.one_iteration(
+            "a11oy", "https://szlholdings-a11oy.hf.space")
+        signer.assert_not_called()
+        self.assertEqual(requests.call_count, 2)
+        self.assertEqual(result["healthz"]["success_rate"], 1.0)
+        self.assertEqual(result["metrics"]["success_rate"], 1.0)
+        for label in ("khipu_sign", "khipu_verify"):
+            self.assertEqual(result[label]["samples"], 1)
+            self.assertEqual(result[label]["attempts"], 0)
+            self.assertEqual(result[label]["success_rate"], 0.0)
+            self.assertIsNone(result[label]["p99_ms"])
+            self.assertEqual(result[label]["state"], "NOT_ATTEMPTED_AUTH_UNAVAILABLE")
+        self.assertEqual(reliability.verdict(result), "RED")
+
+    def test_invalid_credentials_and_untrusted_a11oy_origin_never_sign(self) -> None:
+        for origin, token in (
+            ("https://szlholdings-a11oy.hf.space", "bad token"),
+            ("https://szlholdings-a11oy.hf.space", "bad" + chr(10) + "line"),
+            ("https://evil.test", "fixture-token"),
+            ("http://a-11-oy.com", "fixture-token"),
+        ):
+            with self.subTest(origin=origin, token_kind="invalid"):
+                result, _, signer = self.one_iteration("a11oy", origin, token)
+                signer.assert_not_called()
+                self.assertEqual(result["khipu_sign"]["attempts"], 0)
+                self.assertEqual(result["khipu_sign"]["state"], "NOT_ATTEMPTED_AUTH_UNAVAILABLE")
+                self.assertEqual(reliability.verdict(result), "RED")
+
+    def test_valid_allowed_a11oy_operator_still_signs_and_verifies(self) -> None:
+        result, _, signer = self.one_iteration(
+            "a11oy", "https://szlholdings-a11oy.hf.space", "fixture-token")
+        signer.assert_called_once_with("https://szlholdings-a11oy.hf.space", "fixture-token")
+        self.assertEqual(result["khipu_sign"]["attempts"], 1)
+        self.assertEqual(result["khipu_verify"]["attempts"], 1)
+        self.assertNotIn("state", result["khipu_sign"])
+        self.assertEqual(reliability.verdict(result), "GREEN")
+
+    def test_other_flagship_still_probes_signing_without_operator_token(self) -> None:
+        result, _, signer = self.one_iteration(
+            "sentra", "https://szlholdings-sentra.hf.space")
+        signer.assert_called_once_with("https://szlholdings-sentra.hf.space", None)
+        self.assertEqual(result["khipu_sign"]["attempts"], 1)
+        self.assertEqual(result["khipu_verify"]["attempts"], 1)
+        self.assertNotIn("state", result["khipu_sign"])
+
+    def test_published_a11oy_receipt_reason_is_bounded_red(self) -> None:
+        missing_sign = {
+            "healthz": {"success_rate": 1.0, "p99_ms": 11.0},
+            "khipu_sign": {"success_rate": 0.0, "p99_ms": None},
+            "khipu_verify": {"success_rate": 0.0, "p99_ms": None},
+            "metrics": {"success_rate": 1.0, "p99_ms": 12.0},
+        }
+        with patch.dict(os.environ, {}, clear=True), \
+                patch.object(reliability.khipu, "FLAGSHIPS",
+                             [{"name": "a11oy", "url_env": "A11OY_URL"}]), \
+                patch.object(reliability.khipu, "flagship_url",
+                             return_value="https://szlholdings-a11oy.hf.space"), \
+                patch.object(reliability, "probe_flagship",
+                             return_value=missing_sign), \
+                patch.object(reliability.khipu, "emit") as emitted:
+            self.assertEqual(reliability.main(), 0)
+        row = emitted.call_args.args[1]["flagships"][0]
+        self.assertEqual(row["verdict"], "RED")
+        self.assertEqual(row["reason"], "OPERATOR_AUTH_UNAVAILABLE")
+        self.assertEqual(row["endpoints"]["khipu_sign"]["success_rate"], 0.0)
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)

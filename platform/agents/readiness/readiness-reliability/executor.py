@@ -15,6 +15,9 @@ Pass criteria (Doctrine v11 readiness gate):
 The signing probe is a bounded, transient diagnostic operation. It must not
 append a ledger entry or mutate durable/provider state. Missing credentials,
 unsigned responses, failed verification, and transport errors fail closed.
+When A11oy lacks a trusted operator token, the collector still samples
+healthz/metrics but records a RED signing hold with zero signing attempts;
+it does not send repeated unauthenticated signing POSTs.
 
 Honest behaviour: if a flagship URL is not configured (no *_URL env), the
 flagship is reported as SKIPPED (not GREEN). No fabricated metrics.
@@ -215,7 +218,17 @@ def probe_flagship(base: str, flagship: str = "") -> dict:
     while time.time() < deadline:
         health_ok, health_ms, _ = _request(f"{base}/healthz")
         _record(counts, "healthz", health_ok, health_ms, True)
-        for name, sample in _probe_sign_verify(base, token).items():
+        # An authenticated A11oy signing operation cannot succeed without a
+        # token bound to its exact allowlisted HTTPS origin. Keep recording
+        # failed samples, but do not spam protected signing with anonymous POSTs.
+        if flagship == "a11oy" and token is None:
+            signing = {
+                "khipu_sign": (False, None, False),
+                "khipu_verify": (False, None, False),
+            }
+        else:
+            signing = _probe_sign_verify(base, token)
+        for name, sample in signing.items():
             _record(counts, name, *sample)
         metrics_ok, metrics_ms, _ = _request(f"{base}/metrics")
         _record(counts, "metrics", metrics_ok, metrics_ms, True)
@@ -229,6 +242,10 @@ def probe_flagship(base: str, flagship: str = "") -> dict:
             "samples": total,
             "attempts": attempts,
         }
+        if flagship == "a11oy" and token is None and name in ("khipu_sign", "khipu_verify"):
+            # Explicit absence is not a transport failure, and never counts as
+            # successful verification or a skipped/green admission.
+            results[name]["state"] = "NOT_ATTEMPTED_AUTH_UNAVAILABLE"
     return results
 
 
@@ -256,9 +273,15 @@ def main() -> int:
             per_flagship.append({"flagship": fl["name"], "verdict": "SKIPPED",
                                   "reason": f"{fl['url_env']} not set"})
             continue
+        operator_auth_unavailable = (
+            fl["name"] == "a11oy" and _trusted_a11oy_token(fl["name"], base) is None
+        )
         res = probe_flagship(base, flagship=fl["name"])
-        per_flagship.append({"flagship": fl["name"], "verdict": verdict(res),
-                             "endpoints": res})
+        observation = {"flagship": fl["name"], "verdict": verdict(res),
+                       "endpoints": res}
+        if operator_auth_unavailable:
+            observation["reason"] = "OPERATOR_AUTH_UNAVAILABLE"
+        per_flagship.append(observation)
     payload = {
         "window_seconds": WINDOW_SECONDS,
         "pass_criteria": {

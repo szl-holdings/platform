@@ -67,8 +67,12 @@ test('@hono/node-server override is the patched release Dependabot could not ins
 
 test('minimatch@10 override eliminates the GHSA-g3hv-75wg-m249 release', () => {
   const workspace = parseYaml(readFileSync(path.join(root, 'pnpm-workspace.yaml'), 'utf8'));
-  assert.equal(workspace.overrides['minimatch@10'], '11.0.4');
-  assert.equal(lock.overrides['minimatch@10'], '11.0.4');
+  assert.equal(workspace.overrides['minimatch@10'], '11.0.10');
+  assert.equal(lock.overrides['minimatch@10'], '11.0.10');
+  assert.equal(workspace.overrides['minimatch@11'], '11.0.10');
+  assert.equal(lock.overrides['minimatch@11'], '11.0.10');
+  assert.equal(lock.packages['minimatch@11.0.4'], undefined);
+  assert.equal(lock.snapshots['minimatch@11.0.4'], undefined);
   assert.equal(lock.packages['minimatch@10.2.6'], undefined);
   assert.equal(lock.snapshots['minimatch@10.2.6'], undefined);
 });
@@ -143,11 +147,35 @@ for (const [snapshotKey, snapshot] of minimatchSnapshots) {
   });
 }
 
-// GHSA-3g3m-2fjr-6pw4: the glob@>=9.0.0 <14.0.2 override moves every glob 10
+test('security override floors retire critical cross-spawn and high ws releases', () => {
+  const workspace = parseYaml(readFileSync(path.join(root, 'pnpm-workspace.yaml'), 'utf8'));
+  const expected = {
+    'cross-spawn@>=7.0.0 <7.1.0': '7.1.0',
+    'terser@>=5.0.0 <5.51.3': '5.51.3',
+    ws: '^8.23.0',
+  };
+  for (const [selector, version] of Object.entries(expected)) {
+    assert.equal(workspace.overrides[selector], version);
+    assert.equal(lock.overrides[selector], version);
+  }
+  for (const key of Object.keys(lock.packages ?? {})) {
+    assert.doesNotMatch(key, /^cross-spawn@7\.0\./);
+    assert.doesNotMatch(key, /^ws@8\.(?:[0-9]|1[0-9]|2[0-2])\./);
+    assert.doesNotMatch(key, /^terser@5\.(?:[0-9]|[1-4][0-9]|50)\./);
+  }
+  assert.ok(lock.packages['cross-spawn@7.1.0'], 'patched cross-spawn must resolve');
+  assert.ok(lock.packages['terser@5.51.3'], 'patched terser must resolve');
+  assert.ok(
+    Object.keys(lock.packages ?? {}).some((name) => /^ws@8\.23\.[0-9]+$/.test(name)),
+    'patched ws must resolve',
+  );
+});
+
+// GHSA-3g3m-2fjr-6pw4: the glob@>=9.0.0 <14.0.6 override moves every glob 10
 // consumer across four majors (and onto minimatch 11's new matcher). Each
 // reviewed consumer's own glob call path is exercised below; a consumer that is
 // not in this list fails the routing test until its call path is reviewed.
-const PATCHED_GLOB = '14.0.3';
+const PATCHED_GLOB = '14.0.6';
 const reviewedGlobConsumers = [
   '@expo/config-plugins@10.1.2',
   '@expo/config@11.0.13',
@@ -213,15 +241,15 @@ function fixtureRelative(fixture, paths) {
   return paths.map((entry) => path.relative(fixture, entry).split(path.sep).join('/')).sort();
 }
 
-test('lockfile routes every reviewed glob consumer to patched glob 14.0.3', () => {
+test('lockfile routes every reviewed glob consumer to patched glob 14.0.6', () => {
   const globVersions = Object.keys(lock.packages ?? {})
     .filter((key) => key.startsWith('glob@'))
     .map((key) => key.slice('glob@'.length))
     .sort();
   // 7.2.3 is outside the advisory range (>=9.0.0 <=14.0.1).
   assert.deepEqual(globVersions, [PATCHED_GLOB, '7.2.3']);
-  assert.equal(lock.overrides?.['glob@>=9.0.0 <14.0.2'], PATCHED_GLOB);
-  assert.equal(lock.snapshots[`glob@${PATCHED_GLOB}`]?.dependencies?.minimatch, '11.0.4');
+  assert.equal(lock.overrides?.['glob@>=9.0.0 <14.0.6'], PATCHED_GLOB);
+  assert.equal(lock.snapshots[`glob@${PATCHED_GLOB}`]?.dependencies?.minimatch, '11.0.10');
   const consumers = Object.entries(lock.snapshots ?? {})
     .filter(([, snapshot]) => snapshot.dependencies?.glob === PATCHED_GLOB)
     .map(([key]) => snapshotIdentity(key))
@@ -387,7 +415,7 @@ for (const [snapshotKey, snapshot] of Object.entries(lock.snapshots ?? {}).filte
     const { consumerRequire } = installedConsumer(snapshotIdentity(snapshotKey));
     const locked = snapshot.dependencies?.minimatch;
     assert.ok(locked, `${snapshotKey} has no locked minimatch`);
-    assert.equal(locked, '11.0.4', `${snapshotKey} must run on the patched minimatch floor`);
+    assert.equal(locked, '11.0.10', `${snapshotKey} must run on the patched minimatch floor`);
     assert.equal(installedPackage(consumerRequire, 'minimatch').manifest.version, locked);
     const { Minimatch } = consumerRequire('minimatch');
     assert.equal(typeof new Minimatch('src/**/*.ts').matchOne, 'undefined');
