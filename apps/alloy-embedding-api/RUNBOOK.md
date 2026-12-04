@@ -69,7 +69,11 @@ psql "$DATABASE_URL" -f packages/db-migrations/sql/0001_aef_pgvector.sql
 
 # Production evidence ledger migration. Apply this before starting the API
 # with a production runtime marker.
-psql "$DATABASE_URL" -f packages/db-migrations/sql/0002_aef_evidence_ledger.sql
+# Set this when migrations run under a separate owner role. If omitted, the
+# migration grants the current database role, which is suitable when the
+# migration and runtime URLs use the same least-privilege role.
+psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -c "SET aef.evidence_runtime_role = 'david_runtime';" -f packages/db-migrations/sql/0002_aef_evidence_ledger.sql
+psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -c "SET aef.evidence_runtime_role = 'david_runtime';" -f packages/db-migrations/sql/0003_aef_evidence_runtime_role.sql
 ```
 
 The vector column is `vector(1024)` to match bge-m3. If you change

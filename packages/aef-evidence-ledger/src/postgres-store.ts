@@ -22,6 +22,8 @@ const require = createRequire(import.meta.url);
 const CHAIN_LOCK_KEY = 'aef_evidence_ledger';
 const LEDGER_VERIFY_PAGE_SIZE = 256;
 const LEDGER_CACHE_LIMIT = 1000;
+const LEDGER_MAX_BATCH_SIZE = 256;
+const LEDGER_STARTUP_VERIFY_LIMIT = 100_000;
 
 function createPool(connectionString: string): PgPoolLike {
   let pg: { Pool: new (config: { connectionString: string }) => PgPoolLike };
@@ -91,6 +93,11 @@ export class PostgresLedgerStore implements LedgerStore {
   async appendBatchAsync(entries: EvidenceEntry[]): Promise<void> {
     const parsedEntries = entries.map((entry) => EvidenceEntrySchema.parse(entry));
     if (parsedEntries.length === 0) return;
+    if (parsedEntries.length > LEDGER_MAX_BATCH_SIZE) {
+      throw new Error(
+        `Evidence ledger batches are limited to ${LEDGER_MAX_BATCH_SIZE} entries`,
+      );
+    }
     const client = await this.pool.connect();
     try {
       await client.query('BEGIN');
@@ -131,8 +138,7 @@ export class PostgresLedgerStore implements LedgerStore {
       }
       await client.query('COMMIT');
       for (const parsedEntry of parsedEntries) {
-        if (!this.cache.has(parsedEntry.entryId)) this.insertOrder.push(parsedEntry.entryId);
-        this.cache.set(parsedEntry.entryId, parsedEntry);
+        this.cacheEntry(parsedEntry);
       }
     } catch (error) {
       await client.query('ROLLBACK').catch(() => undefined);
@@ -156,6 +162,19 @@ export class PostgresLedgerStore implements LedgerStore {
 
   count(): number {
     return this.cache.size;
+  }
+
+  private cacheEntry(entry: EvidenceEntry): void {
+    if (this.cache.has(entry.entryId)) {
+      this.cache.set(entry.entryId, entry);
+      return;
+    }
+    while (this.insertOrder.length >= LEDGER_CACHE_LIMIT) {
+      const evictedId = this.insertOrder.shift();
+      if (evictedId !== undefined) this.cache.delete(evictedId);
+    }
+    this.insertOrder.push(entry.entryId);
+    this.cache.set(entry.entryId, entry);
   }
 
   clear(): never {
@@ -184,6 +203,11 @@ export class PostgresLedgerStore implements LedgerStore {
       const ledgerCount = Number(countResult.rows[0]?.ledger_count ?? 0);
       if (!Number.isSafeInteger(ledgerCount) || ledgerCount < 0) {
         throw new Error('AEF evidence ledger row count is outside the supported range');
+      }
+      if (ledgerCount > LEDGER_STARTUP_VERIFY_LIMIT) {
+        throw new Error(
+          `AEF evidence ledger exceeds the bounded startup verification limit of ${LEDGER_STARTUP_VERIFY_LIMIT} rows; run a checkpointed verification before production admission`,
+        );
       }
       const verifiedEntries: EvidenceEntry[] = [];
       let previousDigest: string | null = null;
@@ -235,8 +259,7 @@ export class PostgresLedgerStore implements LedgerStore {
       this.cache.clear();
       this.insertOrder.length = 0;
       for (const entry of verifiedEntries) {
-        this.cache.set(entry.entryId, entry);
-        this.insertOrder.push(entry.entryId);
+        this.cacheEntry(entry);
       }
     } catch (error) {
       await client.query('ROLLBACK').catch(() => undefined);

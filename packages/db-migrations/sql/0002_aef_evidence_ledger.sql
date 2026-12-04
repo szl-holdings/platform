@@ -27,13 +27,20 @@ CREATE INDEX IF NOT EXISTS aef_evidence_ledger_tenant_idx
 -- SELECT and INSERT by the deployment-specific privilege step.
 REVOKE UPDATE, DELETE, TRUNCATE ON aef_evidence_ledger FROM PUBLIC;
 
--- The production AEF runtime uses the least-privilege database role. Keep
--- append and audit reads available while leaving destructive mutations denied.
+-- The production AEF runtime uses the least-privilege database role. The
+-- migration runner may set `aef.evidence_runtime_role` for a dedicated
+-- runtime role. When it is absent, grant the role that applies the migration,
+-- which keeps the migration aligned with deployments that use the same URL.
 DO $$
+DECLARE
+  runtime_role TEXT := NULLIF(current_setting('aef.evidence_runtime_role', true), '');
 BEGIN
-  IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'david_runtime') THEN
-    EXECUTE 'REVOKE UPDATE, DELETE, TRUNCATE ON aef_evidence_ledger FROM david_runtime';
-    EXECUTE 'GRANT SELECT, INSERT ON aef_evidence_ledger TO david_runtime';
+  IF runtime_role IS NULL THEN
+    runtime_role := current_user;
+  END IF;
+  IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = runtime_role) THEN
+    EXECUTE format('REVOKE UPDATE, DELETE, TRUNCATE ON aef_evidence_ledger FROM %I', runtime_role);
+    EXECUTE format('GRANT SELECT, INSERT ON aef_evidence_ledger TO %I', runtime_role);
   END IF;
 END
 $$;

@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { OpenAIEmbedRequestSchema } from '@workspace/aef-contracts';
+import { PolicyEngine } from '@workspace/aef-policy-guard';
 import { embedTextsWithReceipt } from '@workspace/alloy-embed-worker';
 import { type IRouter, type Request, type RequestHandler, type Response, Router } from 'express';
 import {
@@ -12,6 +13,8 @@ import { enforceTenantRequestConsistency } from '../middleware/tenant.js';
 import { EmbedderConfigurationError, getEmbedderSelection } from '../retrieval-store.js';
 
 export const openaiCompatRouter: IRouter = Router();
+const policyEngine = new PolicyEngine();
+const MAX_OPENAI_INPUTS = 256;
 openaiCompatRouter.use(enforceTenantRequestConsistency as RequestHandler);
 openaiCompatRouter.use(evidenceLedgerRuntimeAdmission as RequestHandler);
 
@@ -27,6 +30,34 @@ openaiCompatRouter.post('/v1/openai/embeddings', (async (req: Request, res: Resp
   const body = parseResult.data;
   const traceId = req.traceId;
   const texts = Array.isArray(body.input) ? body.input : [body.input];
+  if (texts.length > MAX_OPENAI_INPUTS) {
+    res.status(413).json({
+      error: {
+        message: `At most ${MAX_OPENAI_INPUTS} inputs are supported per request`,
+        type: 'invalid_request_error',
+        code: 'input_cardinality_exceeded',
+      },
+    });
+    return;
+  }
+  const requestId = randomUUID();
+  const policyDecision = policyEngine.evaluate({
+    requestId,
+    tenantId: req.tenantId,
+    profileId: req.profileId,
+    hasProvenance: false,
+    metadata: body.user ? { user: body.user } : undefined,
+  });
+  if (!policyDecision.allow) {
+    errorBudgetCounter.inc({ kind: 'policy_denied', tenant_id: req.tenantId });
+    res.status(403).json({
+      error: { message: 'Request blocked by policy', type: 'policy_error', code: 'policy_denied' },
+      reasons: policyDecision.reasons,
+      traceId,
+      requestId,
+    });
+    return;
+  }
 
   let embedder;
   try {
@@ -103,7 +134,6 @@ openaiCompatRouter.post('/v1/openai/embeddings', (async (req: Request, res: Resp
   const totalTokens =
     result.tokenCounts?.reduce((sum, count) => sum + count, 0) ??
     texts.reduce((sum, text) => sum + Math.ceil(text.length / 4), 0);
-  const requestId = randomUUID();
   const requestedAt = new Date().toISOString();
   const completedAt = new Date().toISOString();
   const execution = result.execution ?? {
@@ -126,9 +156,9 @@ openaiCompatRouter.post('/v1/openai/embeddings', (async (req: Request, res: Resp
     sourceId: 'openai-compat-embed-request',
     boostApplied: false,
     finalScore: 1,
-    policyAllow: true,
-    policyReasons: [],
-    redactedFields: [],
+    policyAllow: policyDecision.allow,
+    policyReasons: policyDecision.reasons,
+    redactedFields: policyDecision.redactions,
     backendId: execution.backendId,
     modelId: execution.modelId,
     modelRevision: execution.modelRevision,
