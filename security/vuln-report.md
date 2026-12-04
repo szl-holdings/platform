@@ -1,17 +1,17 @@
 # Dependency Vulnerability Report
 
-**Generated:** 2026-11-12T23:57:55.788Z
+**Generated:** 2026-12-02T00:50:34.776Z
 **Policy:** unmitigated High/Critical advisories block; exact local patches must be registered, digest-bound, behavior-tested, and unexpired; Moderate/Low remain reported
 **Command:** `pnpm audit --json --audit-level=high`
 **Expected package manager:** `pnpm@10.26.1`
 **Observed package manager:** `pnpm@10.26.1`
 **Package-manager attestation:** PASS
 **Version-check timeout:** 10000 ms
-**Command exit status:** 1
+**Command exit status:** 0
 **Command termination signal:** NONE
 **Audit timeout:** 120000 ms
 **Parsed schema:** legacy-advisories
-**Total dependencies reported by audit:** 1812
+**Total dependencies reported by audit:** 1857
 
 ## Blocking verdict
 
@@ -23,16 +23,8 @@ PASS — no parsed High/Critical advisory.
 |---|---:|
 | Critical | 0 |
 | High | 0 |
-| Moderate | 1 |
-| Low | 2 |
-
-## Reported Moderate / Low findings
-
-| Package | Advisory | Severity | Vulnerable range |
-|---|---|---|---|
-| `deepmerge` | [GHSA-gcqx-w48m-w2h4](https://github.com/advisories/GHSA-gcqx-w48m-w2h4) | LOW | `>=4.2.0 <=4.3.1` |
-| `fast-xml-parser` | [GHSA-474x-hrwr-fgx4](https://github.com/advisories/GHSA-474x-hrwr-fgx4) | LOW | `<=5.11.2` |
-| `minimatch` | [GHSA-g3hv-75wg-m249](https://github.com/advisories/GHSA-g3hv-75wg-m249) | MODERATE | `>=7.0.0 <11.0.1` |
+| Moderate | 0 |
+| Low | 0 |
 
 ## Workspace overrides
 
@@ -48,7 +40,11 @@ PASS — no parsed High/Critical advisory.
 | `minimatch@3>brace-expansion` | `1.1.21` |
 | `minimatch@5>brace-expansion` | `2.1.7` |
 | `minimatch@9>brace-expansion` | `2.1.7` |
-| `glob@>=9.0.0 <14.0.2` | `14.0.3` |
+| `minimatch@10` | `11.0.10` |
+| `minimatch@11` | `11.0.10` |
+| `glob@>=9.0.0 <14.0.6` | `14.0.6` |
+| `cross-spawn@>=7.0.0 <7.1.0` | `7.1.0` |
+| `terser@>=5.0.0 <5.51.3` | `5.51.3` |
 | `braces` | `link:packages/braces-safe` |
 | `fflate` | `0.8.3` |
 | `vite` | `8.1.6` |
@@ -63,12 +59,12 @@ PASS — no parsed High/Critical advisory.
 | `protocol-buffers-schema` | `^3.6.1` |
 | `proxy-addr` | `2.0.8` |
 | `@xmldom/xmldom` | `^0.9.12` |
-| `fast-xml-parser` | `^5.8.0` |
+| `fast-xml-parser` | `^5.12.0` |
 | `postcss` | `8.5.23` |
 | `uuid` | `^14.0.0` |
 | `qs` | `6.16.1` |
-| `ws` | `^8.20.1` |
-| `hono` | `4.13.11` |
+| `ws` | `^8.23.0` |
+| `hono` | `4.13.16` |
 | `@hono/node-server` | `2.1.7` |
 | `browserslist` | `4.28.7` |
 | `body-parser` | `2.4.0` |
@@ -107,6 +103,7 @@ PASS — no parsed High/Critical advisory.
 | `@opentelemetry/instrumentation-oracledb` | `0.46.0` |
 | `@opentelemetry/instrumentation-pg` | `0.73.0` |
 | `@opentelemetry/instrumentation-tedious` | `0.40.0` |
+| `@opentelemetry/instrumentation-http` | `0.222.0` |
 | `@opentelemetry/core` | `>=2.8.0` |
 | `tar` | `7.5.21` |
 | `@esbuild-kit/esm-loader` | `npm:tsx@^4.21.0` |

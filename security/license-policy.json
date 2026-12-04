@@ -92,6 +92,16 @@
       "expires": "2027-04-07"
     },
     {
+      "package": "dompurify",
+      "version": "3.5.1",
+      "license": "(MPL-2.0 OR Apache-2.0)",
+      "classification": "REVIEW",
+      "decision": "allow",
+      "rationale": "Engineering admission under the Apache-2.0 option; retain bundled copyright and license notices. Integrity-verified npm tarball SHA256 a13c474a366d6541480de303d81602ee7c5c2f1f4f343e8ccb0cc004a4e9e7ca includes Apache LICENSE SHA256 cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30 (same LICENSE bytes as the 3.4.17 admission). This is not independent or legal approval.",
+      "reviewedAt": "2026-12-03",
+      "expires": "2027-04-07"
+    },
+    {
       "package": "jszip",
       "version": "3.10.1",
       "license": "(MIT OR GPL-3.0-or-later)",
