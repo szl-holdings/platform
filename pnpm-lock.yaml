@@ -60,8 +60,11 @@ overrides:
   minimatch@3>brace-expansion: 1.1.21
   minimatch@5>brace-expansion: 2.1.7
   minimatch@9>brace-expansion: 2.1.7
-  minimatch@10: 11.0.4
-  glob@>=9.0.0 <14.0.2: 14.0.3
+  minimatch@10: 11.0.10
+  minimatch@11: 11.0.10
+  glob@>=9.0.0 <14.0.6: 14.0.6
+  cross-spawn@>=7.0.0 <7.1.0: 7.1.0
+  terser@>=5.0.0 <5.51.3: 5.51.3
   braces: link:packages/braces-safe
   fflate: 0.8.3
   vite: 8.1.6
@@ -80,7 +83,7 @@ overrides:
   postcss: 8.5.23
   uuid: ^14.0.0
   qs: 6.16.1
-  ws: ^8.20.1
+  ws: ^8.23.0
   hono: 4.13.16
   '@hono/node-server': 2.1.7
   browserslist: 4.28.7
@@ -109,7 +112,7 @@ overrides:
   sharp: 0.35.5
   nodemailer: 10.1.4
   '@opentelemetry/propagator-jaeger': 2.9.0
-  dompurify: 3.4.17
+  dompurify: 3.5.1
   fast-copy: 4.1.2
   postcss-selector-parser: 7.1.6
   '@opentelemetry/instrumentation-cassandra-driver': 0.66.0
@@ -218,7 +221,7 @@ importers:
         version: 2.44.0
       '@openai/agents':
         specifier: 0.2.1
-        version: 0.2.1(ws@8.21.0)(zod@4.6.6)
+        version: 0.2.1(ws@8.23.1)(zod@4.6.6)
       '@replit/connectors-sdk':
         specifier: ^0.3.0
         version: 0.3.0
@@ -351,10 +354,10 @@ importers:
         version: 6.0.3
       vitest:
         specifier: ^4.1.12
-        version: 4.1.12(@opentelemetry/api@1.9.1)(@types/node@25.9.3)(@vitest/coverage-v8@4.1.12)(@vitest/ui@4.1.12)(esbuild@0.28.1)(happy-dom@21.0.4)(jiti@2.7.0)(terser@5.48.0)(tsx@4.22.4)(yaml@2.9.0)
+        version: 4.1.12(@opentelemetry/api@1.9.1)(@types/node@25.9.3)(@vitest/coverage-v8@4.1.12)(@vitest/ui@4.1.12)(esbuild@0.28.1)(happy-dom@21.0.4)(jiti@2.7.0)(terser@5.51.3)(tsx@4.22.4)(yaml@2.9.0)
       ws:
-        specifier: ^8.20.1
-        version: 8.21.0
+        specifier: ^8.23.0
+        version: 8.23.1
 
   apps/alloy-embedding-api:
     dependencies:
@@ -415,7 +418,7 @@ importers:
         version: 6.0.3
       vitest:
         specifier: ^4.1.12
-        version: 4.1.12(@opentelemetry/api@1.9.1)(@types/node@25.3.5)(@vitest/coverage-v8@4.1.12)(@vitest/ui@4.1.12)(esbuild@0.28.1)(happy-dom@21.0.4)(jiti@2.7.0)(terser@5.48.0)(tsx@4.22.4)(yaml@2.9.0)
+        version: 4.1.12(@opentelemetry/api@1.9.1)(@types/node@25.3.5)(@vitest/coverage-v8@4.1.12)(@vitest/ui@4.1.12)(esbuild@0.28.1)(happy-dom@21.0.4)(jiti@2.7.0)(terser@5.51.3)(tsx@4.22.4)(yaml@2.9.0)
 
   apps/alloy-ingestion-orchestrator:
     dependencies:
@@ -467,7 +470,7 @@ importers:
         version: 6.0.3
       vitest:
         specifier: ^4.1.12
-        version: 4.1.12(@opentelemetry/api@1.9.1)(@types/node@25.3.5)(@vitest/coverage-v8@4.1.12)(@vitest/ui@4.1.12)(esbuild@0.28.1)(happy-dom@21.0.4)(jiti@2.7.0)(terser@5.48.0)(tsx@4.22.4)(yaml@2.9.0)
+        version: 4.1.12(@opentelemetry/api@1.9.1)(@types/node@25.3.5)(@vitest/coverage-v8@4.1.12)(@vitest/ui@4.1.12)(esbuild@0.28.1)(happy-dom@21.0.4)(jiti@2.7.0)(terser@5.51.3)(tsx@4.22.4)(yaml@2.9.0)
 
   apps/alloy-runtime-api:
     dependencies:
@@ -531,7 +534,7 @@ importers:
         version: 6.0.3
       vitest:
         specifier: ^4.1.12
-        version: 4.1.12(@opentelemetry/api@1.9.1)(@types/node@25.3.5)(@vitest/coverage-v8@4.1.12)(@vitest/ui@4.1.12)(esbuild@0.28.1)(happy-dom@21.0.4)(jiti@2.7.0)(terser@5.48.0)(tsx@4.22.4)(yaml@2.9.0)
+        version: 4.1.12(@opentelemetry/api@1.9.1)(@types/node@25.3.5)(@vitest/coverage-v8@4.1.12)(@vitest/ui@4.1.12)(esbuild@0.28.1)(happy-dom@21.0.4)(jiti@2.7.0)(terser@5.51.3)(tsx@4.22.4)(yaml@2.9.0)
 
   artifacts/a11oy:
     dependencies:
@@ -567,7 +570,7 @@ importers:
         version: 16.14.2
       graphql-ws:
         specifier: ^6.0.8
-        version: 6.0.8(graphql@16.14.2)(ws@8.21.0)
+        version: 6.0.8(graphql@16.14.2)(ws@8.23.1)
       jspdf:
         specifier: ^4.2.1
         version: 4.2.1
@@ -583,7 +586,7 @@ importers:
         version: link:../../packages/security-headers
       '@tailwindcss/vite':
         specifier: 'catalog:'
-        version: 4.3.3(vite@8.1.6(@types/node@25.3.5)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.48.0)(tsx@4.23.15)(yaml@2.9.0))
+        version: 4.3.3(vite@8.1.6(@types/node@25.3.5)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.51.3)(tsx@4.23.15)(yaml@2.9.0))
       '@tanstack/react-query':
         specifier: 'catalog:'
         version: 5.100.14(react@19.1.0)
@@ -598,7 +601,7 @@ importers:
         version: 19.2.3(@types/react@19.2.15)
       '@vitejs/plugin-react':
         specifier: 'catalog:'
-        version: 6.0.2(vite@8.1.6(@types/node@25.3.5)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.48.0)(tsx@4.23.15)(yaml@2.9.0))
+        version: 6.0.2(vite@8.1.6(@types/node@25.3.5)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.51.3)(tsx@4.23.15)(yaml@2.9.0))
       clsx:
         specifier: 'catalog:'
         version: 2.1.1
@@ -625,10 +628,10 @@ importers:
         version: 4.3.3
       vite:
         specifier: 8.1.6
-        version: 8.1.6(@types/node@25.3.5)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.48.0)(tsx@4.23.15)(yaml@2.9.0)
+        version: 8.1.6(@types/node@25.3.5)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.51.3)(tsx@4.23.15)(yaml@2.9.0)
       vitest:
         specifier: ^4.1.12
-        version: 4.1.12(@opentelemetry/api@1.9.1)(@types/node@25.3.5)(@vitest/coverage-v8@4.1.12)(@vitest/ui@4.1.12)(esbuild@0.28.1)(happy-dom@21.0.4)(jiti@2.7.0)(terser@5.48.0)(tsx@4.23.15)(yaml@2.9.0)
+        version: 4.1.12(@opentelemetry/api@1.9.1)(@types/node@25.3.5)(@vitest/coverage-v8@4.1.12)(@vitest/ui@4.1.12)(esbuild@0.28.1)(happy-dom@21.0.4)(jiti@2.7.0)(terser@5.51.3)(tsx@4.23.15)(yaml@2.9.0)
       wouter:
         specifier: ^3.3.5
         version: 3.10.0(react@19.1.0)
@@ -714,7 +717,7 @@ importers:
         version: link:../../packages/shared-proxy
       '@tailwindcss/vite':
         specifier: 'catalog:'
-        version: 4.3.3(vite@8.1.6(@types/node@25.3.5)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.48.0)(tsx@4.23.15)(yaml@2.9.0))
+        version: 4.3.3(vite@8.1.6(@types/node@25.3.5)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.51.3)(tsx@4.23.15)(yaml@2.9.0))
       '@tanstack/react-query':
         specifier: 'catalog:'
         version: 5.100.14(react@19.1.0)
@@ -729,7 +732,7 @@ importers:
         version: 19.2.3(@types/react@19.2.15)
       '@vitejs/plugin-react':
         specifier: 'catalog:'
-        version: 6.0.2(vite@8.1.6(@types/node@25.3.5)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.48.0)(tsx@4.23.15)(yaml@2.9.0))
+        version: 6.0.2(vite@8.1.6(@types/node@25.3.5)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.51.3)(tsx@4.23.15)(yaml@2.9.0))
       '@workspace/aef-contracts':
         specifier: workspace:*
         version: link:../../packages/aef-contracts
@@ -756,10 +759,10 @@ importers:
         version: 4.3.3
       vite:
         specifier: 8.1.6
-        version: 8.1.6(@types/node@25.3.5)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.48.0)(tsx@4.23.15)(yaml@2.9.0)
+        version: 8.1.6(@types/node@25.3.5)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.51.3)(tsx@4.23.15)(yaml@2.9.0)
       vitest:
         specifier: ^4.1.12
-        version: 4.1.12(@opentelemetry/api@1.9.1)(@types/node@25.3.5)(@vitest/coverage-v8@4.1.12)(@vitest/ui@4.1.12)(esbuild@0.28.1)(happy-dom@21.0.4)(jiti@2.7.0)(terser@5.48.0)(tsx@4.23.15)(yaml@2.9.0)
+        version: 4.1.12(@opentelemetry/api@1.9.1)(@types/node@25.3.5)(@vitest/coverage-v8@4.1.12)(@vitest/ui@4.1.12)(esbuild@0.28.1)(happy-dom@21.0.4)(jiti@2.7.0)(terser@5.51.3)(tsx@4.23.15)(yaml@2.9.0)
       wouter:
         specifier: ^3.3.5
         version: 3.10.0(react@19.1.0)
@@ -838,7 +841,7 @@ importers:
         version: 0.5.20(tailwindcss@4.3.3)
       '@tailwindcss/vite':
         specifier: 'catalog:'
-        version: 4.3.3(vite@8.1.6(@types/node@25.3.5)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.48.0)(tsx@4.23.15)(yaml@2.9.0))
+        version: 4.3.3(vite@8.1.6(@types/node@25.3.5)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.51.3)(tsx@4.23.15)(yaml@2.9.0))
       '@tanstack/react-query':
         specifier: 'catalog:'
         version: 5.100.14(react@19.1.0)
@@ -853,7 +856,7 @@ importers:
         version: 19.2.3(@types/react@19.2.15)
       '@vitejs/plugin-react':
         specifier: 'catalog:'
-        version: 6.0.2(vite@8.1.6(@types/node@25.3.5)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.48.0)(tsx@4.23.15)(yaml@2.9.0))
+        version: 6.0.2(vite@8.1.6(@types/node@25.3.5)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.51.3)(tsx@4.23.15)(yaml@2.9.0))
       framer-motion:
         specifier: 'catalog:'
         version: 12.35.1(react-dom@19.1.0(react@19.1.0))(react@19.1.0)
@@ -880,7 +883,7 @@ importers:
         version: 1.4.0
       vite:
         specifier: 8.1.6
-        version: 8.1.6(@types/node@25.3.5)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.48.0)(tsx@4.23.15)(yaml@2.9.0)
+        version: 8.1.6(@types/node@25.3.5)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.51.3)(tsx@4.23.15)(yaml@2.9.0)
       wouter:
         specifier: ^3.3.5
         version: 3.10.0(react@19.1.0)
@@ -971,7 +974,7 @@ importers:
         version: 0.5.20(tailwindcss@4.3.3)
       '@tailwindcss/vite':
         specifier: 'catalog:'
-        version: 4.3.3(vite@8.1.6(@types/node@25.3.5)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.48.0)(tsx@4.23.15)(yaml@2.9.0))
+        version: 4.3.3(vite@8.1.6(@types/node@25.3.5)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.51.3)(tsx@4.23.15)(yaml@2.9.0))
       '@tanstack/react-query':
         specifier: 'catalog:'
         version: 5.100.14(react@19.1.0)
@@ -986,7 +989,7 @@ importers:
         version: 19.2.3(@types/react@19.2.15)
       '@vitejs/plugin-react':
         specifier: 'catalog:'
-        version: 6.0.2(vite@8.1.6(@types/node@25.3.5)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.48.0)(tsx@4.23.15)(yaml@2.9.0))
+        version: 6.0.2(vite@8.1.6(@types/node@25.3.5)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.51.3)(tsx@4.23.15)(yaml@2.9.0))
       lucide-react:
         specifier: 'catalog:'
         version: 0.545.0(react@19.1.0)
@@ -1007,7 +1010,7 @@ importers:
         version: 1.4.0
       vite:
         specifier: 8.1.6
-        version: 8.1.6(@types/node@25.3.5)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.48.0)(tsx@4.23.15)(yaml@2.9.0)
+        version: 8.1.6(@types/node@25.3.5)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.51.3)(tsx@4.23.15)(yaml@2.9.0)
       wouter:
         specifier: ^3.3.5
         version: 3.10.0(react@19.1.0)
@@ -1086,7 +1089,7 @@ importers:
         version: link:../../lib/shared-ui
       '@tailwindcss/vite':
         specifier: 'catalog:'
-        version: 4.3.3(vite@8.1.6(@types/node@25.3.5)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.48.0)(tsx@4.23.15)(yaml@2.9.0))
+        version: 4.3.3(vite@8.1.6(@types/node@25.3.5)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.51.3)(tsx@4.23.15)(yaml@2.9.0))
       '@tanstack/react-query':
         specifier: 'catalog:'
         version: 5.100.14(react@19.1.0)
@@ -1101,7 +1104,7 @@ importers:
         version: 19.2.3(@types/react@19.2.15)
       '@vitejs/plugin-react':
         specifier: 'catalog:'
-        version: 6.0.2(vite@8.1.6(@types/node@25.3.5)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.48.0)(tsx@4.23.15)(yaml@2.9.0))
+        version: 6.0.2(vite@8.1.6(@types/node@25.3.5)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.51.3)(tsx@4.23.15)(yaml@2.9.0))
       '@workspace/aef-contracts':
         specifier: workspace:*
         version: link:../../packages/aef-contracts
@@ -1137,7 +1140,7 @@ importers:
         version: 4.3.3
       vite:
         specifier: 8.1.6
-        version: 8.1.6(@types/node@25.3.5)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.48.0)(tsx@4.23.15)(yaml@2.9.0)
+        version: 8.1.6(@types/node@25.3.5)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.51.3)(tsx@4.23.15)(yaml@2.9.0)
       wouter:
         specifier: ^3.3.5
         version: 3.10.0(react@19.1.0)
@@ -1225,7 +1228,7 @@ importers:
         version: 0.5.20(tailwindcss@4.3.3)
       '@tailwindcss/vite':
         specifier: 'catalog:'
-        version: 4.3.3(vite@8.1.6(@types/node@25.3.5)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.48.0)(tsx@4.23.15)(yaml@2.9.0))
+        version: 4.3.3(vite@8.1.6(@types/node@25.3.5)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.51.3)(tsx@4.23.15)(yaml@2.9.0))
       '@tanstack/react-query':
         specifier: 'catalog:'
         version: 5.100.14(react@19.1.0)
@@ -1240,7 +1243,7 @@ importers:
         version: 19.2.3(@types/react@19.2.15)
       '@vitejs/plugin-react':
         specifier: 'catalog:'
-        version: 6.0.2(vite@8.1.6(@types/node@25.3.5)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.48.0)(tsx@4.23.15)(yaml@2.9.0))
+        version: 6.0.2(vite@8.1.6(@types/node@25.3.5)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.51.3)(tsx@4.23.15)(yaml@2.9.0))
       '@workspace/aef-contracts':
         specifier: workspace:*
         version: link:../../packages/aef-contracts
@@ -1273,7 +1276,7 @@ importers:
         version: 1.4.0
       vite:
         specifier: 8.1.6
-        version: 8.1.6(@types/node@25.3.5)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.48.0)(tsx@4.23.15)(yaml@2.9.0)
+        version: 8.1.6(@types/node@25.3.5)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.51.3)(tsx@4.23.15)(yaml@2.9.0)
       wouter:
         specifier: ^3.3.5
         version: 3.10.0(react@19.1.0)
@@ -1333,7 +1336,7 @@ importers:
         version: 0.45.2(@cloudflare/workers-types@5.20261125.1)(@opentelemetry/api@1.9.1)(@types/pg@8.20.0)(pg@8.21.0)(postgres@3.4.9)
       openai:
         specifier: ^6.27.0
-        version: 6.42.0(ws@8.21.0)(zod@4.6.6)
+        version: 6.42.0(ws@8.23.1)(zod@4.6.6)
       p-limit:
         specifier: ^7.3.0
         version: 7.3.0
@@ -1572,7 +1575,7 @@ importers:
         version: 6.0.3
       vitest:
         specifier: ^4.1.12
-        version: 4.1.12(@opentelemetry/api@1.9.1)(@types/node@25.3.5)(@vitest/coverage-v8@4.1.12)(@vitest/ui@4.1.12)(esbuild@0.28.1)(happy-dom@21.0.4)(jiti@2.7.0)(terser@5.48.0)(tsx@4.23.15)(yaml@2.9.0)
+        version: 4.1.12(@opentelemetry/api@1.9.1)(@types/node@25.3.5)(@vitest/coverage-v8@4.1.12)(@vitest/ui@4.1.12)(esbuild@0.28.1)(happy-dom@21.0.4)(jiti@2.7.0)(terser@5.51.3)(tsx@4.23.15)(yaml@2.9.0)
 
   lib/forge-runtime:
     dependencies:
@@ -1612,13 +1615,13 @@ importers:
     dependencies:
       '@apollo/client':
         specifier: ^3.14.1
-        version: 3.14.1(@types/react@19.2.15)(graphql-ws@6.0.8(graphql@16.14.2)(ws@8.21.0))(graphql@16.14.2)(react-dom@19.1.0(react@19.1.0))(react@19.1.0)
+        version: 3.14.1(@types/react@19.2.15)(graphql-ws@6.0.8(graphql@16.14.2)(ws@8.23.1))(graphql@16.14.2)(react-dom@19.1.0(react@19.1.0))(react@19.1.0)
       graphql:
         specifier: ^16.13.2
         version: 16.14.2
       graphql-ws:
         specifier: ^6.0.8
-        version: 6.0.8(graphql@16.14.2)(ws@8.21.0)
+        version: 6.0.8(graphql@16.14.2)(ws@8.23.1)
     devDependencies:
       '@types/react':
         specifier: 19.2.15
@@ -1642,7 +1645,7 @@ importers:
     dependencies:
       openai:
         specifier: ^6.27.0
-        version: 6.42.0(ws@8.21.0)(zod@4.6.6)
+        version: 6.42.0(ws@8.23.1)(zod@4.6.6)
       p-limit:
         specifier: ^7.3.0
         version: 7.3.0
@@ -1868,7 +1871,7 @@ importers:
         version: 6.0.3
       vitest:
         specifier: ^4.1.12
-        version: 4.1.12(@opentelemetry/api@1.9.1)(@types/node@25.3.5)(@vitest/coverage-v8@4.1.12)(@vitest/ui@4.1.12)(esbuild@0.28.1)(happy-dom@21.0.4)(jiti@2.7.0)(terser@5.48.0)(tsx@4.23.15)(yaml@2.9.0)
+        version: 4.1.12(@opentelemetry/api@1.9.1)(@types/node@25.3.5)(@vitest/coverage-v8@4.1.12)(@vitest/ui@4.1.12)(esbuild@0.28.1)(happy-dom@21.0.4)(jiti@2.7.0)(terser@5.51.3)(tsx@4.23.15)(yaml@2.9.0)
 
   lib/outcome-graph:
     dependencies:
@@ -1988,7 +1991,7 @@ importers:
         version: 25.3.5
       vitest:
         specifier: ^4.1.12
-        version: 4.1.12(@opentelemetry/api@1.9.1)(@types/node@25.3.5)(@vitest/coverage-v8@4.1.12)(@vitest/ui@4.1.12)(esbuild@0.28.1)(happy-dom@21.0.4)(jiti@2.7.0)(terser@5.48.0)(tsx@4.23.15)(yaml@2.9.0)
+        version: 4.1.12(@opentelemetry/api@1.9.1)(@types/node@25.3.5)(@vitest/coverage-v8@4.1.12)(@vitest/ui@4.1.12)(esbuild@0.28.1)(happy-dom@21.0.4)(jiti@2.7.0)(terser@5.51.3)(tsx@4.23.15)(yaml@2.9.0)
 
   lib/shared-ui:
     dependencies:
@@ -2214,7 +2217,7 @@ importers:
         version: 6.0.3
       vitest:
         specifier: ^4.1.12
-        version: 4.1.12(@opentelemetry/api@1.9.1)(@types/node@25.3.5)(@vitest/coverage-v8@4.1.12)(@vitest/ui@4.1.12)(esbuild@0.28.1)(happy-dom@21.0.4)(jiti@2.7.0)(terser@5.48.0)(tsx@4.23.15)(yaml@2.9.0)
+        version: 4.1.12(@opentelemetry/api@1.9.1)(@types/node@25.3.5)(@vitest/coverage-v8@4.1.12)(@vitest/ui@4.1.12)(esbuild@0.28.1)(happy-dom@21.0.4)(jiti@2.7.0)(terser@5.51.3)(tsx@4.23.15)(yaml@2.9.0)
 
   packages/a11oy-cli:
     dependencies:
@@ -2279,7 +2282,7 @@ importers:
         version: 6.0.3
       vitest:
         specifier: ^4.1.12
-        version: 4.1.12(@opentelemetry/api@1.9.1)(@types/node@25.3.5)(@vitest/coverage-v8@4.1.12)(@vitest/ui@4.1.12)(esbuild@0.28.1)(happy-dom@21.0.4)(jiti@2.7.0)(terser@5.48.0)(tsx@4.22.4)(yaml@2.9.0)
+        version: 4.1.12(@opentelemetry/api@1.9.1)(@types/node@25.3.5)(@vitest/coverage-v8@4.1.12)(@vitest/ui@4.1.12)(esbuild@0.28.1)(happy-dom@21.0.4)(jiti@2.7.0)(terser@5.51.3)(tsx@4.22.4)(yaml@2.9.0)
 
   packages/action-engine:
     dependencies:
@@ -2301,7 +2304,7 @@ importers:
         version: 25.3.5
       vitest:
         specifier: ^4.1.12
-        version: 4.1.12(@opentelemetry/api@1.9.1)(@types/node@25.3.5)(@vitest/coverage-v8@4.1.12)(@vitest/ui@4.1.12)(esbuild@0.28.1)(happy-dom@21.0.4)(jiti@2.7.0)(terser@5.48.0)(tsx@4.23.15)(yaml@2.9.0)
+        version: 4.1.12(@opentelemetry/api@1.9.1)(@types/node@25.3.5)(@vitest/coverage-v8@4.1.12)(@vitest/ui@4.1.12)(esbuild@0.28.1)(happy-dom@21.0.4)(jiti@2.7.0)(terser@5.51.3)(tsx@4.23.15)(yaml@2.9.0)
 
   packages/aef-contracts:
     dependencies:
@@ -2314,7 +2317,7 @@ importers:
         version: 25.3.5
       vitest:
         specifier: ^4.1.12
-        version: 4.1.12(@opentelemetry/api@1.9.1)(@types/node@25.3.5)(@vitest/coverage-v8@4.1.12)(@vitest/ui@4.1.12)(esbuild@0.28.1)(happy-dom@21.0.4)(jiti@2.7.0)(terser@5.48.0)(tsx@4.23.15)(yaml@2.9.0)
+        version: 4.1.12(@opentelemetry/api@1.9.1)(@types/node@25.3.5)(@vitest/coverage-v8@4.1.12)(@vitest/ui@4.1.12)(esbuild@0.28.1)(happy-dom@21.0.4)(jiti@2.7.0)(terser@5.51.3)(tsx@4.23.15)(yaml@2.9.0)
 
   packages/aef-domain-profiles:
     dependencies:
@@ -2330,7 +2333,7 @@ importers:
         version: 25.3.5
       vitest:
         specifier: ^4.1.12
-        version: 4.1.12(@opentelemetry/api@1.9.1)(@types/node@25.3.5)(@vitest/coverage-v8@4.1.12)(@vitest/ui@4.1.12)(esbuild@0.28.1)(happy-dom@21.0.4)(jiti@2.7.0)(terser@5.48.0)(tsx@4.23.15)(yaml@2.9.0)
+        version: 4.1.12(@opentelemetry/api@1.9.1)(@types/node@25.3.5)(@vitest/coverage-v8@4.1.12)(@vitest/ui@4.1.12)(esbuild@0.28.1)(happy-dom@21.0.4)(jiti@2.7.0)(terser@5.51.3)(tsx@4.23.15)(yaml@2.9.0)
 
   packages/aef-evals:
     dependencies:
@@ -2355,7 +2358,7 @@ importers:
         version: link:../../workers/alloy-vector-worker
       vitest:
         specifier: ^4.1.12
-        version: 4.1.12(@opentelemetry/api@1.9.1)(@types/node@25.3.5)(@vitest/coverage-v8@4.1.12)(@vitest/ui@4.1.12)(esbuild@0.28.1)(happy-dom@21.0.4)(jiti@2.7.0)(terser@5.48.0)(tsx@4.23.15)(yaml@2.9.0)
+        version: 4.1.12(@opentelemetry/api@1.9.1)(@types/node@25.3.5)(@vitest/coverage-v8@4.1.12)(@vitest/ui@4.1.12)(esbuild@0.28.1)(happy-dom@21.0.4)(jiti@2.7.0)(terser@5.51.3)(tsx@4.23.15)(yaml@2.9.0)
 
   packages/aef-evidence-ledger:
     dependencies:
@@ -2371,7 +2374,7 @@ importers:
         version: 25.3.5
       vitest:
         specifier: ^4.1.12
-        version: 4.1.12(@opentelemetry/api@1.9.1)(@types/node@25.3.5)(@vitest/coverage-v8@4.1.12)(@vitest/ui@4.1.12)(esbuild@0.28.1)(happy-dom@21.0.4)(jiti@2.7.0)(terser@5.48.0)(tsx@4.23.15)(yaml@2.9.0)
+        version: 4.1.12(@opentelemetry/api@1.9.1)(@types/node@25.3.5)(@vitest/coverage-v8@4.1.12)(@vitest/ui@4.1.12)(esbuild@0.28.1)(happy-dom@21.0.4)(jiti@2.7.0)(terser@5.51.3)(tsx@4.23.15)(yaml@2.9.0)
 
   packages/aef-policy-guard:
     dependencies:
@@ -2387,7 +2390,7 @@ importers:
         version: 25.3.5
       vitest:
         specifier: ^4.1.12
-        version: 4.1.12(@opentelemetry/api@1.9.1)(@types/node@25.3.5)(@vitest/coverage-v8@4.1.12)(@vitest/ui@4.1.12)(esbuild@0.28.1)(happy-dom@21.0.4)(jiti@2.7.0)(terser@5.48.0)(tsx@4.23.15)(yaml@2.9.0)
+        version: 4.1.12(@opentelemetry/api@1.9.1)(@types/node@25.3.5)(@vitest/coverage-v8@4.1.12)(@vitest/ui@4.1.12)(esbuild@0.28.1)(happy-dom@21.0.4)(jiti@2.7.0)(terser@5.51.3)(tsx@4.23.15)(yaml@2.9.0)
 
   packages/aef-retrieval-core:
     dependencies:
@@ -2400,7 +2403,7 @@ importers:
         version: 25.3.5
       vitest:
         specifier: ^4.1.12
-        version: 4.1.12(@opentelemetry/api@1.9.1)(@types/node@25.3.5)(@vitest/coverage-v8@4.1.12)(@vitest/ui@4.1.12)(esbuild@0.28.1)(happy-dom@21.0.4)(jiti@2.7.0)(terser@5.48.0)(tsx@4.23.15)(yaml@2.9.0)
+        version: 4.1.12(@opentelemetry/api@1.9.1)(@types/node@25.3.5)(@vitest/coverage-v8@4.1.12)(@vitest/ui@4.1.12)(esbuild@0.28.1)(happy-dom@21.0.4)(jiti@2.7.0)(terser@5.51.3)(tsx@4.23.15)(yaml@2.9.0)
 
   packages/aef-sdk:
     dependencies:
@@ -2425,7 +2428,7 @@ importers:
         version: 6.0.3
       vitest:
         specifier: ^4.1.12
-        version: 4.1.12(@opentelemetry/api@1.9.1)(@types/node@25.3.5)(@vitest/coverage-v8@4.1.12)(@vitest/ui@4.1.12)(esbuild@0.28.1)(happy-dom@21.0.4)(jiti@2.7.0)(terser@5.48.0)(tsx@4.23.15)(yaml@2.9.0)
+        version: 4.1.12(@opentelemetry/api@1.9.1)(@types/node@25.3.5)(@vitest/coverage-v8@4.1.12)(@vitest/ui@4.1.12)(esbuild@0.28.1)(happy-dom@21.0.4)(jiti@2.7.0)(terser@5.51.3)(tsx@4.23.15)(yaml@2.9.0)
 
   packages/aef-storage-adapters:
     dependencies:
@@ -2441,7 +2444,7 @@ importers:
         version: 25.3.5
       vitest:
         specifier: ^4.1.12
-        version: 4.1.12(@opentelemetry/api@1.9.1)(@types/node@25.3.5)(@vitest/coverage-v8@4.1.12)(@vitest/ui@4.1.12)(esbuild@0.28.1)(happy-dom@21.0.4)(jiti@2.7.0)(terser@5.48.0)(tsx@4.23.15)(yaml@2.9.0)
+        version: 4.1.12(@opentelemetry/api@1.9.1)(@types/node@25.3.5)(@vitest/coverage-v8@4.1.12)(@vitest/ui@4.1.12)(esbuild@0.28.1)(happy-dom@21.0.4)(jiti@2.7.0)(terser@5.51.3)(tsx@4.23.15)(yaml@2.9.0)
     optionalDependencies:
       pg:
         specifier: ^8.20.0
@@ -2464,7 +2467,7 @@ importers:
         version: 25.3.5
       vitest:
         specifier: ^4.1.12
-        version: 4.1.12(@opentelemetry/api@1.9.1)(@types/node@25.3.5)(@vitest/coverage-v8@4.1.12)(@vitest/ui@4.1.12)(esbuild@0.28.1)(happy-dom@21.0.4)(jiti@2.7.0)(terser@5.48.0)(tsx@4.23.15)(yaml@2.9.0)
+        version: 4.1.12(@opentelemetry/api@1.9.1)(@types/node@25.3.5)(@vitest/coverage-v8@4.1.12)(@vitest/ui@4.1.12)(esbuild@0.28.1)(happy-dom@21.0.4)(jiti@2.7.0)(terser@5.51.3)(tsx@4.23.15)(yaml@2.9.0)
 
   packages/agent-core:
     dependencies:
@@ -2511,7 +2514,7 @@ importers:
         version: 25.3.5
       vitest:
         specifier: ^4.1.12
-        version: 4.1.12(@opentelemetry/api@1.9.1)(@types/node@25.3.5)(@vitest/coverage-v8@4.1.12)(@vitest/ui@4.1.12)(esbuild@0.28.1)(happy-dom@21.0.4)(jiti@2.7.0)(terser@5.48.0)(tsx@4.23.15)(yaml@2.9.0)
+        version: 4.1.12(@opentelemetry/api@1.9.1)(@types/node@25.3.5)(@vitest/coverage-v8@4.1.12)(@vitest/ui@4.1.12)(esbuild@0.28.1)(happy-dom@21.0.4)(jiti@2.7.0)(terser@5.51.3)(tsx@4.23.15)(yaml@2.9.0)
 
   packages/agents-evals:
     dependencies:
@@ -2542,7 +2545,7 @@ importers:
         version: 25.3.5
       vitest:
         specifier: ^4.1.12
-        version: 4.1.12(@opentelemetry/api@1.9.1)(@types/node@25.3.5)(@vitest/coverage-v8@4.1.12)(@vitest/ui@4.1.12)(esbuild@0.28.1)(happy-dom@21.0.4)(jiti@2.7.0)(terser@5.48.0)(tsx@4.23.15)(yaml@2.9.0)
+        version: 4.1.12(@opentelemetry/api@1.9.1)(@types/node@25.3.5)(@vitest/coverage-v8@4.1.12)(@vitest/ui@4.1.12)(esbuild@0.28.1)(happy-dom@21.0.4)(jiti@2.7.0)(terser@5.51.3)(tsx@4.23.15)(yaml@2.9.0)
 
   packages/agents-prompts:
     dependencies:
@@ -2558,13 +2561,13 @@ importers:
         version: 25.3.5
       vitest:
         specifier: ^4.1.12
-        version: 4.1.12(@opentelemetry/api@1.9.1)(@types/node@25.3.5)(@vitest/coverage-v8@4.1.12)(@vitest/ui@4.1.12)(esbuild@0.28.1)(happy-dom@21.0.4)(jiti@2.7.0)(terser@5.48.0)(tsx@4.23.15)(yaml@2.9.0)
+        version: 4.1.12(@opentelemetry/api@1.9.1)(@types/node@25.3.5)(@vitest/coverage-v8@4.1.12)(@vitest/ui@4.1.12)(esbuild@0.28.1)(happy-dom@21.0.4)(jiti@2.7.0)(terser@5.51.3)(tsx@4.23.15)(yaml@2.9.0)
 
   packages/agents-sdk-bridge:
     dependencies:
       '@openai/agents':
         specifier: 0.2.1
-        version: 0.2.1(ws@8.21.0)(zod@4.6.6)
+        version: 0.2.1(ws@8.23.1)(zod@4.6.6)
       '@szl-holdings/ai-control-plane':
         specifier: workspace:*
         version: link:../ai-control-plane
@@ -2592,7 +2595,7 @@ importers:
         version: 25.3.5
       vitest:
         specifier: ^4.1.12
-        version: 4.1.12(@opentelemetry/api@1.9.1)(@types/node@25.3.5)(@vitest/coverage-v8@4.1.12)(@vitest/ui@4.1.12)(esbuild@0.28.1)(happy-dom@21.0.4)(jiti@2.7.0)(terser@5.48.0)(tsx@4.23.15)(yaml@2.9.0)
+        version: 4.1.12(@opentelemetry/api@1.9.1)(@types/node@25.3.5)(@vitest/coverage-v8@4.1.12)(@vitest/ui@4.1.12)(esbuild@0.28.1)(happy-dom@21.0.4)(jiti@2.7.0)(terser@5.51.3)(tsx@4.23.15)(yaml@2.9.0)
 
   packages/agents-tools:
     dependencies:
@@ -2614,7 +2617,7 @@ importers:
         version: 25.3.5
       vitest:
         specifier: ^4.1.12
-        version: 4.1.12(@opentelemetry/api@1.9.1)(@types/node@25.3.5)(@vitest/coverage-v8@4.1.12)(@vitest/ui@4.1.12)(esbuild@0.28.1)(happy-dom@21.0.4)(jiti@2.7.0)(terser@5.48.0)(tsx@4.23.15)(yaml@2.9.0)
+        version: 4.1.12(@opentelemetry/api@1.9.1)(@types/node@25.3.5)(@vitest/coverage-v8@4.1.12)(@vitest/ui@4.1.12)(esbuild@0.28.1)(happy-dom@21.0.4)(jiti@2.7.0)(terser@5.51.3)(tsx@4.23.15)(yaml@2.9.0)
 
   packages/ai-control-plane:
     dependencies:
@@ -2680,7 +2683,7 @@ importers:
         version: 6.0.3
       vitest:
         specifier: ^4.1.12
-        version: 4.1.12(@opentelemetry/api@1.9.1)(@types/node@25.9.3)(@vitest/coverage-v8@4.1.12)(@vitest/ui@4.1.12)(esbuild@0.28.1)(happy-dom@21.0.4)(jiti@2.7.0)(terser@5.48.0)(tsx@4.22.4)(yaml@2.9.0)
+        version: 4.1.12(@opentelemetry/api@1.9.1)(@types/node@25.9.3)(@vitest/coverage-v8@4.1.12)(@vitest/ui@4.1.12)(esbuild@0.28.1)(happy-dom@21.0.4)(jiti@2.7.0)(terser@5.51.3)(tsx@4.22.4)(yaml@2.9.0)
 
   packages/anatomy-contracts:
     devDependencies:
@@ -2702,7 +2705,7 @@ importers:
         version: 25.3.5
       vitest:
         specifier: ^4.1.12
-        version: 4.1.12(@opentelemetry/api@1.9.1)(@types/node@25.3.5)(@vitest/coverage-v8@4.1.12)(@vitest/ui@4.1.12)(esbuild@0.28.1)(happy-dom@21.0.4)(jiti@2.7.0)(terser@5.48.0)(tsx@4.23.15)(yaml@2.9.0)
+        version: 4.1.12(@opentelemetry/api@1.9.1)(@types/node@25.3.5)(@vitest/coverage-v8@4.1.12)(@vitest/ui@4.1.12)(esbuild@0.28.1)(happy-dom@21.0.4)(jiti@2.7.0)(terser@5.51.3)(tsx@4.23.15)(yaml@2.9.0)
 
   packages/approvals-inbox:
     dependencies:
@@ -2790,7 +2793,7 @@ importers:
         version: 4.22.4
       vitest:
         specifier: ^4.1.12
-        version: 4.1.12(@opentelemetry/api@1.9.1)(@types/node@25.3.5)(@vitest/coverage-v8@4.1.12)(@vitest/ui@4.1.12)(esbuild@0.28.1)(happy-dom@21.0.4)(jiti@2.7.0)(terser@5.48.0)(tsx@4.22.4)(yaml@2.9.0)
+        version: 4.1.12(@opentelemetry/api@1.9.1)(@types/node@25.3.5)(@vitest/coverage-v8@4.1.12)(@vitest/ui@4.1.12)(esbuild@0.28.1)(happy-dom@21.0.4)(jiti@2.7.0)(terser@5.51.3)(tsx@4.22.4)(yaml@2.9.0)
 
   packages/cognitive-observability:
     dependencies:
@@ -2806,7 +2809,7 @@ importers:
         version: 25.3.5
       vitest:
         specifier: ^4.1.12
-        version: 4.1.12(@opentelemetry/api@1.9.1)(@types/node@25.3.5)(@vitest/coverage-v8@4.1.12)(@vitest/ui@4.1.12)(esbuild@0.28.1)(happy-dom@21.0.4)(jiti@2.7.0)(terser@5.48.0)(tsx@4.23.15)(yaml@2.9.0)
+        version: 4.1.12(@opentelemetry/api@1.9.1)(@types/node@25.3.5)(@vitest/coverage-v8@4.1.12)(@vitest/ui@4.1.12)(esbuild@0.28.1)(happy-dom@21.0.4)(jiti@2.7.0)(terser@5.51.3)(tsx@4.23.15)(yaml@2.9.0)
 
   packages/cognitive-reflexivity:
     dependencies:
@@ -2825,7 +2828,7 @@ importers:
         version: 6.0.3
       vitest:
         specifier: ^4.1.12
-        version: 4.1.12(@opentelemetry/api@1.9.1)(@types/node@25.9.3)(@vitest/coverage-v8@4.1.12)(@vitest/ui@4.1.12)(esbuild@0.28.1)(happy-dom@21.0.4)(jiti@2.7.0)(terser@5.48.0)(tsx@4.23.15)(yaml@2.9.0)
+        version: 4.1.12(@opentelemetry/api@1.9.1)(@types/node@25.9.3)(@vitest/coverage-v8@4.1.12)(@vitest/ui@4.1.12)(esbuild@0.28.1)(happy-dom@21.0.4)(jiti@2.7.0)(terser@5.51.3)(tsx@4.23.15)(yaml@2.9.0)
 
   packages/cognitive-runtime:
     dependencies:
@@ -2883,7 +2886,7 @@ importers:
         version: 25.3.5
       vitest:
         specifier: ^4.1.12
-        version: 4.1.12(@opentelemetry/api@1.9.1)(@types/node@25.3.5)(@vitest/coverage-v8@4.1.12)(@vitest/ui@4.1.12)(esbuild@0.28.1)(happy-dom@21.0.4)(jiti@2.7.0)(terser@5.48.0)(tsx@4.23.15)(yaml@2.9.0)
+        version: 4.1.12(@opentelemetry/api@1.9.1)(@types/node@25.3.5)(@vitest/coverage-v8@4.1.12)(@vitest/ui@4.1.12)(esbuild@0.28.1)(happy-dom@21.0.4)(jiti@2.7.0)(terser@5.51.3)(tsx@4.23.15)(yaml@2.9.0)
 
   packages/config:
     devDependencies:
@@ -2913,7 +2916,7 @@ importers:
         version: 6.0.3
       vitest:
         specifier: ^4.1.12
-        version: 4.1.12(@opentelemetry/api@1.9.1)(@types/node@25.3.5)(@vitest/coverage-v8@4.1.12)(@vitest/ui@4.1.12)(esbuild@0.28.1)(happy-dom@21.0.4)(jiti@2.7.0)(terser@5.48.0)(tsx@4.23.15)(yaml@2.9.0)
+        version: 4.1.12(@opentelemetry/api@1.9.1)(@types/node@25.3.5)(@vitest/coverage-v8@4.1.12)(@vitest/ui@4.1.12)(esbuild@0.28.1)(happy-dom@21.0.4)(jiti@2.7.0)(terser@5.51.3)(tsx@4.23.15)(yaml@2.9.0)
 
   packages/constellation:
     dependencies:
@@ -2941,7 +2944,7 @@ importers:
         version: 25.3.5
       vitest:
         specifier: ^4.1.12
-        version: 4.1.12(@opentelemetry/api@1.9.1)(@types/node@25.3.5)(@vitest/coverage-v8@4.1.12)(@vitest/ui@4.1.12)(esbuild@0.28.1)(happy-dom@21.0.4)(jiti@2.7.0)(terser@5.48.0)(tsx@4.23.15)(yaml@2.9.0)
+        version: 4.1.12(@opentelemetry/api@1.9.1)(@types/node@25.3.5)(@vitest/coverage-v8@4.1.12)(@vitest/ui@4.1.12)(esbuild@0.28.1)(happy-dom@21.0.4)(jiti@2.7.0)(terser@5.51.3)(tsx@4.23.15)(yaml@2.9.0)
 
   packages/contracts:
     dependencies:
@@ -2957,7 +2960,7 @@ importers:
         version: 6.0.3
       vitest:
         specifier: ^4.1.12
-        version: 4.1.12(@opentelemetry/api@1.9.1)(@types/node@25.3.5)(@vitest/coverage-v8@4.1.12)(@vitest/ui@4.1.12)(esbuild@0.28.1)(happy-dom@21.0.4)(jiti@2.7.0)(terser@5.48.0)(tsx@4.23.15)(yaml@2.9.0)
+        version: 4.1.12(@opentelemetry/api@1.9.1)(@types/node@25.3.5)(@vitest/coverage-v8@4.1.12)(@vitest/ui@4.1.12)(esbuild@0.28.1)(happy-dom@21.0.4)(jiti@2.7.0)(terser@5.51.3)(tsx@4.23.15)(yaml@2.9.0)
 
   packages/db:
     dependencies:
@@ -3114,7 +3117,7 @@ importers:
         version: 19.2.15
       vitest:
         specifier: ^4.1.12
-        version: 4.1.12(@opentelemetry/api@1.9.1)(@types/node@25.3.5)(@vitest/coverage-v8@4.1.12)(@vitest/ui@4.1.12)(esbuild@0.28.1)(happy-dom@21.0.4)(jiti@2.7.0)(terser@5.48.0)(tsx@4.23.15)(yaml@2.9.0)
+        version: 4.1.12(@opentelemetry/api@1.9.1)(@types/node@25.3.5)(@vitest/coverage-v8@4.1.12)(@vitest/ui@4.1.12)(esbuild@0.28.1)(happy-dom@21.0.4)(jiti@2.7.0)(terser@5.51.3)(tsx@4.23.15)(yaml@2.9.0)
 
   packages/document-intelligence:
     devDependencies:
@@ -3153,7 +3156,7 @@ importers:
         version: 25.3.5
       vitest:
         specifier: ^4.1.12
-        version: 4.1.12(@opentelemetry/api@1.9.1)(@types/node@25.3.5)(@vitest/coverage-v8@4.1.12)(@vitest/ui@4.1.12)(esbuild@0.28.1)(happy-dom@21.0.4)(jiti@2.7.0)(terser@5.48.0)(tsx@4.23.15)(yaml@2.9.0)
+        version: 4.1.12(@opentelemetry/api@1.9.1)(@types/node@25.3.5)(@vitest/coverage-v8@4.1.12)(@vitest/ui@4.1.12)(esbuild@0.28.1)(happy-dom@21.0.4)(jiti@2.7.0)(terser@5.51.3)(tsx@4.23.15)(yaml@2.9.0)
 
   packages/env:
     dependencies:
@@ -3190,7 +3193,7 @@ importers:
         version: 4.22.4
       vitest:
         specifier: ^4.1.12
-        version: 4.1.12(@opentelemetry/api@1.9.1)(@types/node@25.3.5)(@vitest/coverage-v8@4.1.12)(@vitest/ui@4.1.12)(esbuild@0.28.1)(happy-dom@21.0.4)(jiti@2.7.0)(terser@5.48.0)(tsx@4.22.4)(yaml@2.9.0)
+        version: 4.1.12(@opentelemetry/api@1.9.1)(@types/node@25.3.5)(@vitest/coverage-v8@4.1.12)(@vitest/ui@4.1.12)(esbuild@0.28.1)(happy-dom@21.0.4)(jiti@2.7.0)(terser@5.51.3)(tsx@4.22.4)(yaml@2.9.0)
 
   packages/eval-os:
     dependencies:
@@ -3266,7 +3269,7 @@ importers:
         version: 25.3.5
       vitest:
         specifier: ^4.1.12
-        version: 4.1.12(@opentelemetry/api@1.9.1)(@types/node@25.3.5)(@vitest/coverage-v8@4.1.12)(@vitest/ui@4.1.12)(esbuild@0.28.1)(happy-dom@21.0.4)(jiti@2.7.0)(terser@5.48.0)(tsx@4.23.15)(yaml@2.9.0)
+        version: 4.1.12(@opentelemetry/api@1.9.1)(@types/node@25.3.5)(@vitest/coverage-v8@4.1.12)(@vitest/ui@4.1.12)(esbuild@0.28.1)(happy-dom@21.0.4)(jiti@2.7.0)(terser@5.51.3)(tsx@4.23.15)(yaml@2.9.0)
 
   packages/executive-briefing:
     dependencies:
@@ -3282,7 +3285,7 @@ importers:
         version: 25.3.5
       vitest:
         specifier: ^4.1.12
-        version: 4.1.12(@opentelemetry/api@1.9.1)(@types/node@25.3.5)(@vitest/coverage-v8@4.1.12)(@vitest/ui@4.1.12)(esbuild@0.28.1)(happy-dom@21.0.4)(jiti@2.7.0)(terser@5.48.0)(tsx@4.23.15)(yaml@2.9.0)
+        version: 4.1.12(@opentelemetry/api@1.9.1)(@types/node@25.3.5)(@vitest/coverage-v8@4.1.12)(@vitest/ui@4.1.12)(esbuild@0.28.1)(happy-dom@21.0.4)(jiti@2.7.0)(terser@5.51.3)(tsx@4.23.15)(yaml@2.9.0)
 
   packages/forecast-fabric:
     dependencies:
@@ -3295,7 +3298,7 @@ importers:
         version: 25.3.5
       vitest:
         specifier: ^4.1.12
-        version: 4.1.12(@opentelemetry/api@1.9.1)(@types/node@25.3.5)(@vitest/coverage-v8@4.1.12)(@vitest/ui@4.1.12)(esbuild@0.28.1)(happy-dom@21.0.4)(jiti@2.7.0)(terser@5.48.0)(tsx@4.23.15)(yaml@2.9.0)
+        version: 4.1.12(@opentelemetry/api@1.9.1)(@types/node@25.3.5)(@vitest/coverage-v8@4.1.12)(@vitest/ui@4.1.12)(esbuild@0.28.1)(happy-dom@21.0.4)(jiti@2.7.0)(terser@5.51.3)(tsx@4.23.15)(yaml@2.9.0)
 
   packages/forge:
     dependencies:
@@ -3323,7 +3326,7 @@ importers:
         version: 25.3.5
       vitest:
         specifier: ^4.1.12
-        version: 4.1.12(@opentelemetry/api@1.9.1)(@types/node@25.3.5)(@vitest/coverage-v8@4.1.12)(@vitest/ui@4.1.12)(esbuild@0.28.1)(happy-dom@21.0.4)(jiti@2.7.0)(terser@5.48.0)(tsx@4.23.15)(yaml@2.9.0)
+        version: 4.1.12(@opentelemetry/api@1.9.1)(@types/node@25.3.5)(@vitest/coverage-v8@4.1.12)(@vitest/ui@4.1.12)(esbuild@0.28.1)(happy-dom@21.0.4)(jiti@2.7.0)(terser@5.51.3)(tsx@4.23.15)(yaml@2.9.0)
 
   packages/guardian:
     dependencies:
@@ -3339,7 +3342,7 @@ importers:
         version: 25.3.5
       vitest:
         specifier: ^4.1.12
-        version: 4.1.12(@opentelemetry/api@1.9.1)(@types/node@25.3.5)(@vitest/coverage-v8@4.1.12)(@vitest/ui@4.1.12)(esbuild@0.28.1)(happy-dom@21.0.4)(jiti@2.7.0)(terser@5.48.0)(tsx@4.23.15)(yaml@2.9.0)
+        version: 4.1.12(@opentelemetry/api@1.9.1)(@types/node@25.3.5)(@vitest/coverage-v8@4.1.12)(@vitest/ui@4.1.12)(esbuild@0.28.1)(happy-dom@21.0.4)(jiti@2.7.0)(terser@5.51.3)(tsx@4.23.15)(yaml@2.9.0)
 
   packages/image-size-safe: {}
 
@@ -3413,7 +3416,7 @@ importers:
         version: 25.3.5
       vitest:
         specifier: ^4.1.12
-        version: 4.1.12(@opentelemetry/api@1.9.1)(@types/node@25.3.5)(@vitest/coverage-v8@4.1.12)(@vitest/ui@4.1.12)(esbuild@0.28.1)(happy-dom@21.0.4)(jiti@2.7.0)(terser@5.48.0)(tsx@4.23.15)(yaml@2.9.0)
+        version: 4.1.12(@opentelemetry/api@1.9.1)(@types/node@25.3.5)(@vitest/coverage-v8@4.1.12)(@vitest/ui@4.1.12)(esbuild@0.28.1)(happy-dom@21.0.4)(jiti@2.7.0)(terser@5.51.3)(tsx@4.23.15)(yaml@2.9.0)
 
   packages/nexus-mcp:
     dependencies:
@@ -3496,7 +3499,7 @@ importers:
         version: 6.0.3
       vitest:
         specifier: ^4.1.12
-        version: 4.1.12(@opentelemetry/api@1.9.1)(@types/node@25.3.5)(@vitest/coverage-v8@4.1.12)(@vitest/ui@4.1.12)(esbuild@0.28.1)(happy-dom@21.0.4)(jiti@2.7.0)(terser@5.48.0)(tsx@4.23.15)(yaml@2.9.0)
+        version: 4.1.12(@opentelemetry/api@1.9.1)(@types/node@25.3.5)(@vitest/coverage-v8@4.1.12)(@vitest/ui@4.1.12)(esbuild@0.28.1)(happy-dom@21.0.4)(jiti@2.7.0)(terser@5.51.3)(tsx@4.23.15)(yaml@2.9.0)
 
   packages/openusd-export:
     dependencies:
@@ -3531,7 +3534,7 @@ importers:
         version: 6.0.3
       vitest:
         specifier: ^4.1.12
-        version: 4.1.12(@opentelemetry/api@1.9.1)(@types/node@25.3.5)(@vitest/coverage-v8@4.1.12)(@vitest/ui@4.1.12)(esbuild@0.28.1)(happy-dom@21.0.4)(jiti@2.7.0)(terser@5.48.0)(tsx@4.23.15)(yaml@2.9.0)
+        version: 4.1.12(@opentelemetry/api@1.9.1)(@types/node@25.3.5)(@vitest/coverage-v8@4.1.12)(@vitest/ui@4.1.12)(esbuild@0.28.1)(happy-dom@21.0.4)(jiti@2.7.0)(terser@5.51.3)(tsx@4.23.15)(yaml@2.9.0)
 
   packages/ouroboros-adapters:
     devDependencies:
@@ -3549,7 +3552,7 @@ importers:
         version: 6.0.3
       vitest:
         specifier: ^4.1.12
-        version: 4.1.12(@opentelemetry/api@1.9.1)(@types/node@25.9.3)(@vitest/coverage-v8@4.1.12)(@vitest/ui@4.1.12)(esbuild@0.28.1)(happy-dom@21.0.4)(jiti@2.7.0)(terser@5.48.0)(tsx@4.23.15)(yaml@2.9.0)
+        version: 4.1.12(@opentelemetry/api@1.9.1)(@types/node@25.9.3)(@vitest/coverage-v8@4.1.12)(@vitest/ui@4.1.12)(esbuild@0.28.1)(happy-dom@21.0.4)(jiti@2.7.0)(terser@5.51.3)(tsx@4.23.15)(yaml@2.9.0)
 
   packages/ouroboros-anchor:
     devDependencies:
@@ -3567,7 +3570,7 @@ importers:
         version: 6.0.3
       vitest:
         specifier: ^4.1.12
-        version: 4.1.12(@opentelemetry/api@1.9.1)(@types/node@25.9.3)(@vitest/coverage-v8@4.1.12)(@vitest/ui@4.1.12)(esbuild@0.28.1)(happy-dom@21.0.4)(jiti@2.7.0)(terser@5.48.0)(tsx@4.23.15)(yaml@2.9.0)
+        version: 4.1.12(@opentelemetry/api@1.9.1)(@types/node@25.9.3)(@vitest/coverage-v8@4.1.12)(@vitest/ui@4.1.12)(esbuild@0.28.1)(happy-dom@21.0.4)(jiti@2.7.0)(terser@5.51.3)(tsx@4.23.15)(yaml@2.9.0)
 
   packages/ouroboros-aristotle:
     devDependencies:
@@ -3576,7 +3579,7 @@ importers:
         version: 6.0.3
       vitest:
         specifier: ^4.1.12
-        version: 4.1.12(@opentelemetry/api@1.9.1)(@types/node@25.9.3)(@vitest/coverage-v8@4.1.12)(@vitest/ui@4.1.12)(esbuild@0.28.1)(happy-dom@21.0.4)(jiti@2.7.0)(terser@5.48.0)(tsx@4.23.15)(yaml@2.9.0)
+        version: 4.1.12(@opentelemetry/api@1.9.1)(@types/node@25.9.3)(@vitest/coverage-v8@4.1.12)(@vitest/ui@4.1.12)(esbuild@0.28.1)(happy-dom@21.0.4)(jiti@2.7.0)(terser@5.51.3)(tsx@4.23.15)(yaml@2.9.0)
 
   packages/ouroboros-bench:
     devDependencies:
@@ -3597,7 +3600,7 @@ importers:
         version: 6.0.3
       vitest:
         specifier: ^4.1.12
-        version: 4.1.12(@opentelemetry/api@1.9.1)(@types/node@25.9.3)(@vitest/coverage-v8@4.1.12)(@vitest/ui@4.1.12)(esbuild@0.28.1)(happy-dom@21.0.4)(jiti@2.7.0)(terser@5.48.0)(tsx@4.22.4)(yaml@2.9.0)
+        version: 4.1.12(@opentelemetry/api@1.9.1)(@types/node@25.9.3)(@vitest/coverage-v8@4.1.12)(@vitest/ui@4.1.12)(esbuild@0.28.1)(happy-dom@21.0.4)(jiti@2.7.0)(terser@5.51.3)(tsx@4.22.4)(yaml@2.9.0)
 
   packages/ouroboros-davinci:
     devDependencies:
@@ -3606,7 +3609,7 @@ importers:
         version: 6.0.3
       vitest:
         specifier: ^4.1.12
-        version: 4.1.12(@opentelemetry/api@1.9.1)(@types/node@25.9.3)(@vitest/coverage-v8@4.1.12)(@vitest/ui@4.1.12)(esbuild@0.28.1)(happy-dom@21.0.4)(jiti@2.7.0)(terser@5.48.0)(tsx@4.23.15)(yaml@2.9.0)
+        version: 4.1.12(@opentelemetry/api@1.9.1)(@types/node@25.9.3)(@vitest/coverage-v8@4.1.12)(@vitest/ui@4.1.12)(esbuild@0.28.1)(happy-dom@21.0.4)(jiti@2.7.0)(terser@5.51.3)(tsx@4.23.15)(yaml@2.9.0)
 
   packages/ouroboros-emerald:
     devDependencies:
@@ -3618,7 +3621,7 @@ importers:
         version: 6.0.3
       vitest:
         specifier: ^4.1.12
-        version: 4.1.12(@opentelemetry/api@1.9.1)(@types/node@25.3.5)(@vitest/coverage-v8@4.1.12)(@vitest/ui@4.1.12)(esbuild@0.28.1)(happy-dom@21.0.4)(jiti@2.7.0)(terser@5.48.0)(tsx@4.23.15)(yaml@2.9.0)
+        version: 4.1.12(@opentelemetry/api@1.9.1)(@types/node@25.3.5)(@vitest/coverage-v8@4.1.12)(@vitest/ui@4.1.12)(esbuild@0.28.1)(happy-dom@21.0.4)(jiti@2.7.0)(terser@5.51.3)(tsx@4.23.15)(yaml@2.9.0)
 
   packages/ouroboros-flashforge:
     devDependencies:
@@ -3627,7 +3630,7 @@ importers:
         version: 6.0.3
       vitest:
         specifier: ^4.1.12
-        version: 4.1.12(@opentelemetry/api@1.9.1)(@types/node@25.9.3)(@vitest/coverage-v8@4.1.12)(@vitest/ui@4.1.12)(esbuild@0.28.1)(happy-dom@21.0.4)(jiti@2.7.0)(terser@5.48.0)(tsx@4.23.15)(yaml@2.9.0)
+        version: 4.1.12(@opentelemetry/api@1.9.1)(@types/node@25.9.3)(@vitest/coverage-v8@4.1.12)(@vitest/ui@4.1.12)(esbuild@0.28.1)(happy-dom@21.0.4)(jiti@2.7.0)(terser@5.51.3)(tsx@4.23.15)(yaml@2.9.0)
 
   packages/ouroboros-fractional:
     devDependencies:
@@ -3636,7 +3639,7 @@ importers:
         version: 6.0.3
       vitest:
         specifier: ^4.1.12
-        version: 4.1.12(@opentelemetry/api@1.9.1)(@types/node@25.9.3)(@vitest/coverage-v8@4.1.12)(@vitest/ui@4.1.12)(esbuild@0.28.1)(happy-dom@21.0.4)(jiti@2.7.0)(terser@5.48.0)(tsx@4.23.15)(yaml@2.9.0)
+        version: 4.1.12(@opentelemetry/api@1.9.1)(@types/node@25.9.3)(@vitest/coverage-v8@4.1.12)(@vitest/ui@4.1.12)(esbuild@0.28.1)(happy-dom@21.0.4)(jiti@2.7.0)(terser@5.51.3)(tsx@4.23.15)(yaml@2.9.0)
 
   packages/ouroboros-gauss:
     devDependencies:
@@ -3648,7 +3651,7 @@ importers:
         version: 6.0.3
       vitest:
         specifier: ^4.1.12
-        version: 4.1.12(@opentelemetry/api@1.9.1)(@types/node@25.9.3)(@vitest/coverage-v8@4.1.12)(@vitest/ui@4.1.12)(esbuild@0.28.1)(happy-dom@21.0.4)(jiti@2.7.0)(terser@5.48.0)(tsx@4.22.4)(yaml@2.9.0)
+        version: 4.1.12(@opentelemetry/api@1.9.1)(@types/node@25.9.3)(@vitest/coverage-v8@4.1.12)(@vitest/ui@4.1.12)(esbuild@0.28.1)(happy-dom@21.0.4)(jiti@2.7.0)(terser@5.51.3)(tsx@4.22.4)(yaml@2.9.0)
 
   packages/ouroboros-guardrails:
     dependencies:
@@ -3664,7 +3667,7 @@ importers:
         version: 6.0.3
       vitest:
         specifier: ^4.1.12
-        version: 4.1.12(@opentelemetry/api@1.9.1)(@types/node@25.3.5)(@vitest/coverage-v8@4.1.12)(@vitest/ui@4.1.12)(esbuild@0.28.1)(happy-dom@21.0.4)(jiti@2.7.0)(terser@5.48.0)(tsx@4.23.15)(yaml@2.9.0)
+        version: 4.1.12(@opentelemetry/api@1.9.1)(@types/node@25.3.5)(@vitest/coverage-v8@4.1.12)(@vitest/ui@4.1.12)(esbuild@0.28.1)(happy-dom@21.0.4)(jiti@2.7.0)(terser@5.51.3)(tsx@4.23.15)(yaml@2.9.0)
 
   packages/ouroboros-horizon:
     dependencies:
@@ -3720,7 +3723,7 @@ importers:
         version: 6.0.3
       vitest:
         specifier: ^4.1.12
-        version: 4.1.12(@opentelemetry/api@1.9.1)(@types/node@25.3.5)(@vitest/coverage-v8@4.1.12)(@vitest/ui@4.1.12)(esbuild@0.28.1)(happy-dom@21.0.4)(jiti@2.7.0)(terser@5.48.0)(tsx@4.23.15)(yaml@2.9.0)
+        version: 4.1.12(@opentelemetry/api@1.9.1)(@types/node@25.3.5)(@vitest/coverage-v8@4.1.12)(@vitest/ui@4.1.12)(esbuild@0.28.1)(happy-dom@21.0.4)(jiti@2.7.0)(terser@5.51.3)(tsx@4.23.15)(yaml@2.9.0)
 
   packages/ouroboros-invariant:
     dependencies:
@@ -3733,7 +3736,7 @@ importers:
         version: 6.0.3
       vitest:
         specifier: ^4.1.12
-        version: 4.1.12(@opentelemetry/api@1.9.1)(@types/node@25.9.3)(@vitest/coverage-v8@4.1.12)(@vitest/ui@4.1.12)(esbuild@0.28.1)(happy-dom@21.0.4)(jiti@2.7.0)(terser@5.48.0)(tsx@4.23.15)(yaml@2.9.0)
+        version: 4.1.12(@opentelemetry/api@1.9.1)(@types/node@25.9.3)(@vitest/coverage-v8@4.1.12)(@vitest/ui@4.1.12)(esbuild@0.28.1)(happy-dom@21.0.4)(jiti@2.7.0)(terser@5.51.3)(tsx@4.23.15)(yaml@2.9.0)
 
   packages/ouroboros-jung:
     devDependencies:
@@ -3742,7 +3745,7 @@ importers:
         version: 6.0.3
       vitest:
         specifier: ^4.1.12
-        version: 4.1.12(@opentelemetry/api@1.9.1)(@types/node@25.9.3)(@vitest/coverage-v8@4.1.12)(@vitest/ui@4.1.12)(esbuild@0.28.1)(happy-dom@21.0.4)(jiti@2.7.0)(terser@5.48.0)(tsx@4.23.15)(yaml@2.9.0)
+        version: 4.1.12(@opentelemetry/api@1.9.1)(@types/node@25.9.3)(@vitest/coverage-v8@4.1.12)(@vitest/ui@4.1.12)(esbuild@0.28.1)(happy-dom@21.0.4)(jiti@2.7.0)(terser@5.51.3)(tsx@4.23.15)(yaml@2.9.0)
 
   packages/ouroboros-lara:
     devDependencies:
@@ -3751,7 +3754,7 @@ importers:
         version: 6.0.3
       vitest:
         specifier: ^4.1.12
-        version: 4.1.12(@opentelemetry/api@1.9.1)(@types/node@25.9.3)(@vitest/coverage-v8@4.1.12)(@vitest/ui@4.1.12)(esbuild@0.28.1)(happy-dom@21.0.4)(jiti@2.7.0)(terser@5.48.0)(tsx@4.23.15)(yaml@2.9.0)
+        version: 4.1.12(@opentelemetry/api@1.9.1)(@types/node@25.9.3)(@vitest/coverage-v8@4.1.12)(@vitest/ui@4.1.12)(esbuild@0.28.1)(happy-dom@21.0.4)(jiti@2.7.0)(terser@5.51.3)(tsx@4.23.15)(yaml@2.9.0)
 
   packages/ouroboros-loop:
     dependencies:
@@ -3776,7 +3779,7 @@ importers:
         version: 6.0.3
       vitest:
         specifier: ^4.1.12
-        version: 4.1.12(@opentelemetry/api@1.9.1)(@types/node@25.3.5)(@vitest/coverage-v8@4.1.12)(@vitest/ui@4.1.12)(esbuild@0.28.1)(happy-dom@21.0.4)(jiti@2.7.0)(terser@5.48.0)(tsx@4.22.4)(yaml@2.9.0)
+        version: 4.1.12(@opentelemetry/api@1.9.1)(@types/node@25.3.5)(@vitest/coverage-v8@4.1.12)(@vitest/ui@4.1.12)(esbuild@0.28.1)(happy-dom@21.0.4)(jiti@2.7.0)(terser@5.51.3)(tsx@4.22.4)(yaml@2.9.0)
 
   packages/ouroboros-newton:
     devDependencies:
@@ -3788,7 +3791,7 @@ importers:
         version: 6.0.3
       vitest:
         specifier: ^4.1.12
-        version: 4.1.12(@opentelemetry/api@1.9.1)(@types/node@25.3.5)(@vitest/coverage-v8@4.1.12)(@vitest/ui@4.1.12)(esbuild@0.28.1)(happy-dom@21.0.4)(jiti@2.7.0)(terser@5.48.0)(tsx@4.23.15)(yaml@2.9.0)
+        version: 4.1.12(@opentelemetry/api@1.9.1)(@types/node@25.3.5)(@vitest/coverage-v8@4.1.12)(@vitest/ui@4.1.12)(esbuild@0.28.1)(happy-dom@21.0.4)(jiti@2.7.0)(terser@5.51.3)(tsx@4.23.15)(yaml@2.9.0)
 
   packages/ouroboros-oppenheimer:
     devDependencies:
@@ -3797,7 +3800,7 @@ importers:
         version: 6.0.3
       vitest:
         specifier: ^4.1.12
-        version: 4.1.12(@opentelemetry/api@1.9.1)(@types/node@25.9.3)(@vitest/coverage-v8@4.1.12)(@vitest/ui@4.1.12)(esbuild@0.28.1)(happy-dom@21.0.4)(jiti@2.7.0)(terser@5.48.0)(tsx@4.23.15)(yaml@2.9.0)
+        version: 4.1.12(@opentelemetry/api@1.9.1)(@types/node@25.9.3)(@vitest/coverage-v8@4.1.12)(@vitest/ui@4.1.12)(esbuild@0.28.1)(happy-dom@21.0.4)(jiti@2.7.0)(terser@5.51.3)(tsx@4.23.15)(yaml@2.9.0)
 
   packages/ouroboros-resonance:
     devDependencies:
@@ -3815,7 +3818,7 @@ importers:
         version: 6.0.3
       vitest:
         specifier: ^4.1.12
-        version: 4.1.12(@opentelemetry/api@1.9.1)(@types/node@25.3.5)(@vitest/coverage-v8@4.1.12)(@vitest/ui@4.1.12)(esbuild@0.28.1)(happy-dom@21.0.4)(jiti@2.7.0)(terser@5.48.0)(tsx@4.23.15)(yaml@2.9.0)
+        version: 4.1.12(@opentelemetry/api@1.9.1)(@types/node@25.3.5)(@vitest/coverage-v8@4.1.12)(@vitest/ui@4.1.12)(esbuild@0.28.1)(happy-dom@21.0.4)(jiti@2.7.0)(terser@5.51.3)(tsx@4.23.15)(yaml@2.9.0)
 
   packages/ouroboros-theosophy:
     devDependencies:
@@ -3824,7 +3827,7 @@ importers:
         version: 6.0.3
       vitest:
         specifier: ^4.1.12
-        version: 4.1.12(@opentelemetry/api@1.9.1)(@types/node@25.9.3)(@vitest/coverage-v8@4.1.12)(@vitest/ui@4.1.12)(esbuild@0.28.1)(happy-dom@21.0.4)(jiti@2.7.0)(terser@5.48.0)(tsx@4.23.15)(yaml@2.9.0)
+        version: 4.1.12(@opentelemetry/api@1.9.1)(@types/node@25.9.3)(@vitest/coverage-v8@4.1.12)(@vitest/ui@4.1.12)(esbuild@0.28.1)(happy-dom@21.0.4)(jiti@2.7.0)(terser@5.51.3)(tsx@4.23.15)(yaml@2.9.0)
 
   packages/ouroboros-trithemius:
     devDependencies:
@@ -3836,7 +3839,7 @@ importers:
         version: 6.0.3
       vitest:
         specifier: ^4.1.12
-        version: 4.1.12(@opentelemetry/api@1.9.1)(@types/node@25.3.5)(@vitest/coverage-v8@4.1.12)(@vitest/ui@4.1.12)(esbuild@0.28.1)(happy-dom@21.0.4)(jiti@2.7.0)(terser@5.48.0)(tsx@4.23.15)(yaml@2.9.0)
+        version: 4.1.12(@opentelemetry/api@1.9.1)(@types/node@25.3.5)(@vitest/coverage-v8@4.1.12)(@vitest/ui@4.1.12)(esbuild@0.28.1)(happy-dom@21.0.4)(jiti@2.7.0)(terser@5.51.3)(tsx@4.23.15)(yaml@2.9.0)
 
   packages/ouroboros-verifier:
     devDependencies:
@@ -3851,7 +3854,7 @@ importers:
         version: 6.0.3
       vitest:
         specifier: ^4.1.12
-        version: 4.1.12(@opentelemetry/api@1.9.1)(@types/node@25.9.3)(@vitest/coverage-v8@4.1.12)(@vitest/ui@4.1.12)(esbuild@0.28.1)(happy-dom@21.0.4)(jiti@2.7.0)(terser@5.48.0)(tsx@4.22.4)(yaml@2.9.0)
+        version: 4.1.12(@opentelemetry/api@1.9.1)(@types/node@25.9.3)(@vitest/coverage-v8@4.1.12)(@vitest/ui@4.1.12)(esbuild@0.28.1)(happy-dom@21.0.4)(jiti@2.7.0)(terser@5.51.3)(tsx@4.22.4)(yaml@2.9.0)
 
   packages/planner:
     dependencies:
@@ -3876,7 +3879,7 @@ importers:
         version: 25.3.5
       vitest:
         specifier: ^4.1.12
-        version: 4.1.12(@opentelemetry/api@1.9.1)(@types/node@25.3.5)(@vitest/coverage-v8@4.1.12)(@vitest/ui@4.1.12)(esbuild@0.28.1)(happy-dom@21.0.4)(jiti@2.7.0)(terser@5.48.0)(tsx@4.23.15)(yaml@2.9.0)
+        version: 4.1.12(@opentelemetry/api@1.9.1)(@types/node@25.3.5)(@vitest/coverage-v8@4.1.12)(@vitest/ui@4.1.12)(esbuild@0.28.1)(happy-dom@21.0.4)(jiti@2.7.0)(terser@5.51.3)(tsx@4.23.15)(yaml@2.9.0)
 
   packages/platform-metrics-registry:
     dependencies:
@@ -3905,7 +3908,7 @@ importers:
         version: 25.3.5
       vitest:
         specifier: ^4.1.12
-        version: 4.1.12(@opentelemetry/api@1.9.1)(@types/node@25.3.5)(@vitest/coverage-v8@4.1.12)(@vitest/ui@4.1.12)(esbuild@0.28.1)(happy-dom@21.0.4)(jiti@2.7.0)(terser@5.48.0)(tsx@4.23.15)(yaml@2.9.0)
+        version: 4.1.12(@opentelemetry/api@1.9.1)(@types/node@25.3.5)(@vitest/coverage-v8@4.1.12)(@vitest/ui@4.1.12)(esbuild@0.28.1)(happy-dom@21.0.4)(jiti@2.7.0)(terser@5.51.3)(tsx@4.23.15)(yaml@2.9.0)
 
   packages/policy-guard:
     dependencies:
@@ -3953,7 +3956,7 @@ importers:
         version: 25.3.5
       vitest:
         specifier: ^4.1.12
-        version: 4.1.12(@opentelemetry/api@1.9.1)(@types/node@25.3.5)(@vitest/coverage-v8@4.1.12)(@vitest/ui@4.1.12)(esbuild@0.28.1)(happy-dom@21.0.4)(jiti@2.7.0)(terser@5.48.0)(tsx@4.23.15)(yaml@2.9.0)
+        version: 4.1.12(@opentelemetry/api@1.9.1)(@types/node@25.3.5)(@vitest/coverage-v8@4.1.12)(@vitest/ui@4.1.12)(esbuild@0.28.1)(happy-dom@21.0.4)(jiti@2.7.0)(terser@5.51.3)(tsx@4.23.15)(yaml@2.9.0)
 
   packages/replay-core:
     dependencies:
@@ -3966,7 +3969,7 @@ importers:
         version: 25.3.5
       vitest:
         specifier: ^4.1.12
-        version: 4.1.12(@opentelemetry/api@1.9.1)(@types/node@25.3.5)(@vitest/coverage-v8@4.1.12)(@vitest/ui@4.1.12)(esbuild@0.28.1)(happy-dom@21.0.4)(jiti@2.7.0)(terser@5.48.0)(tsx@4.23.15)(yaml@2.9.0)
+        version: 4.1.12(@opentelemetry/api@1.9.1)(@types/node@25.3.5)(@vitest/coverage-v8@4.1.12)(@vitest/ui@4.1.12)(esbuild@0.28.1)(happy-dom@21.0.4)(jiti@2.7.0)(terser@5.51.3)(tsx@4.23.15)(yaml@2.9.0)
 
   packages/retrieval-core:
     dependencies:
@@ -4026,7 +4029,7 @@ importers:
         version: 25.3.5
       vitest:
         specifier: ^4.1.12
-        version: 4.1.12(@opentelemetry/api@1.9.1)(@types/node@25.3.5)(@vitest/coverage-v8@4.1.12)(@vitest/ui@4.1.12)(esbuild@0.28.1)(happy-dom@21.0.4)(jiti@2.7.0)(terser@5.48.0)(tsx@4.23.15)(yaml@2.9.0)
+        version: 4.1.12(@opentelemetry/api@1.9.1)(@types/node@25.3.5)(@vitest/coverage-v8@4.1.12)(@vitest/ui@4.1.12)(esbuild@0.28.1)(happy-dom@21.0.4)(jiti@2.7.0)(terser@5.51.3)(tsx@4.23.15)(yaml@2.9.0)
 
   packages/schemas:
     dependencies:
@@ -4042,7 +4045,7 @@ importers:
         version: 6.0.3
       vitest:
         specifier: ^4.1.12
-        version: 4.1.12(@opentelemetry/api@1.9.1)(@types/node@25.3.5)(@vitest/coverage-v8@4.1.12)(@vitest/ui@4.1.12)(esbuild@0.28.1)(happy-dom@21.0.4)(jiti@2.7.0)(terser@5.48.0)(tsx@4.23.15)(yaml@2.9.0)
+        version: 4.1.12(@opentelemetry/api@1.9.1)(@types/node@25.3.5)(@vitest/coverage-v8@4.1.12)(@vitest/ui@4.1.12)(esbuild@0.28.1)(happy-dom@21.0.4)(jiti@2.7.0)(terser@5.51.3)(tsx@4.23.15)(yaml@2.9.0)
 
   packages/security-headers:
     devDependencies:
@@ -4064,7 +4067,7 @@ importers:
         version: 25.3.5
       vitest:
         specifier: ^4.1.12
-        version: 4.1.12(@opentelemetry/api@1.9.1)(@types/node@25.3.5)(@vitest/coverage-v8@4.1.12)(@vitest/ui@4.1.12)(esbuild@0.28.1)(happy-dom@21.0.4)(jiti@2.7.0)(terser@5.48.0)(tsx@4.23.15)(yaml@2.9.0)
+        version: 4.1.12(@opentelemetry/api@1.9.1)(@types/node@25.3.5)(@vitest/coverage-v8@4.1.12)(@vitest/ui@4.1.12)(esbuild@0.28.1)(happy-dom@21.0.4)(jiti@2.7.0)(terser@5.51.3)(tsx@4.23.15)(yaml@2.9.0)
 
   packages/sentra-runtime:
     dependencies:
@@ -4095,7 +4098,7 @@ importers:
         version: 6.0.3
       vitest:
         specifier: ^4.1.12
-        version: 4.1.12(@opentelemetry/api@1.9.1)(@types/node@25.9.3)(@vitest/coverage-v8@4.1.12)(@vitest/ui@4.1.12)(esbuild@0.28.1)(happy-dom@21.0.4)(jiti@2.7.0)(terser@5.48.0)(tsx@4.22.4)(yaml@2.9.0)
+        version: 4.1.12(@opentelemetry/api@1.9.1)(@types/node@25.9.3)(@vitest/coverage-v8@4.1.12)(@vitest/ui@4.1.12)(esbuild@0.28.1)(happy-dom@21.0.4)(jiti@2.7.0)(terser@5.51.3)(tsx@4.22.4)(yaml@2.9.0)
 
   packages/shared-contracts:
     dependencies:
@@ -4156,7 +4159,7 @@ importers:
         version: 25.3.5
       vitest:
         specifier: ^4.1.12
-        version: 4.1.12(@opentelemetry/api@1.9.1)(@types/node@25.3.5)(@vitest/coverage-v8@4.1.12)(@vitest/ui@4.1.12)(esbuild@0.28.1)(happy-dom@21.0.4)(jiti@2.7.0)(terser@5.48.0)(tsx@4.23.15)(yaml@2.9.0)
+        version: 4.1.12(@opentelemetry/api@1.9.1)(@types/node@25.3.5)(@vitest/coverage-v8@4.1.12)(@vitest/ui@4.1.12)(esbuild@0.28.1)(happy-dom@21.0.4)(jiti@2.7.0)(terser@5.51.3)(tsx@4.23.15)(yaml@2.9.0)
 
   packages/speech-specialist:
     devDependencies:
@@ -4196,7 +4199,7 @@ importers:
         version: 8.6.19(@storybook/test@8.6.19(storybook@8.6.19(prettier@3.8.4)))(react-dom@19.1.0(react@19.1.0))(react@19.1.0)(storybook@8.6.19(prettier@3.8.4))(typescript@6.0.3)
       '@storybook/react-vite':
         specifier: 8.6.19
-        version: 8.6.19(@storybook/test@8.6.19(storybook@8.6.19(prettier@3.8.4)))(react-dom@19.1.0(react@19.1.0))(react@19.1.0)(storybook@8.6.19(prettier@3.8.4))(typescript@6.0.3)(vite@8.1.6(@types/node@25.9.3)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.48.0)(tsx@4.23.15)(yaml@2.9.0))
+        version: 8.6.19(@storybook/test@8.6.19(storybook@8.6.19(prettier@3.8.4)))(react-dom@19.1.0(react@19.1.0))(react@19.1.0)(storybook@8.6.19(prettier@3.8.4))(typescript@6.0.3)(vite@8.1.6(@types/node@25.9.3)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.51.3)(tsx@4.23.15)(yaml@2.9.0))
       '@types/react':
         specifier: 19.2.15
         version: 19.2.15
@@ -4205,7 +4208,7 @@ importers:
         version: 19.2.3(@types/react@19.2.15)
       '@vitejs/plugin-react':
         specifier: ^6.0.2
-        version: 6.0.2(vite@8.1.6(@types/node@25.9.3)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.48.0)(tsx@4.23.15)(yaml@2.9.0))
+        version: 6.0.2(vite@8.1.6(@types/node@25.9.3)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.51.3)(tsx@4.23.15)(yaml@2.9.0))
       storybook:
         specifier: 8.6.19
         version: 8.6.19(prettier@3.8.4)
@@ -4214,7 +4217,7 @@ importers:
         version: 6.0.3
       vite:
         specifier: 8.1.6
-        version: 8.1.6(@types/node@25.9.3)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.48.0)(tsx@4.23.15)(yaml@2.9.0)
+        version: 8.1.6(@types/node@25.9.3)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.51.3)(tsx@4.23.15)(yaml@2.9.0)
 
   packages/substrate:
     dependencies:
@@ -4260,7 +4263,7 @@ importers:
         version: 6.0.3
       vitest:
         specifier: ^4.1.12
-        version: 4.1.12(@opentelemetry/api@1.9.1)(@types/node@25.3.5)(@vitest/coverage-v8@4.1.12)(@vitest/ui@4.1.12)(esbuild@0.28.1)(happy-dom@21.0.4)(jiti@2.7.0)(terser@5.48.0)(tsx@4.23.15)(yaml@2.9.0)
+        version: 4.1.12(@opentelemetry/api@1.9.1)(@types/node@25.3.5)(@vitest/coverage-v8@4.1.12)(@vitest/ui@4.1.12)(esbuild@0.28.1)(happy-dom@21.0.4)(jiti@2.7.0)(terser@5.51.3)(tsx@4.23.15)(yaml@2.9.0)
 
   packages/substrate-adapters:
     dependencies:
@@ -4273,7 +4276,7 @@ importers:
         version: 25.3.5
       vitest:
         specifier: ^4.1.12
-        version: 4.1.12(@opentelemetry/api@1.9.1)(@types/node@25.3.5)(@vitest/coverage-v8@4.1.12)(@vitest/ui@4.1.12)(esbuild@0.28.1)(happy-dom@21.0.4)(jiti@2.7.0)(terser@5.48.0)(tsx@4.23.15)(yaml@2.9.0)
+        version: 4.1.12(@opentelemetry/api@1.9.1)(@types/node@25.3.5)(@vitest/coverage-v8@4.1.12)(@vitest/ui@4.1.12)(esbuild@0.28.1)(happy-dom@21.0.4)(jiti@2.7.0)(terser@5.51.3)(tsx@4.23.15)(yaml@2.9.0)
 
   packages/substrate-client:
     dependencies:
@@ -4317,7 +4320,7 @@ importers:
         version: 25.3.5
       vitest:
         specifier: ^4.1.12
-        version: 4.1.12(@opentelemetry/api@1.9.1)(@types/node@25.3.5)(@vitest/coverage-v8@4.1.12)(@vitest/ui@4.1.12)(esbuild@0.28.1)(happy-dom@21.0.4)(jiti@2.7.0)(terser@5.48.0)(tsx@4.23.15)(yaml@2.9.0)
+        version: 4.1.12(@opentelemetry/api@1.9.1)(@types/node@25.3.5)(@vitest/coverage-v8@4.1.12)(@vitest/ui@4.1.12)(esbuild@0.28.1)(happy-dom@21.0.4)(jiti@2.7.0)(terser@5.51.3)(tsx@4.23.15)(yaml@2.9.0)
 
   packages/szl-sdk:
     devDependencies:
@@ -4336,7 +4339,7 @@ importers:
         version: 25.3.5
       vitest:
         specifier: ^4.1.12
-        version: 4.1.12(@opentelemetry/api@1.9.1)(@types/node@25.3.5)(@vitest/coverage-v8@4.1.12)(@vitest/ui@4.1.12)(esbuild@0.28.1)(happy-dom@21.0.4)(jiti@2.7.0)(terser@5.48.0)(tsx@4.23.15)(yaml@2.9.0)
+        version: 4.1.12(@opentelemetry/api@1.9.1)(@types/node@25.3.5)(@vitest/coverage-v8@4.1.12)(@vitest/ui@4.1.12)(esbuild@0.28.1)(happy-dom@21.0.4)(jiti@2.7.0)(terser@5.51.3)(tsx@4.23.15)(yaml@2.9.0)
 
   packages/tokens:
     dependencies:
@@ -4395,7 +4398,7 @@ importers:
         version: 6.0.3
       vitest:
         specifier: ^4.1.12
-        version: 4.1.12(@opentelemetry/api@1.9.1)(@types/node@25.3.5)(@vitest/coverage-v8@4.1.12)(@vitest/ui@4.1.12)(esbuild@0.28.1)(happy-dom@21.0.4)(jiti@2.7.0)(terser@5.48.0)(tsx@4.23.15)(yaml@2.9.0)
+        version: 4.1.12(@opentelemetry/api@1.9.1)(@types/node@25.3.5)(@vitest/coverage-v8@4.1.12)(@vitest/ui@4.1.12)(esbuild@0.28.1)(happy-dom@21.0.4)(jiti@2.7.0)(terser@5.51.3)(tsx@4.23.15)(yaml@2.9.0)
 
   packages/tool-registry:
     dependencies:
@@ -4424,7 +4427,7 @@ importers:
         version: 25.3.5
       vitest:
         specifier: ^4.1.12
-        version: 4.1.12(@opentelemetry/api@1.9.1)(@types/node@25.3.5)(@vitest/coverage-v8@4.1.12)(@vitest/ui@4.1.12)(esbuild@0.28.1)(happy-dom@21.0.4)(jiti@2.7.0)(terser@5.48.0)(tsx@4.23.15)(yaml@2.9.0)
+        version: 4.1.12(@opentelemetry/api@1.9.1)(@types/node@25.3.5)(@vitest/coverage-v8@4.1.12)(@vitest/ui@4.1.12)(esbuild@0.28.1)(happy-dom@21.0.4)(jiti@2.7.0)(terser@5.51.3)(tsx@4.23.15)(yaml@2.9.0)
 
   packages/unified-kernel:
     devDependencies:
@@ -4439,7 +4442,7 @@ importers:
         version: 6.0.3
       vitest:
         specifier: ^4.1.12
-        version: 4.1.12(@opentelemetry/api@1.9.1)(@types/node@25.3.5)(@vitest/coverage-v8@4.1.12)(@vitest/ui@4.1.12)(esbuild@0.28.1)(happy-dom@21.0.4)(jiti@2.7.0)(terser@5.48.0)(tsx@4.22.4)(yaml@2.9.0)
+        version: 4.1.12(@opentelemetry/api@1.9.1)(@types/node@25.3.5)(@vitest/coverage-v8@4.1.12)(@vitest/ui@4.1.12)(esbuild@0.28.1)(happy-dom@21.0.4)(jiti@2.7.0)(terser@5.51.3)(tsx@4.22.4)(yaml@2.9.0)
 
   packages/verifier:
     dependencies:
@@ -4458,7 +4461,7 @@ importers:
         version: 25.3.5
       vitest:
         specifier: ^4.1.12
-        version: 4.1.12(@opentelemetry/api@1.9.1)(@types/node@25.3.5)(@vitest/coverage-v8@4.1.12)(@vitest/ui@4.1.12)(esbuild@0.28.1)(happy-dom@21.0.4)(jiti@2.7.0)(terser@5.48.0)(tsx@4.23.15)(yaml@2.9.0)
+        version: 4.1.12(@opentelemetry/api@1.9.1)(@types/node@25.3.5)(@vitest/coverage-v8@4.1.12)(@vitest/ui@4.1.12)(esbuild@0.28.1)(happy-dom@21.0.4)(jiti@2.7.0)(terser@5.51.3)(tsx@4.23.15)(yaml@2.9.0)
 
   packages/workflow-runtime:
     dependencies:
@@ -4683,7 +4686,7 @@ importers:
         version: 6.0.3
       vitest:
         specifier: ^4.1.12
-        version: 4.1.12(@opentelemetry/api@1.9.1)(@types/node@25.3.5)(@vitest/coverage-v8@4.1.12)(@vitest/ui@4.1.12)(esbuild@0.28.1)(happy-dom@21.0.4)(jiti@2.7.0)(terser@5.48.0)(tsx@4.22.4)(yaml@2.9.0)
+        version: 4.1.12(@opentelemetry/api@1.9.1)(@types/node@25.3.5)(@vitest/coverage-v8@4.1.12)(@vitest/ui@4.1.12)(esbuild@0.28.1)(happy-dom@21.0.4)(jiti@2.7.0)(terser@5.51.3)(tsx@4.22.4)(yaml@2.9.0)
 
   workers/alloy-rank-worker:
     dependencies:
@@ -4730,7 +4733,7 @@ importers:
         version: 6.0.3
       vitest:
         specifier: ^4.1.12
-        version: 4.1.12(@opentelemetry/api@1.9.1)(@types/node@25.3.5)(@vitest/coverage-v8@4.1.12)(@vitest/ui@4.1.12)(esbuild@0.28.1)(happy-dom@21.0.4)(jiti@2.7.0)(terser@5.48.0)(tsx@4.22.4)(yaml@2.9.0)
+        version: 4.1.12(@opentelemetry/api@1.9.1)(@types/node@25.3.5)(@vitest/coverage-v8@4.1.12)(@vitest/ui@4.1.12)(esbuild@0.28.1)(happy-dom@21.0.4)(jiti@2.7.0)(terser@5.51.3)(tsx@4.22.4)(yaml@2.9.0)
 
   workers/alloy-vector-worker:
     dependencies:
@@ -5525,8 +5528,8 @@ packages:
     cpu: [x64]
     os: [win32]
 
-  '@isaacs/nonrecursive-glob-match@1.0.3':
-    resolution: {integrity: sha512-SI7kyKHq4XXDRozw+r9GlRZkia1ZkFrpLW98r2IC2Bpr8YkFGE3fvjzmxCG0x78A++69HmDNrDvSMYBZmHGpKA==}
+  '@isaacs/nonrecursive-glob-match@1.1.0':
+    resolution: {integrity: sha512-GPm/Dbvk5RLmhRnxXIa7nTpK0xtl4E0wj0MslsuNiJ1FIROU+2+9lgUC/dgF7Ey4QCWhfEsgxilMRMCdHPfDfw==}
 
   '@isaacs/ttlcache@1.4.1':
     resolution: {integrity: sha512-RQgQ4uQ+pLbqXfOmieB91ejmLwvSgv9nLx6sT6sD83s7umBypgg+OIBOBbEUiJXrfpnp9j0mRhYYdzp9uqq3lA==}
@@ -8786,8 +8789,8 @@ packages:
     resolution: {integrity: sha512-piICUB6ei4IlTv1+653yq5+KoqfBYmj9bw6LqXoOneTMDXk5nM1qt12mFW1caG3LlJXEKW1Bp0WggEmIfQB34g==}
     engines: {node: '>= 14'}
 
-  cross-spawn@7.0.6:
-    resolution: {integrity: sha512-uV2QOWP2nWzsy2aMp8aRibhi9dlzF5Hgh5SHaB9OiTGEyDTiJJyx0uy51QXdyWbtAHNua4XJzUKca3OzKUd3vA==}
+  cross-spawn@7.1.0:
+    resolution: {integrity: sha512-/PHUIV1x/hZLpJN8KmyV2aYkT8pll4RjQ59TmhwkL/9B4HdOtlBQ2pos6iB2cfVRzpGHk3HXlRa8sdVYrPjIYw==}
     engines: {node: '>= 8'}
 
   crypto-random-string@2.0.0:
@@ -8969,8 +8972,8 @@ packages:
   dom-helpers@5.2.1:
     resolution: {integrity: sha512-nRCa7CK3VTrM2NmGkIy4cbK7IZlgBE/PYMn55rrXefr5xXDP0LdtfPnblFDoVdcAfslJ7or6iqAUnx0CCGIWQA==}
 
-  dompurify@3.4.17:
-    resolution: {integrity: sha512-B/pSlYVHQ58kqISD/yDjuJ1yfzI34m1gF4lAod2bwSRhiN4K5Cl3H8Af7hqB2PmTL911tdEudnnXn5FnhRoz0w==}
+  dompurify@3.5.1:
+    resolution: {integrity: sha512-9fRTM0QJhaSDzR2y4Ym59AW3J3wvNIsQrFQmDilCsExEA/Daks2t5UXh75tE38PB7v8S2/3+JP1UT89Zo9YvEg==}
 
   dot-prop@5.3.0:
     resolution: {integrity: sha512-QM8q3zDe58hqUqjraQOmzZ1LIH9SWQJTlEKCH4kJ2oQvLZk7RbQXvtDM2XEq3fwkV9CCvvH4LA0AV+ogFsBM2Q==}
@@ -9621,8 +9624,8 @@ packages:
     deprecated: Deprecated and no longer maintained. Use @conventional-changelog/git-client instead.
     hasBin: true
 
-  glob@14.0.3:
-    resolution: {integrity: sha512-A1vjIwC3qpdCso45Iw127gnp7sPhqgY8lUQhDrArIs+GbmfaaVPFuoyy7WyLT9EPZCRZ7j7aLdwUhQmHWesEow==}
+  glob@14.0.6:
+    resolution: {integrity: sha512-OwXjVP2svY5EyLY75Vek96C8qK43gqrt4xsZ+qSILdnaEiJPXkd62mcfUSNx/TQErQRdu5uM5kF67sfONragKw==}
     engines: {node: 18 || 20 || >=22}
 
   glob@7.2.3:
@@ -9677,7 +9680,7 @@ packages:
       '@fastify/websocket': ^10 || ^11
       crossws: ~0.3
       graphql: ^15.10.1 || ^16
-      ws: ^8.20.1
+      ws: ^8.23.0
     peerDependenciesMeta:
       '@fastify/websocket':
         optional: true
@@ -10488,9 +10491,8 @@ packages:
   minimalistic-assert@1.0.1:
     resolution: {integrity: sha512-UtJcAD4yEaGtjPezWuO9wC4nwUnVH/8/Im3yEHQP4b67cXlD/Qr9hdITCU1xDbSEXg2XKNaP8jsReV7vQd00/A==}
 
-
-  minimatch@11.0.4:
-    resolution: {integrity: sha512-/UJ1dEoVQTjPNDh6SGlUo+ueLMmoHTas4q+8yaAR/5t6nLAIiBDJtoYUh20IYleix7ehiQkgczb84PE3uzHkxg==}
+  minimatch@11.0.10:
+    resolution: {integrity: sha512-L3/cjhQ5E6lft0VCp/2mO3Ic74RnutKy3rz7iGwp/6w1hKcO262g2rbfacFyw6eBig5OdI0nu5PpuA0/WQs9Tw==}
     engines: {node: 20 || >=22}
 
   minimatch@3.1.5:
@@ -10694,7 +10696,7 @@ packages:
   openai@6.42.0:
     resolution: {integrity: sha512-1WFEt/uXMXOLhYRNkgJWo08Y2YNvNwpVU72K7ibrWgWpNOXd4VojXLbe6SQ4bLiUQ3Y8jz4IiyVkylJCL1DtZg==}
     peerDependencies:
-      ws: ^8.20.1
+      ws: ^8.23.0
       zod: 4.6.6
     peerDependenciesMeta:
       ws:
@@ -11801,8 +11803,8 @@ packages:
     resolution: {integrity: sha512-aoBAniQmmwtcKp/7BzsH8Cxzv8OL736p7v1ihGb5e9DJ9kTwGWHrQrVB5+lfVDzfGrdRzXch+ig7LHaY1JTOrg==}
     engines: {node: '>=8'}
 
-  terser@5.48.0:
-    resolution: {integrity: sha512-J/9An6vs9Us6wKRriSFXBWdRZapREHqFzdNUKk0pmu804EMR6dr6winwo7e5JDxN4xahxQsuysyYFwlwj4XN/Q==}
+  terser@5.51.3:
+    resolution: {integrity: sha512-j5jPZZ6Sz0Eg2unusKhdRzUhUlHXJ3Bw2AkIXyJ6AqajWwihUlZOdJS+KSnZzmtVk6mFGdm3hHg0+M2sgyEz5Q==}
     engines: {node: '>=10'}
     hasBin: true
 
@@ -12130,7 +12132,7 @@ packages:
       sass-embedded: ^1.70.0
       stylus: '>=0.54.8'
       sugarss: ^5.0.0
-      terser: ^5.16.0
+      terser: 5.51.3
       tsx: ^4.8.1
       yaml: ^2.4.2
     peerDependenciesMeta:
@@ -12298,8 +12300,8 @@ packages:
     resolution: {integrity: sha512-7KxauUdBmSdWnmpaGFg+ppNjKF8uNLry8LyzjauQDOVONfFLNKrKvQOxZ/VuTIcS/gge/YNahf5RIIQWTSarlg==}
     engines: {node: ^12.13.0 || ^14.15.0 || >=16.0.0}
 
-  ws@8.21.0:
-    resolution: {integrity: sha512-Vsp28b7DRcimFQvrqu2Wek3z1iYxDCWqHYB8Qsnk/S4RfaCQzPGPyBNuVjJV3cd6UiKtUtp6sNM77gWvzcCH+g==}
+  ws@8.23.1:
+    resolution: {integrity: sha512-1rzWDSN0NOi3tpwgHsQExjWRoKUGtjCkJ2gZRaaRtzhYLboMytOI9pj9PU7yCgY37auqdd4OyLofZDbkeuZmPA==}
     engines: {node: '>=10.0.0'}
     peerDependencies:
       bufferutil: ^4.0.1
@@ -12496,7 +12498,7 @@ snapshots:
     optionalDependencies:
       zod: 4.6.6
 
-  '@apollo/client@3.14.1(@types/react@19.2.15)(graphql-ws@6.0.8(graphql@16.14.2)(ws@8.21.0))(graphql@16.14.2)(react-dom@19.1.0(react@19.1.0))(react@19.1.0)':
+  '@apollo/client@3.14.1(@types/react@19.2.15)(graphql-ws@6.0.8(graphql@16.14.2)(ws@8.23.1))(graphql@16.14.2)(react-dom@19.1.0(react@19.1.0))(react@19.1.0)':
     dependencies:
       '@graphql-typed-document-node/core': 3.2.0(graphql@16.14.2)
       '@wry/caches': 1.0.1
@@ -12513,7 +12515,7 @@ snapshots:
       tslib: 2.8.1
       zen-observable-ts: 1.2.5
     optionalDependencies:
-      graphql-ws: 6.0.8(graphql@16.14.2)(ws@8.21.0)
+      graphql-ws: 6.0.8(graphql@16.14.2)(ws@8.23.1)
       react: 19.1.0
       react-dom: 19.1.0(react@19.1.0)
     transitivePeerDependencies:
@@ -12800,7 +12802,7 @@ snapshots:
       dotenv: 16.3.1
       undici: 6.29.1
     optionalDependencies:
-      vitest: 4.1.12(@opentelemetry/api@1.9.1)(@types/node@25.9.3)(@vitest/coverage-v8@4.1.12)(@vitest/ui@4.1.12)(esbuild@0.28.1)(happy-dom@21.0.4)(jiti@2.7.0)(terser@5.48.0)(tsx@4.23.15)(yaml@2.9.0)
+      vitest: 4.1.12(@opentelemetry/api@1.9.1)(@types/node@25.9.3)(@vitest/coverage-v8@4.1.12)(@vitest/ui@4.1.12)(esbuild@0.28.1)(happy-dom@21.0.4)(jiti@2.7.0)(terser@5.51.3)(tsx@4.23.15)(yaml@2.9.0)
 
   '@colors/colors@1.5.0':
     optional: true
@@ -12963,7 +12965,7 @@ snapshots:
       chalk: 4.1.2
       debug: 4.4.3
       getenv: 2.0.0
-      glob: 14.0.3
+      glob: 14.0.6
       resolve-from: 5.0.0
       semver: 7.8.5
       slash: 3.0.0
@@ -12983,7 +12985,7 @@ snapshots:
       '@expo/json-file': 9.1.5
       deepmerge: 4.3.1
       getenv: 2.0.0
-      glob: 14.0.3
+      glob: 14.0.6
       require-from-string: 2.0.2
       resolve-from: 5.0.0
       resolve-workspace-root: 2.0.1
@@ -13038,7 +13040,7 @@ snapshots:
 
   '@expo/spawn-async@1.8.0':
     dependencies:
-      cross-spawn: 7.0.6
+      cross-spawn: 7.1.0
 
   '@floating-ui/core@1.7.5':
     dependencies:
@@ -13099,7 +13101,7 @@ snapshots:
       google-auth-library: 10.7.0
       p-retry: 4.6.2
       protobufjs: 7.6.5
-      ws: 8.21.0
+      ws: 8.23.1
     optionalDependencies:
       '@modelcontextprotocol/sdk': 1.32.0
     transitivePeerDependencies:
@@ -13249,7 +13251,7 @@ snapshots:
   '@img/sharp-win32-x64@0.35.5':
     optional: true
 
-  '@isaacs/nonrecursive-glob-match@1.0.3': {}
+  '@isaacs/nonrecursive-glob-match@1.1.0': {}
 
   '@isaacs/ttlcache@1.4.1': {}
 
@@ -13316,12 +13318,12 @@ snapshots:
       '@types/yargs': 17.0.35
       chalk: 4.1.2
 
-  '@joshwooding/vite-plugin-react-docgen-typescript@0.5.0(typescript@6.0.3)(vite@8.1.6(@types/node@25.9.3)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.48.0)(tsx@4.23.15)(yaml@2.9.0))':
+  '@joshwooding/vite-plugin-react-docgen-typescript@0.5.0(typescript@6.0.3)(vite@8.1.6(@types/node@25.9.3)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.51.3)(tsx@4.23.15)(yaml@2.9.0))':
     dependencies:
-      glob: 14.0.3
+      glob: 14.0.6
       magic-string: 0.27.0
       react-docgen-typescript: 2.4.0(typescript@6.0.3)
-      vite: 8.1.6(@types/node@25.9.3)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.48.0)(tsx@4.23.15)(yaml@2.9.0)
+      vite: 8.1.6(@types/node@25.9.3)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.51.3)(tsx@4.23.15)(yaml@2.9.0)
     optionalDependencies:
       typescript: 6.0.3
 
@@ -13380,7 +13382,7 @@ snapshots:
       ajv-formats: 3.0.1(ajv@8.20.0)
       content-type: 1.0.5
       cors: 2.8.6
-      cross-spawn: 7.0.6
+      cross-spawn: 7.1.0
       eventsource: 3.0.7
       eventsource-parser: 3.1.0
       express: 5.2.1
@@ -13408,10 +13410,10 @@ snapshots:
 
   '@nodable/entities@3.1.0': {}
 
-  '@openai/agents-core@0.2.1(ws@8.21.0)(zod@4.6.6)':
+  '@openai/agents-core@0.2.1(ws@8.23.1)(zod@4.6.6)':
     dependencies:
       debug: 4.4.3
-      openai: 6.42.0(ws@8.21.0)(zod@4.6.6)
+      openai: 6.42.0(ws@8.23.1)(zod@4.6.6)
     optionalDependencies:
       '@modelcontextprotocol/sdk': 1.32.0
       zod: 4.6.6
@@ -13420,11 +13422,11 @@ snapshots:
       - supports-color
       - ws
 
-  '@openai/agents-openai@0.2.1(ws@8.21.0)(zod@4.6.6)':
+  '@openai/agents-openai@0.2.1(ws@8.23.1)(zod@4.6.6)':
     dependencies:
-      '@openai/agents-core': 0.2.1(ws@8.21.0)(zod@4.6.6)
+      '@openai/agents-core': 0.2.1(ws@8.23.1)(zod@4.6.6)
       debug: 4.4.3
-      openai: 6.42.0(ws@8.21.0)(zod@4.6.6)
+      openai: 6.42.0(ws@8.23.1)(zod@4.6.6)
       zod: 4.6.6
     transitivePeerDependencies:
       - '@cfworker/json-schema'
@@ -13433,10 +13435,10 @@ snapshots:
 
   '@openai/agents-realtime@0.2.1(zod@4.6.6)':
     dependencies:
-      '@openai/agents-core': 0.2.1(ws@8.21.0)(zod@4.6.6)
+      '@openai/agents-core': 0.2.1(ws@8.23.1)(zod@4.6.6)
       '@types/ws': 8.18.1
       debug: 4.4.3
-      ws: 8.21.0
+      ws: 8.23.1
       zod: 4.6.6
     transitivePeerDependencies:
       - '@cfworker/json-schema'
@@ -13444,13 +13446,13 @@ snapshots:
       - supports-color
       - utf-8-validate
 
-  '@openai/agents@0.2.1(ws@8.21.0)(zod@4.6.6)':
+  '@openai/agents@0.2.1(ws@8.23.1)(zod@4.6.6)':
     dependencies:
-      '@openai/agents-core': 0.2.1(ws@8.21.0)(zod@4.6.6)
-      '@openai/agents-openai': 0.2.1(ws@8.21.0)(zod@4.6.6)
+      '@openai/agents-core': 0.2.1(ws@8.23.1)(zod@4.6.6)
+      '@openai/agents-openai': 0.2.1(ws@8.23.1)(zod@4.6.6)
       '@openai/agents-realtime': 0.2.1(zod@4.6.6)
       debug: 4.4.3
-      openai: 6.42.0(ws@8.21.0)(zod@4.6.6)
+      openai: 6.42.0(ws@8.23.1)(zod@4.6.6)
       zod: 4.6.6
     transitivePeerDependencies:
       - '@cfworker/json-schema'
@@ -15202,7 +15204,7 @@ snapshots:
       nullthrows: 1.1.1
       open: 7.4.2
       serve-static: 1.16.3
-      ws: 8.21.0
+      ws: 8.23.1
     transitivePeerDependencies:
       - bufferutil
       - supports-color
@@ -15495,13 +15497,13 @@ snapshots:
       react: 19.1.0
       react-dom: 19.1.0(react@19.1.0)
 
-  '@storybook/builder-vite@8.6.19(storybook@8.6.19(prettier@3.8.4))(vite@8.1.6(@types/node@25.9.3)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.48.0)(tsx@4.23.15)(yaml@2.9.0))':
+  '@storybook/builder-vite@8.6.19(storybook@8.6.19(prettier@3.8.4))(vite@8.1.6(@types/node@25.9.3)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.51.3)(tsx@4.23.15)(yaml@2.9.0))':
     dependencies:
       '@storybook/csf-plugin': 8.6.19(storybook@8.6.19(prettier@3.8.4))
       browser-assert: 1.2.1
       storybook: 8.6.19(prettier@3.8.4)
       ts-dedent: 2.3.0
-      vite: 8.1.6(@types/node@25.9.3)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.48.0)(tsx@4.23.15)(yaml@2.9.0)
+      vite: 8.1.6(@types/node@25.9.3)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.51.3)(tsx@4.23.15)(yaml@2.9.0)
 
   '@storybook/components@8.6.19(storybook@8.6.19(prettier@3.8.4))':
     dependencies:
@@ -15519,7 +15521,7 @@ snapshots:
       recast: 0.23.11
       semver: 7.8.5
       util: 0.12.5
-      ws: 8.21.0
+      ws: 8.23.1
     optionalDependencies:
       prettier: 3.8.4
     transitivePeerDependencies:
@@ -15560,11 +15562,11 @@ snapshots:
       react-dom: 19.1.0(react@19.1.0)
       storybook: 8.6.19(prettier@3.8.4)
 
-  '@storybook/react-vite@8.6.19(@storybook/test@8.6.19(storybook@8.6.19(prettier@3.8.4)))(react-dom@19.1.0(react@19.1.0))(react@19.1.0)(storybook@8.6.19(prettier@3.8.4))(typescript@6.0.3)(vite@8.1.6(@types/node@25.9.3)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.48.0)(tsx@4.23.15)(yaml@2.9.0))':
+  '@storybook/react-vite@8.6.19(@storybook/test@8.6.19(storybook@8.6.19(prettier@3.8.4)))(react-dom@19.1.0(react@19.1.0))(react@19.1.0)(storybook@8.6.19(prettier@3.8.4))(typescript@6.0.3)(vite@8.1.6(@types/node@25.9.3)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.51.3)(tsx@4.23.15)(yaml@2.9.0))':
     dependencies:
-      '@joshwooding/vite-plugin-react-docgen-typescript': 0.5.0(typescript@6.0.3)(vite@8.1.6(@types/node@25.9.3)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.48.0)(tsx@4.23.15)(yaml@2.9.0))
+      '@joshwooding/vite-plugin-react-docgen-typescript': 0.5.0(typescript@6.0.3)(vite@8.1.6(@types/node@25.9.3)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.51.3)(tsx@4.23.15)(yaml@2.9.0))
       '@rollup/pluginutils': 5.4.0
-      '@storybook/builder-vite': 8.6.19(storybook@8.6.19(prettier@3.8.4))(vite@8.1.6(@types/node@25.9.3)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.48.0)(tsx@4.23.15)(yaml@2.9.0))
+      '@storybook/builder-vite': 8.6.19(storybook@8.6.19(prettier@3.8.4))(vite@8.1.6(@types/node@25.9.3)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.51.3)(tsx@4.23.15)(yaml@2.9.0))
       '@storybook/react': 8.6.19(@storybook/test@8.6.19(storybook@8.6.19(prettier@3.8.4)))(react-dom@19.1.0(react@19.1.0))(react@19.1.0)(storybook@8.6.19(prettier@3.8.4))(typescript@6.0.3)
       find-up: 5.0.0
       magic-string: 0.30.21
@@ -15574,7 +15576,7 @@ snapshots:
       resolve: 1.22.12
       storybook: 8.6.19(prettier@3.8.4)
       tsconfig-paths: 4.2.0
-      vite: 8.1.6(@types/node@25.9.3)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.48.0)(tsx@4.23.15)(yaml@2.9.0)
+      vite: 8.1.6(@types/node@25.9.3)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.51.3)(tsx@4.23.15)(yaml@2.9.0)
     optionalDependencies:
       '@storybook/test': 8.6.19(storybook@8.6.19(prettier@3.8.4))
     transitivePeerDependencies:
@@ -15648,12 +15650,12 @@ snapshots:
       postcss-selector-parser: 7.1.6
       tailwindcss: 4.3.3
 
-  '@tailwindcss/vite@4.3.3(vite@8.1.6(@types/node@25.3.5)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.48.0)(tsx@4.23.15)(yaml@2.9.0))':
+  '@tailwindcss/vite@4.3.3(vite@8.1.6(@types/node@25.3.5)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.51.3)(tsx@4.23.15)(yaml@2.9.0))':
     dependencies:
       '@tailwindcss/node': 4.3.3
       '@tailwindcss/oxide': 4.3.3
       tailwindcss: 4.3.3
-      vite: 8.1.6(@types/node@25.3.5)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.48.0)(tsx@4.23.15)(yaml@2.9.0)
+      vite: 8.1.6(@types/node@25.3.5)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.51.3)(tsx@4.23.15)(yaml@2.9.0)
 
   '@tanstack/query-async-storage-persister@5.101.0':
     dependencies:
@@ -16197,15 +16199,15 @@ snapshots:
     transitivePeerDependencies:
       - graphql
 
-  '@vitejs/plugin-react@6.0.2(vite@8.1.6(@types/node@25.3.5)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.48.0)(tsx@4.23.15)(yaml@2.9.0))':
+  '@vitejs/plugin-react@6.0.2(vite@8.1.6(@types/node@25.3.5)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.51.3)(tsx@4.23.15)(yaml@2.9.0))':
     dependencies:
       '@rolldown/pluginutils': 1.0.1
-      vite: 8.1.6(@types/node@25.3.5)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.48.0)(tsx@4.23.15)(yaml@2.9.0)
+      vite: 8.1.6(@types/node@25.3.5)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.51.3)(tsx@4.23.15)(yaml@2.9.0)
 
-  '@vitejs/plugin-react@6.0.2(vite@8.1.6(@types/node@25.9.3)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.48.0)(tsx@4.23.15)(yaml@2.9.0))':
+  '@vitejs/plugin-react@6.0.2(vite@8.1.6(@types/node@25.9.3)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.51.3)(tsx@4.23.15)(yaml@2.9.0))':
     dependencies:
       '@rolldown/pluginutils': 1.0.1
-      vite: 8.1.6(@types/node@25.9.3)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.48.0)(tsx@4.23.15)(yaml@2.9.0)
+      vite: 8.1.6(@types/node@25.9.3)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.51.3)(tsx@4.23.15)(yaml@2.9.0)
 
   '@vitest/coverage-v8@4.1.12(vitest@4.1.12)':
     dependencies:
@@ -16219,7 +16221,7 @@ snapshots:
       obug: 2.1.2
       std-env: 4.1.0
       tinyrainbow: 3.1.0
-      vitest: 4.1.12(@opentelemetry/api@1.9.1)(@types/node@25.3.5)(@vitest/coverage-v8@4.1.12)(@vitest/ui@4.1.12)(esbuild@0.28.1)(happy-dom@21.0.4)(jiti@2.7.0)(terser@5.48.0)(tsx@4.22.4)(yaml@2.9.0)
+      vitest: 4.1.12(@opentelemetry/api@1.9.1)(@types/node@25.3.5)(@vitest/coverage-v8@4.1.12)(@vitest/ui@4.1.12)(esbuild@0.28.1)(happy-dom@21.0.4)(jiti@2.7.0)(terser@5.51.3)(tsx@4.22.4)(yaml@2.9.0)
 
   '@vitest/expect@2.0.5':
     dependencies:
@@ -16237,37 +16239,37 @@ snapshots:
       chai: 6.2.2
       tinyrainbow: 3.1.0
 
-  '@vitest/mocker@4.1.12(vite@8.1.6(@types/node@25.3.5)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.48.0)(tsx@4.22.4)(yaml@2.9.0))':
+  '@vitest/mocker@4.1.12(vite@8.1.6(@types/node@25.3.5)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.51.3)(tsx@4.22.4)(yaml@2.9.0))':
     dependencies:
       '@vitest/spy': 4.1.12
       estree-walker: 3.0.3
       magic-string: 0.30.21
     optionalDependencies:
-      vite: 8.1.6(@types/node@25.3.5)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.48.0)(tsx@4.22.4)(yaml@2.9.0)
+      vite: 8.1.6(@types/node@25.3.5)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.51.3)(tsx@4.22.4)(yaml@2.9.0)
 
-  '@vitest/mocker@4.1.12(vite@8.1.6(@types/node@25.3.5)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.48.0)(tsx@4.23.15)(yaml@2.9.0))':
+  '@vitest/mocker@4.1.12(vite@8.1.6(@types/node@25.3.5)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.51.3)(tsx@4.23.15)(yaml@2.9.0))':
     dependencies:
       '@vitest/spy': 4.1.12
       estree-walker: 3.0.3
       magic-string: 0.30.21
     optionalDependencies:
-      vite: 8.1.6(@types/node@25.3.5)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.48.0)(tsx@4.23.15)(yaml@2.9.0)
+      vite: 8.1.6(@types/node@25.3.5)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.51.3)(tsx@4.23.15)(yaml@2.9.0)
 
-  '@vitest/mocker@4.1.12(vite@8.1.6(@types/node@25.9.3)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.48.0)(tsx@4.22.4)(yaml@2.9.0))':
+  '@vitest/mocker@4.1.12(vite@8.1.6(@types/node@25.9.3)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.51.3)(tsx@4.22.4)(yaml@2.9.0))':
     dependencies:
       '@vitest/spy': 4.1.12
       estree-walker: 3.0.3
       magic-string: 0.30.21
     optionalDependencies:
-      vite: 8.1.6(@types/node@25.9.3)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.48.0)(tsx@4.22.4)(yaml@2.9.0)
+      vite: 8.1.6(@types/node@25.9.3)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.51.3)(tsx@4.22.4)(yaml@2.9.0)
 
-  '@vitest/mocker@4.1.12(vite@8.1.6(@types/node@25.9.3)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.48.0)(tsx@4.23.15)(yaml@2.9.0))':
+  '@vitest/mocker@4.1.12(vite@8.1.6(@types/node@25.9.3)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.51.3)(tsx@4.23.15)(yaml@2.9.0))':
     dependencies:
       '@vitest/spy': 4.1.12
       estree-walker: 3.0.3
       magic-string: 0.30.21
     optionalDependencies:
-      vite: 8.1.6(@types/node@25.9.3)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.48.0)(tsx@4.23.15)(yaml@2.9.0)
+      vite: 8.1.6(@types/node@25.9.3)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.51.3)(tsx@4.23.15)(yaml@2.9.0)
 
   '@vitest/pretty-format@2.0.5':
     dependencies:
@@ -16308,7 +16310,7 @@ snapshots:
       sirv: 3.0.2
       tinyglobby: 0.2.17
       tinyrainbow: 3.1.0
-      vitest: 4.1.12(@opentelemetry/api@1.9.1)(@types/node@25.3.5)(@vitest/coverage-v8@4.1.12)(@vitest/ui@4.1.12)(esbuild@0.28.1)(happy-dom@21.0.4)(jiti@2.7.0)(terser@5.48.0)(tsx@4.22.4)(yaml@2.9.0)
+      vitest: 4.1.12(@opentelemetry/api@1.9.1)(@types/node@25.3.5)(@vitest/coverage-v8@4.1.12)(@vitest/ui@4.1.12)(esbuild@0.28.1)(happy-dom@21.0.4)(jiti@2.7.0)(terser@5.51.3)(tsx@4.22.4)(yaml@2.9.0)
 
   '@vitest/utils@2.0.5':
     dependencies:
@@ -16440,7 +16442,7 @@ snapshots:
 
   archiver-utils@5.0.2:
     dependencies:
-      glob: 14.0.3
+      glob: 14.0.6
       graceful-fs: 4.2.11
       is-stream: 2.0.1
       lazystream: 1.0.1
@@ -17039,7 +17041,7 @@ snapshots:
       crc-32: 1.2.2
       readable-stream: 4.7.0
 
-  cross-spawn@7.0.6:
+  cross-spawn@7.1.0:
     dependencies:
       path-key: 3.1.1
       shebang-command: 2.0.0
@@ -17183,7 +17185,7 @@ snapshots:
       '@babel/runtime': 7.29.7
       csstype: 3.2.3
 
-  dompurify@3.4.17:
+  dompurify@3.5.1:
     optionalDependencies:
       '@types/trusted-types': 2.0.7
 
@@ -17366,7 +17368,7 @@ snapshots:
 
   execa@5.1.1:
     dependencies:
-      cross-spawn: 7.0.6
+      cross-spawn: 7.1.0
       get-stream: 6.0.1
       human-signals: 2.1.0
       is-stream: 2.0.1
@@ -17379,7 +17381,7 @@ snapshots:
   execa@9.6.1:
     dependencies:
       '@sindresorhus/merge-streams': 4.0.0
-      cross-spawn: 7.0.6
+      cross-spawn: 7.1.0
       figures: 6.1.0
       get-stream: 9.0.1
       human-signals: 8.0.1
@@ -17802,9 +17804,9 @@ snapshots:
       meow: 12.1.1
       split2: 4.2.0
 
-  glob@14.0.3:
+  glob@14.0.6:
     dependencies:
-      minimatch: 11.0.4
+      minimatch: 11.0.10
       minipass: 7.1.3
       path-scurry: 3.0.0
 
@@ -17871,11 +17873,11 @@ snapshots:
       graphql: 16.14.2
       tslib: 2.8.1
 
-  graphql-ws@6.0.8(graphql@16.14.2)(ws@8.21.0):
+  graphql-ws@6.0.8(graphql@16.14.2)(ws@8.23.1):
     dependencies:
       graphql: 16.14.2
     optionalDependencies:
-      ws: 8.21.0
+      ws: 8.23.1
 
   graphql@16.14.2: {}
 
@@ -17897,7 +17899,7 @@ snapshots:
       buffer-image-size: 0.6.4
       entities: 7.0.1
       whatwg-mimetype: 3.0.0
-      ws: 8.21.0
+      ws: 8.23.1
     transitivePeerDependencies:
       - bufferutil
       - utf-8-validate
@@ -18330,7 +18332,7 @@ snapshots:
     optionalDependencies:
       canvg: 3.0.11
       core-js: 3.49.0
-      dompurify: 3.4.17
+      dompurify: 3.5.1
       html2canvas: 1.4.1
 
   jszip@3.10.1:
@@ -18588,7 +18590,7 @@ snapshots:
   metro-minify-terser@0.83.7:
     dependencies:
       flow-enums-runtime: 0.0.6
-      terser: 5.48.0
+      terser: 5.51.3
 
   metro-resolver@0.83.7:
     dependencies:
@@ -18694,7 +18696,7 @@ snapshots:
       serialize-error: 2.1.0
       source-map: 0.5.7
       throat: 5.0.0
-      ws: 8.21.0
+      ws: 8.23.1
       yargs: 17.7.2
     transitivePeerDependencies:
       - bufferutil
@@ -18744,7 +18746,7 @@ snapshots:
       sharp: 0.35.5(@types/node@25.9.3)
       undici: 6.29.1
       workerd: 1.20261123.1
-      ws: 8.21.0
+      ws: 8.23.1
       youch: 4.1.0-beta.10
     transitivePeerDependencies:
       - '@types/node'
@@ -18753,10 +18755,9 @@ snapshots:
 
   minimalistic-assert@1.0.1: {}
 
-
-  minimatch@11.0.4:
+  minimatch@11.0.10:
     dependencies:
-      '@isaacs/nonrecursive-glob-match': 1.0.3
+      '@isaacs/nonrecursive-glob-match': 1.1.0
       brace-expansion: 5.0.12
 
   minimatch@3.1.5:
@@ -18925,9 +18926,9 @@ snapshots:
       is-docker: 2.2.1
       is-wsl: 2.2.0
 
-  openai@6.42.0(ws@8.21.0)(zod@4.6.6):
+  openai@6.42.0(ws@8.23.1)(zod@4.6.6):
     optionalDependencies:
-      ws: 8.21.0
+      ws: 8.23.1
       zod: 4.6.6
 
   optics-ts@2.4.1: {}
@@ -19264,7 +19265,7 @@ snapshots:
       '@posthog/core': 1.32.3
       '@posthog/types': 1.386.3
       core-js: 3.49.0
-      dompurify: 3.4.17
+      dompurify: 3.5.1
       fflate: 0.8.3
       preact: 10.29.2
       query-selector-shadow-dom: 1.0.1
@@ -19386,7 +19387,7 @@ snapshots:
   react-devtools-core@6.1.5:
     dependencies:
       shell-quote: 1.11.0
-      ws: 8.21.0
+      ws: 8.23.1
     transitivePeerDependencies:
       - bufferutil
       - utf-8-validate
@@ -19488,7 +19489,7 @@ snapshots:
       semver: 7.8.5
       stacktrace-parser: 0.1.11
       whatwg-fetch: 3.6.20
-      ws: 8.21.0
+      ws: 8.23.1
       yargs: 17.7.2
     optionalDependencies:
       '@types/react': 19.2.15
@@ -19693,7 +19694,7 @@ snapshots:
 
   rimraf@5.0.10:
     dependencies:
-      glob: 14.0.3
+      glob: 14.0.6
 
   roarr@2.15.4:
     dependencies:
@@ -20194,7 +20195,7 @@ snapshots:
     dependencies:
       '@jridgewell/gen-mapping': 0.3.13
       commander: 4.1.1
-      glob: 14.0.3
+      glob: 14.0.6
       lines-and-columns: 1.2.4
       mz: 2.7.0
       pirates: 4.0.7
@@ -20284,7 +20285,7 @@ snapshots:
 
   temp-dir@2.0.0: {}
 
-  terser@5.48.0:
+  terser@5.51.3:
     dependencies:
       '@jridgewell/source-map': 0.3.11
       acorn: 8.18.0
@@ -20429,7 +20430,7 @@ snapshots:
       '@gerrit0/mini-shiki': 3.23.0
       lunr: 2.3.9
       markdown-it: 14.3.3
-      minimatch: 11.0.4
+      minimatch: 11.0.10
       typescript: 6.0.3
       yaml: 2.9.0
 
@@ -20580,7 +20581,7 @@ snapshots:
       d3-time: 3.1.0
       d3-timer: 3.0.1
 
-  vite@8.1.6(@types/node@25.3.5)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.48.0)(tsx@4.22.4)(yaml@2.9.0):
+  vite@8.1.6(@types/node@25.3.5)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.51.3)(tsx@4.22.4)(yaml@2.9.0):
     dependencies:
       lightningcss: 1.32.0
       picomatch: 4.0.7
@@ -20592,11 +20593,11 @@ snapshots:
       esbuild: 0.28.1
       fsevents: 2.3.3
       jiti: 2.7.0
-      terser: 5.48.0
+      terser: 5.51.3
       tsx: 4.22.4
       yaml: 2.9.0
 
-  vite@8.1.6(@types/node@25.3.5)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.48.0)(tsx@4.23.15)(yaml@2.9.0):
+  vite@8.1.6(@types/node@25.3.5)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.51.3)(tsx@4.23.15)(yaml@2.9.0):
     dependencies:
       lightningcss: 1.32.0
       picomatch: 4.0.7
@@ -20608,11 +20609,11 @@ snapshots:
       esbuild: 0.28.1
       fsevents: 2.3.3
       jiti: 2.7.0
-      terser: 5.48.0
+      terser: 5.51.3
       tsx: 4.23.15
       yaml: 2.9.0
 
-  vite@8.1.6(@types/node@25.9.3)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.48.0)(tsx@4.22.4)(yaml@2.9.0):
+  vite@8.1.6(@types/node@25.9.3)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.51.3)(tsx@4.22.4)(yaml@2.9.0):
     dependencies:
       lightningcss: 1.32.0
       picomatch: 4.0.7
@@ -20624,11 +20625,11 @@ snapshots:
       esbuild: 0.28.1
       fsevents: 2.3.3
       jiti: 2.7.0
-      terser: 5.48.0
+      terser: 5.51.3
       tsx: 4.22.4
       yaml: 2.9.0
 
-  vite@8.1.6(@types/node@25.9.3)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.48.0)(tsx@4.23.15)(yaml@2.9.0):
+  vite@8.1.6(@types/node@25.9.3)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.51.3)(tsx@4.23.15)(yaml@2.9.0):
     dependencies:
       lightningcss: 1.32.0
       picomatch: 4.0.7
@@ -20640,14 +20641,14 @@ snapshots:
       esbuild: 0.28.1
       fsevents: 2.3.3
       jiti: 2.7.0
-      terser: 5.48.0
+      terser: 5.51.3
       tsx: 4.23.15
       yaml: 2.9.0
 
-  vitest@4.1.12(@opentelemetry/api@1.9.1)(@types/node@25.3.5)(@vitest/coverage-v8@4.1.12)(@vitest/ui@4.1.12)(esbuild@0.28.1)(happy-dom@21.0.4)(jiti@2.7.0)(terser@5.48.0)(tsx@4.22.4)(yaml@2.9.0):
+  vitest@4.1.12(@opentelemetry/api@1.9.1)(@types/node@25.3.5)(@vitest/coverage-v8@4.1.12)(@vitest/ui@4.1.12)(esbuild@0.28.1)(happy-dom@21.0.4)(jiti@2.7.0)(terser@5.51.3)(tsx@4.22.4)(yaml@2.9.0):
     dependencies:
       '@vitest/expect': 4.1.12
-      '@vitest/mocker': 4.1.12(vite@8.1.6(@types/node@25.3.5)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.48.0)(tsx@4.22.4)(yaml@2.9.0))
+      '@vitest/mocker': 4.1.12(vite@8.1.6(@types/node@25.3.5)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.51.3)(tsx@4.22.4)(yaml@2.9.0))
       '@vitest/pretty-format': 4.1.12
       '@vitest/runner': 4.1.12
       '@vitest/snapshot': 4.1.12
@@ -20664,7 +20665,7 @@ snapshots:
       tinyexec: 1.2.4
       tinyglobby: 0.2.17
       tinyrainbow: 3.1.0
-      vite: 8.1.6(@types/node@25.3.5)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.48.0)(tsx@4.22.4)(yaml@2.9.0)
+      vite: 8.1.6(@types/node@25.3.5)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.51.3)(tsx@4.22.4)(yaml@2.9.0)
       why-is-node-running: 2.3.0
     optionalDependencies:
       '@opentelemetry/api': 1.9.1
@@ -20686,10 +20687,10 @@ snapshots:
       - tsx
       - yaml
 
-  vitest@4.1.12(@opentelemetry/api@1.9.1)(@types/node@25.3.5)(@vitest/coverage-v8@4.1.12)(@vitest/ui@4.1.12)(esbuild@0.28.1)(happy-dom@21.0.4)(jiti@2.7.0)(terser@5.48.0)(tsx@4.23.15)(yaml@2.9.0):
+  vitest@4.1.12(@opentelemetry/api@1.9.1)(@types/node@25.3.5)(@vitest/coverage-v8@4.1.12)(@vitest/ui@4.1.12)(esbuild@0.28.1)(happy-dom@21.0.4)(jiti@2.7.0)(terser@5.51.3)(tsx@4.23.15)(yaml@2.9.0):
     dependencies:
       '@vitest/expect': 4.1.12
-      '@vitest/mocker': 4.1.12(vite@8.1.6(@types/node@25.3.5)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.48.0)(tsx@4.23.15)(yaml@2.9.0))
+      '@vitest/mocker': 4.1.12(vite@8.1.6(@types/node@25.3.5)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.51.3)(tsx@4.23.15)(yaml@2.9.0))
       '@vitest/pretty-format': 4.1.12
       '@vitest/runner': 4.1.12
       '@vitest/snapshot': 4.1.12
@@ -20706,7 +20707,7 @@ snapshots:
       tinyexec: 1.2.4
       tinyglobby: 0.2.17
       tinyrainbow: 3.1.0
-      vite: 8.1.6(@types/node@25.3.5)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.48.0)(tsx@4.23.15)(yaml@2.9.0)
+      vite: 8.1.6(@types/node@25.3.5)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.51.3)(tsx@4.23.15)(yaml@2.9.0)
       why-is-node-running: 2.3.0
     optionalDependencies:
       '@opentelemetry/api': 1.9.1
@@ -20728,10 +20729,10 @@ snapshots:
       - tsx
       - yaml
 
-  vitest@4.1.12(@opentelemetry/api@1.9.1)(@types/node@25.9.3)(@vitest/coverage-v8@4.1.12)(@vitest/ui@4.1.12)(esbuild@0.28.1)(happy-dom@21.0.4)(jiti@2.7.0)(terser@5.48.0)(tsx@4.22.4)(yaml@2.9.0):
+  vitest@4.1.12(@opentelemetry/api@1.9.1)(@types/node@25.9.3)(@vitest/coverage-v8@4.1.12)(@vitest/ui@4.1.12)(esbuild@0.28.1)(happy-dom@21.0.4)(jiti@2.7.0)(terser@5.51.3)(tsx@4.22.4)(yaml@2.9.0):
     dependencies:
       '@vitest/expect': 4.1.12
-      '@vitest/mocker': 4.1.12(vite@8.1.6(@types/node@25.9.3)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.48.0)(tsx@4.22.4)(yaml@2.9.0))
+      '@vitest/mocker': 4.1.12(vite@8.1.6(@types/node@25.9.3)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.51.3)(tsx@4.22.4)(yaml@2.9.0))
       '@vitest/pretty-format': 4.1.12
       '@vitest/runner': 4.1.12
       '@vitest/snapshot': 4.1.12
@@ -20748,7 +20749,7 @@ snapshots:
       tinyexec: 1.2.4
       tinyglobby: 0.2.17
       tinyrainbow: 3.1.0
-      vite: 8.1.6(@types/node@25.9.3)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.48.0)(tsx@4.22.4)(yaml@2.9.0)
+      vite: 8.1.6(@types/node@25.9.3)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.51.3)(tsx@4.22.4)(yaml@2.9.0)
       why-is-node-running: 2.3.0
     optionalDependencies:
       '@opentelemetry/api': 1.9.1
@@ -20770,10 +20771,10 @@ snapshots:
       - tsx
       - yaml
 
-  vitest@4.1.12(@opentelemetry/api@1.9.1)(@types/node@25.9.3)(@vitest/coverage-v8@4.1.12)(@vitest/ui@4.1.12)(esbuild@0.28.1)(happy-dom@21.0.4)(jiti@2.7.0)(terser@5.48.0)(tsx@4.23.15)(yaml@2.9.0):
+  vitest@4.1.12(@opentelemetry/api@1.9.1)(@types/node@25.9.3)(@vitest/coverage-v8@4.1.12)(@vitest/ui@4.1.12)(esbuild@0.28.1)(happy-dom@21.0.4)(jiti@2.7.0)(terser@5.51.3)(tsx@4.23.15)(yaml@2.9.0):
     dependencies:
       '@vitest/expect': 4.1.12
-      '@vitest/mocker': 4.1.12(vite@8.1.6(@types/node@25.9.3)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.48.0)(tsx@4.23.15)(yaml@2.9.0))
+      '@vitest/mocker': 4.1.12(vite@8.1.6(@types/node@25.9.3)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.51.3)(tsx@4.23.15)(yaml@2.9.0))
       '@vitest/pretty-format': 4.1.12
       '@vitest/runner': 4.1.12
       '@vitest/snapshot': 4.1.12
@@ -20790,7 +20791,7 @@ snapshots:
       tinyexec: 1.2.4
       tinyglobby: 0.2.17
       tinyrainbow: 3.1.0
-      vite: 8.1.6(@types/node@25.9.3)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.48.0)(tsx@4.23.15)(yaml@2.9.0)
+      vite: 8.1.6(@types/node@25.9.3)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.51.3)(tsx@4.23.15)(yaml@2.9.0)
       why-is-node-running: 2.3.0
     optionalDependencies:
       '@opentelemetry/api': 1.9.1
@@ -20928,7 +20929,7 @@ snapshots:
       imurmurhash: 0.1.4
       signal-exit: 3.0.7
 
-  ws@8.21.0: {}
+  ws@8.23.1: {}
 
   xcode@3.0.1:
     dependencies:

@@ -3,7 +3,7 @@
   "bomFormat": "CycloneDX",
   "specVersion": "1.4",
   "version": 1,
-  "serialNumber": "urn:uuid:02551d06-b0c9-56c0-86e5-7b78ec5add22",
+  "serialNumber": "urn:uuid:3a294fef-37de-5e9a-8322-33752a1b87e1",
   "metadata": {
     "tools": [
       {
@@ -973,8 +973,8 @@
     {
       "type": "library",
       "name": "@isaacs/nonrecursive-glob-match",
-      "version": "1.0.3",
-      "purl": "pkg:npm/%40isaacs/nonrecursive-glob-match@1.0.3"
+      "version": "1.1.0",
+      "purl": "pkg:npm/%40isaacs/nonrecursive-glob-match@1.1.0"
     },
     {
       "type": "library",
@@ -7211,8 +7211,8 @@
     {
       "type": "library",
       "name": "cross-spawn",
-      "version": "7.0.6",
-      "purl": "pkg:npm/cross-spawn@7.0.6"
+      "version": "7.1.0",
+      "purl": "pkg:npm/cross-spawn@7.1.0"
     },
     {
       "type": "library",
@@ -7493,8 +7493,8 @@
     {
       "type": "library",
       "name": "dompurify",
-      "version": "3.4.17",
-      "purl": "pkg:npm/dompurify@3.4.17"
+      "version": "3.5.1",
+      "purl": "pkg:npm/dompurify@3.5.1"
     },
     {
       "type": "library",
@@ -8321,8 +8321,8 @@
     {
       "type": "library",
       "name": "glob",
-      "version": "14.0.3",
-      "purl": "pkg:npm/glob@14.0.3"
+      "version": "14.0.6",
+      "purl": "pkg:npm/glob@14.0.6"
     },
     {
       "type": "library",
@@ -9665,8 +9665,8 @@
     {
       "type": "library",
       "name": "minimatch",
-      "version": "11.0.4",
-      "purl": "pkg:npm/minimatch@11.0.4"
+      "version": "11.0.10",
+      "purl": "pkg:npm/minimatch@11.0.10"
     },
     {
       "type": "library",
@@ -11561,8 +11561,8 @@
     {
       "type": "library",
       "name": "terser",
-      "version": "5.48.0",
-      "purl": "pkg:npm/terser@5.48.0"
+      "version": "5.51.3",
+      "purl": "pkg:npm/terser@5.51.3"
     },
     {
       "type": "library",
@@ -12189,8 +12189,8 @@
     {
       "type": "library",
       "name": "ws",
-      "version": "8.21.0",
-      "purl": "pkg:npm/ws@8.21.0"
+      "version": "8.23.1",
+      "purl": "pkg:npm/ws@8.23.1"
     },
     {
       "type": "library",
