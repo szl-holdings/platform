@@ -3,7 +3,7 @@
   "bomFormat": "CycloneDX",
   "specVersion": "1.4",
   "version": 1,
-  "serialNumber": "urn:uuid:e155ff97-e618-5539-87c6-072ad7159ef7",
+  "serialNumber": "urn:uuid:3a294fef-37de-5e9a-8322-33752a1b87e1",
   "metadata": {
     "tools": [
       {
@@ -7493,8 +7493,8 @@
     {
       "type": "library",
       "name": "dompurify",
-      "version": "3.4.17",
-      "purl": "pkg:npm/dompurify@3.4.17"
+      "version": "3.5.1",
+      "purl": "pkg:npm/dompurify@3.5.1"
     },
     {
       "type": "library",
