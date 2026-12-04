@@ -6,7 +6,6 @@ import {
   RERANK_IMPLEMENTATION_ID,
   type RerankExecutionReceipt,
 } from '@workspace/aef-contracts';
-import { defaultLedgerStore } from '@workspace/aef-evidence-ledger';
 import { PolicyEngine } from '@workspace/aef-policy-guard';
 import {
   applyExactMatchBoosts,
@@ -17,7 +16,10 @@ import {
 import { embedTextsWithReceipt } from '@workspace/alloy-embed-worker';
 import { rerankCandidates } from '@workspace/alloy-rerank-worker';
 import { type IRouter, type Request, type RequestHandler, type Response, Router } from 'express';
-import { evidenceLedgerRuntimeAdmission } from '../evidence-ledger-runtime.js';
+import {
+  appendEvidenceLedgerEntries,
+  evidenceLedgerRuntimeAdmission,
+} from '../evidence-ledger-runtime.js';
 import { logger } from '../middleware/logger.js';
 import { errorBudgetCounter } from '../middleware/prometheus.js';
 import { enforceTenantRequestConsistency } from '../middleware/tenant.js';
@@ -255,7 +257,7 @@ hybridSearchRouter.post('/v1/hybrid-search', (async (req: Request, res: Response
   };
   const completedAt = new Date().toISOString();
 
-  const evidenceEntries = finalCitations.map((citation, index) => {
+  const evidenceEntries = finalCitations.map((citation) => {
     const entry = {
       entryId: randomUUID(),
       requestId: body.requestId,
@@ -300,12 +302,12 @@ hybridSearchRouter.post('/v1/hybrid-search', (async (req: Request, res: Response
       requestedAt,
       completedAt,
     };
-    defaultLedgerStore.append(entry);
-    return { ...entry, rank: index + 1 };
+    return entry;
   });
+  await appendEvidenceLedgerEntries(evidenceEntries);
 
   const hits = finalCitations.map((citation, index) => {
-    const evidence = evidenceEntries[index];
+    const evidence = { ...evidenceEntries[index], rank: index + 1 };
     const text = citation.metadata.text;
     return {
       chunkId: citation.chunkId,

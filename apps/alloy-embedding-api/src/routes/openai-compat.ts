@@ -2,7 +2,10 @@ import { randomUUID } from 'node:crypto';
 import { OpenAIEmbedRequestSchema } from '@workspace/aef-contracts';
 import { embedTextsWithReceipt } from '@workspace/alloy-embed-worker';
 import { type IRouter, type Request, type RequestHandler, type Response, Router } from 'express';
-import { evidenceLedgerRuntimeAdmission } from '../evidence-ledger-runtime.js';
+import {
+  appendEvidenceLedgerEntries,
+  evidenceLedgerRuntimeAdmission,
+} from '../evidence-ledger-runtime.js';
 import { logger } from '../middleware/logger.js';
 import { errorBudgetCounter } from '../middleware/prometheus.js';
 import { enforceTenantRequestConsistency } from '../middleware/tenant.js';
@@ -100,6 +103,46 @@ openaiCompatRouter.post('/v1/openai/embeddings', (async (req: Request, res: Resp
   const totalTokens =
     result.tokenCounts?.reduce((sum, count) => sum + count, 0) ??
     texts.reduce((sum, text) => sum + Math.ceil(text.length / 4), 0);
+  const requestId = randomUUID();
+  const requestedAt = new Date().toISOString();
+  const completedAt = new Date().toISOString();
+  const execution = result.execution ?? {
+    backendId: embedder.backendId,
+    modelId: result.model,
+    modelRevision: embedder.modelRevision,
+    artifactSetDigest: embedder.artifactSetDigest,
+    processorRevision: undefined,
+    runtimeId: undefined,
+    runtimeVersion: undefined,
+    dimensions: expectedDimensions,
+    normalized: true,
+    promotionState: embedder.promotionState,
+  };
+  const evidenceEntries = texts.map((_text, index) => ({
+    entryId: randomUUID(),
+    requestId,
+    tenantId: req.tenantId ?? 'unknown',
+    chunkId: `openai-compat-${requestId}-${index}`,
+    sourceId: 'openai-compat-embed-request',
+    boostApplied: false,
+    finalScore: 1,
+    policyAllow: true,
+    policyReasons: [],
+    redactedFields: [],
+    backendId: execution.backendId,
+    modelId: execution.modelId,
+    modelRevision: execution.modelRevision,
+    artifactSetDigest: execution.artifactSetDigest,
+    processorRevision: execution.processorRevision,
+    runtimeId: execution.runtimeId,
+    runtimeVersion: execution.runtimeVersion,
+    dimensions: execution.dimensions,
+    normalized: execution.normalized,
+    promotionState: execution.promotionState,
+    requestedAt,
+    completedAt,
+  }));
+  await appendEvidenceLedgerEntries(evidenceEntries);
 
   res.status(200).json({
     object: 'list',
@@ -107,8 +150,8 @@ openaiCompatRouter.post('/v1/openai/embeddings', (async (req: Request, res: Resp
     model: result.model,
     usage: { prompt_tokens: totalTokens, total_tokens: totalTokens },
     'x-aef-trace-id': traceId,
-    'x-aef-request-id': randomUUID(),
-    'x-aef-execution': result.execution,
+    'x-aef-request-id': requestId,
+    'x-aef-execution': execution,
   });
 
   logger.info(
