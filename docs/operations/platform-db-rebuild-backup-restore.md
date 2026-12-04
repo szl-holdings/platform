@@ -1,7 +1,15 @@
 # Platform Postgres: rebuild, encrypted backup, restore drill
 
-Status: PROPOSED (local branch). Nothing here is enabled until the data owner
-names the production host, the private R2 bucket and the backup recipient key.
+Status: **backup configured and enabled; scheduled reliability not yet evidenced** (updated December 3, 2026).
+The production host is Neon `szl-platform` (`dark-tooth-60328534`), the private bucket is R2 `szl-platform-db-backups`,
+and the recipient is set in `vars.PLATFORM_BACKUP_AGE_RECIPIENT`. The daily workflow `.github/workflows/db-backup.yml`
+(07:23 UTC) runs only when `vars.PLATFORM_BACKUP_ENABLED == 'true'` (set). The only successful run so far is a manual
+`workflow_dispatch` (run 47112553498, December 3, 2026, 8:08 AM ET); earlier scheduled runs were skipped while the flag
+was off. The R2 object it uploaded was restore-drilled the same evening (PASS 11/11; 1,063 tables, 148 drizzle +
+63 manual migrations, equal to `main`). Still open: roles/grants are not in the dump (`--no-owner --no-acl`, #1126),
+drills and freshness alerting are not scheduled, and an off-account second copy is the data owner's call.
+See [cloudflare-edge-store-backup-plan.md](cloudflare-edge-store-backup-plan.md) for D1, KV and the other R2 buckets,
+the drill receipt and the role/grant re-apply step.
 
 ## 1. Build a NEW database from source (audit F1, gap G2)
 
