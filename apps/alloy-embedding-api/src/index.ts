@@ -10,6 +10,7 @@ import { enforceTenantRequestConsistency, tenantScoping } from './middleware/ten
 import { requestTracing } from './middleware/tracing.js';
 import { openApiSpec } from './openapi/spec.js';
 import { createAefReadinessHandler } from './readiness-handler.js';
+import { initializeEvidenceLedgerRuntime } from './evidence-ledger-runtime.js';
 import { assertProductionRerankerConfiguration } from './rerank-runtime.js';
 import { assertProductionEmbedderConfiguration } from './retrieval-store.js';
 import { embedRouter } from './routes/embed.js';
@@ -34,6 +35,7 @@ assertProductionEmbedderConfiguration();
 // Production reranking is disabled by default. When explicitly enabled, it
 // must be backed by a qualified immutable implementation before startup.
 assertProductionRerankerConfiguration();
+await initializeEvidenceLedgerRuntime();
 
 const app: Application = express();
 

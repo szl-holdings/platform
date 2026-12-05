@@ -8,6 +8,8 @@ on:
   schedule:
     - cron: "20 * * * *"   # hourly (UTC)
   workflow_dispatch: {}
+  pull_request:
+    branches: [main]
 
 permissions: {}
 
@@ -15,9 +17,11 @@ permissions: {}
 # per-asset lock (HF plan D3). GitHub keeps one running and one pending run per
 # group and cancels a pending run only when a third one queues, so the
 # schedules are staggered at least 10 minutes apart (no two agents share a slot).
+# pull_request runs only the offline contract (no Hub writes), so they must
+# not share the fleet publish lock or wait behind scheduled publishers.
 concurrency:
-  group: hf-write/dataset/SZLHOLDINGS/readiness-runs
-  cancel-in-progress: false
+  group: ${{ github.event_name == 'pull_request' && format('readiness-pr/{0}/{1}', github.workflow, github.event.pull_request.number) || 'hf-write/dataset/SZLHOLDINGS/readiness-runs' }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   run:
@@ -47,21 +51,25 @@ jobs:
         run: python -m unittest discover -s platform/agents/readiness/_lib -p "test_*.py"
 
       - name: Install deps
+        if: github.event_name != 'pull_request'
         run: pip install --no-cache-dir huggingface_hub==2.0.0 pynacl
 
       - name: Verify receipt signing authority
+        if: github.event_name != 'pull_request'
         timeout-minutes: 1
         env:
           KHIPU_SIGNING_KEY_B64: ${{ secrets.KHIPU_SIGNING_KEY_B64 }}
         run: python platform/agents/readiness/_lib/signing_preflight.py
 
       - name: Verify Hugging Face publishing access
+        if: github.event_name != 'pull_request'
         timeout-minutes: 2
         env:
           HF_TOKEN: ${{ secrets.HF_TOKEN }}
         run: python platform/agents/readiness/_lib/hf_publish_preflight.py
 
       - name: Run READINESS-SECURITY
+        if: github.event_name != 'pull_request'
         env:
           HF_TOKEN: ${{ secrets.HF_TOKEN }}
           KHIPU_SIGNING_KEY_B64: ${{ secrets.KHIPU_SIGNING_KEY_B64 }}
@@ -76,7 +84,7 @@ jobs:
         run: python platform/agents/readiness/readiness-security/executor.py
 
       - name: Retain readiness receipt
-        if: always()
+        if: always() && github.event_name != 'pull_request'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: readiness-security-receipt
