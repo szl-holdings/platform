@@ -139,7 +139,22 @@ export class PostgresLedgerStore implements LedgerStore {
                AND archive.retention_until > now()
           )`,
       );
-      const projectedTotal = Number(totalCount.rows[0]?.ledger_count ?? 0) + parsedEntries.length;
+      // Capacity must project only entries this batch will actually insert: entries whose
+      // entry_id is already present (or duplicated within this batch) are no-ops under
+      // ON CONFLICT (entry_id) DO NOTHING, so an idempotent retry must not be refused early.
+      const batchEntryIds = parsedEntries.map((entry) => entry.entryId);
+      const presentIds = await client.query(
+        'SELECT entry_id FROM aef_evidence_ledger WHERE entry_id = ANY($1::text[])',
+        [batchEntryIds],
+      );
+      const alreadyPresent = new Set(presentIds.rows.map((row) => String(row.entry_id)));
+      const projectedNewEntries = new Map<string, string>();
+      for (const parsedEntry of parsedEntries) {
+        if (!alreadyPresent.has(parsedEntry.entryId) && !projectedNewEntries.has(parsedEntry.entryId)) {
+          projectedNewEntries.set(parsedEntry.entryId, parsedEntry.tenantId);
+        }
+      }
+      const projectedTotal = Number(totalCount.rows[0]?.ledger_count ?? 0) + projectedNewEntries.size;
       if (projectedTotal > LEDGER_MAX_TOTAL_ROWS) {
         throw new EvidenceLedgerCapacityError(
           'total',
@@ -165,8 +180,12 @@ export class PostgresLedgerStore implements LedgerStore {
       const existingTenantCounts = new Map(
         tenantCounts.rows.map((row) => [String(row.tenant_id), Number(row.tenant_count ?? 0)]),
       );
-      for (const tenantId of tenantIds) {
-        const pendingCount = parsedEntries.filter((entry) => entry.tenantId === tenantId).length;
+      const pendingByTenant = new Map<string, number>();
+      for (const projectedTenantId of projectedNewEntries.values()) {
+        pendingByTenant.set(projectedTenantId, (pendingByTenant.get(projectedTenantId) ?? 0) + 1);
+      }
+      for (const tenantId of pendingByTenant.keys()) {
+        const pendingCount = pendingByTenant.get(tenantId) ?? 0;
         const projectedTenantCount = (existingTenantCounts.get(tenantId) ?? 0) + pendingCount;
         if (projectedTenantCount > LEDGER_MAX_TENANT_ROWS) {
           throw new EvidenceLedgerCapacityError(
