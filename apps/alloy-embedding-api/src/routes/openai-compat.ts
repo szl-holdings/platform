@@ -10,6 +10,7 @@ import {
 import { logger } from '../middleware/logger.js';
 import { errorBudgetCounter } from '../middleware/prometheus.js';
 import { enforceTenantRequestConsistency } from '../middleware/tenant.js';
+import { getProfile } from '../profiles/default.js';
 import { EmbedderConfigurationError, getEmbedderSelection } from '../retrieval-store.js';
 
 export const openaiCompatRouter: IRouter = Router();
@@ -40,11 +41,21 @@ openaiCompatRouter.post('/v1/openai/embeddings', (async (req: Request, res: Resp
     });
     return;
   }
+  let profile: ReturnType<typeof getProfile>;
+  try {
+    profile = getProfile(req.profileId);
+  } catch (error) {
+    res.status(400).json({
+      error: { message: 'Profile not found', type: 'invalid_request_error', code: 'profile_not_found' },
+      detail: String(error),
+    });
+    return;
+  }
   const requestId = randomUUID();
   const policyDecision = policyEngine.evaluate({
     requestId,
     tenantId: req.tenantId,
-    profileId: req.profileId,
+    profileId: profile.profileId,
     hasProvenance: false,
     metadata: body.user ? { user: body.user } : undefined,
   });
@@ -152,6 +163,8 @@ openaiCompatRouter.post('/v1/openai/embeddings', (async (req: Request, res: Resp
     entryId: randomUUID(),
     requestId,
     tenantId: req.tenantId ?? 'unknown',
+    profileId: profile.profileId,
+    profileVersion: profile.version,
     chunkId: `openai-compat-${requestId}-${index}`,
     sourceId: 'openai-compat-embed-request',
     boostApplied: false,

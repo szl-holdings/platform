@@ -23,7 +23,9 @@ const CHAIN_LOCK_KEY = 'aef_evidence_ledger';
 const LEDGER_VERIFY_PAGE_SIZE = 256;
 const LEDGER_CACHE_LIMIT = 1000;
 const LEDGER_MAX_BATCH_SIZE = 256;
-const LEDGER_STARTUP_VERIFY_LIMIT = 100_000;
+const LEDGER_MAX_TOTAL_ROWS = 100_000;
+const LEDGER_MAX_TENANT_ROWS = 10_000;
+const LEDGER_STARTUP_VERIFY_LIMIT = LEDGER_MAX_TOTAL_ROWS;
 
 function createPool(connectionString: string): PgPoolLike {
   let pg: { Pool: new (config: { connectionString: string }) => PgPoolLike };
@@ -111,6 +113,35 @@ export class PostgresLedgerStore implements LedgerStore {
       const nextSequence = await client.query(
         'SELECT COALESCE(MAX(ledger_sequence), 0) + 1 AS next_sequence FROM aef_evidence_ledger',
       );
+      const totalCount = await client.query(
+        'SELECT COUNT(*)::bigint AS ledger_count FROM aef_evidence_ledger',
+      );
+      const projectedTotal = Number(totalCount.rows[0]?.ledger_count ?? 0) + parsedEntries.length;
+      if (projectedTotal > LEDGER_MAX_TOTAL_ROWS) {
+        throw new Error(
+          `Evidence ledger total budget exhausted at ${LEDGER_MAX_TOTAL_ROWS} rows; archive and verify a checkpoint before raising the budget`,
+        );
+      }
+      const tenantIds = [...new Set(parsedEntries.map((entry) => entry.tenantId))];
+      const tenantCounts = await client.query(
+        `SELECT tenant_id, COUNT(*)::bigint AS tenant_count
+           FROM aef_evidence_ledger
+          WHERE tenant_id = ANY($1::text[])
+          GROUP BY tenant_id`,
+        [tenantIds],
+      );
+      const existingTenantCounts = new Map(
+        tenantCounts.rows.map((row) => [String(row.tenant_id), Number(row.tenant_count ?? 0)]),
+      );
+      for (const tenantId of tenantIds) {
+        const pendingCount = parsedEntries.filter((entry) => entry.tenantId === tenantId).length;
+        const projectedTenantCount = (existingTenantCounts.get(tenantId) ?? 0) + pendingCount;
+        if (projectedTenantCount > LEDGER_MAX_TENANT_ROWS) {
+          throw new Error(
+            `Evidence ledger tenant budget exhausted for ${tenantId} at ${LEDGER_MAX_TENANT_ROWS} rows; archive and verify a tenant checkpoint before raising the budget`,
+          );
+        }
+      }
       let sequence = Number(nextSequence.rows[0]?.next_sequence ?? 1);
       let chainHead = previousDigest;
       for (const parsedEntry of parsedEntries) {
@@ -190,11 +221,11 @@ export class PostgresLedgerStore implements LedgerStore {
         `SELECT 1
            FROM information_schema.tables
           WHERE table_schema = 'public'
-            AND table_name = 'aef_evidence_ledger'`,
+            AND table_name IN ('aef_evidence_ledger', 'aef_evidence_ledger_archive')`,
       );
-      if ((result.rowCount ?? 0) !== 1) {
+      if ((result.rowCount ?? 0) !== 2) {
         throw new Error(
-          'AEF evidence ledger migration is missing. Apply packages/db-migrations/sql/0002_aef_evidence_ledger.sql',
+          'AEF evidence ledger migration is incomplete. Apply packages/db-migrations/sql/0002_aef_evidence_ledger.sql and packages/db-migrations/sql/0004_aef_evidence_ledger_archive.sql',
         );
       }
       const countResult = await client.query(
