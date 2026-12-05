@@ -112,8 +112,8 @@ overrides:
   # GHSA-3g3m-2fjr-6pw4 / GHSA-qxr8-q827-836c: preserve the reviewed glob
   # 10->14 consumer contract and enforce the fixed ignore-brace expansion ceiling.
   'glob@>=9.0.0 <14.0.6': 14.0.6
-  # GHSA-ghv9-86vm-4v8m: patch Windows batch-file command escaping on v7.
-  'cross-spawn@>=7.0.0 <7.1.0': 7.1.0
+  # GHSA-w3gc-668g-rf8f and GHSA-ghv9-86vm-4v8m: retain the fixed v7 command-spawn implementation.
+  'cross-spawn@>=7.0.0 <7.1.1': 7.1.1
   # GHSA-6jpm-p5cq-9q44: prevent sourcemap sourcesContent disclosure.
   'terser@>=5.0.0 <5.51.3': 5.51.3
   braces: link:packages/braces-safe
