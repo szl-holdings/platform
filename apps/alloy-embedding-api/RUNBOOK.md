@@ -87,7 +87,10 @@ tenant, independently hash the archive bundle, verify its first and last entry
 digests against the ledger, and record the bundle in
 `aef_evidence_ledger_archive` using the migration owner. Keep the archive until
 `retention_until` and attach the export digest to the release evidence. The
-runtime role can read ledger rows but cannot alter the archive manifest.
+runtime role can read ledger rows but cannot alter the archive manifest. Rows
+covered by a live archive manifest stop consuming the active budget, which
+replenishes capacity without deleting the append-only ledger. Requests that hit
+an active budget return HTTP 429 until an operator records a verified archive.
 
 The vector column is `vector(1024)` to match bge-m3. If you change
 `HF_EMBED_MODEL`/`VECTOR_DIM`, change the column dimension to match and re-ingest.

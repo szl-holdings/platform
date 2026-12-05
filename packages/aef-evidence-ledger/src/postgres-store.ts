@@ -27,6 +27,21 @@ const LEDGER_MAX_TOTAL_ROWS = 100_000;
 const LEDGER_MAX_TENANT_ROWS = 10_000;
 const LEDGER_STARTUP_VERIFY_LIMIT = LEDGER_MAX_TOTAL_ROWS;
 
+export type EvidenceLedgerCapacityScope = 'total' | 'tenant';
+
+export class EvidenceLedgerCapacityError extends Error {
+  readonly code = 'EVIDENCE_LEDGER_CAPACITY_EXHAUSTED' as const;
+
+  constructor(
+    readonly scope: EvidenceLedgerCapacityScope,
+    readonly limit: number,
+    message: string,
+  ) {
+    super(message);
+    this.name = 'EvidenceLedgerCapacityError';
+  }
+}
+
 function createPool(connectionString: string): PgPoolLike {
   let pg: { Pool: new (config: { connectionString: string }) => PgPoolLike };
   try {
@@ -114,19 +129,36 @@ export class PostgresLedgerStore implements LedgerStore {
         'SELECT COALESCE(MAX(ledger_sequence), 0) + 1 AS next_sequence FROM aef_evidence_ledger',
       );
       const totalCount = await client.query(
-        'SELECT COUNT(*)::bigint AS ledger_count FROM aef_evidence_ledger',
+        `SELECT COUNT(*)::bigint AS ledger_count
+           FROM aef_evidence_ledger AS ledger
+          WHERE NOT EXISTS (
+            SELECT 1
+              FROM aef_evidence_ledger_archive AS archive
+             WHERE archive.tenant_id = ledger.tenant_id
+               AND ledger.ledger_sequence BETWEEN archive.first_ledger_sequence AND archive.last_ledger_sequence
+               AND archive.retention_until > now()
+          )`,
       );
       const projectedTotal = Number(totalCount.rows[0]?.ledger_count ?? 0) + parsedEntries.length;
       if (projectedTotal > LEDGER_MAX_TOTAL_ROWS) {
-        throw new Error(
+        throw new EvidenceLedgerCapacityError(
+          'total',
+          LEDGER_MAX_TOTAL_ROWS,
           `Evidence ledger total budget exhausted at ${LEDGER_MAX_TOTAL_ROWS} rows; archive and verify a checkpoint before raising the budget`,
         );
       }
       const tenantIds = [...new Set(parsedEntries.map((entry) => entry.tenantId))];
       const tenantCounts = await client.query(
         `SELECT tenant_id, COUNT(*)::bigint AS tenant_count
-           FROM aef_evidence_ledger
-          WHERE tenant_id = ANY($1::text[])
+           FROM aef_evidence_ledger AS ledger
+          WHERE ledger.tenant_id = ANY($1::text[])
+            AND NOT EXISTS (
+              SELECT 1
+                FROM aef_evidence_ledger_archive AS archive
+               WHERE archive.tenant_id = ledger.tenant_id
+                 AND ledger.ledger_sequence BETWEEN archive.first_ledger_sequence AND archive.last_ledger_sequence
+                 AND archive.retention_until > now()
+            )
           GROUP BY tenant_id`,
         [tenantIds],
       );
@@ -137,7 +169,9 @@ export class PostgresLedgerStore implements LedgerStore {
         const pendingCount = parsedEntries.filter((entry) => entry.tenantId === tenantId).length;
         const projectedTenantCount = (existingTenantCounts.get(tenantId) ?? 0) + pendingCount;
         if (projectedTenantCount > LEDGER_MAX_TENANT_ROWS) {
-          throw new Error(
+          throw new EvidenceLedgerCapacityError(
+            'tenant',
+            LEDGER_MAX_TENANT_ROWS,
             `Evidence ledger tenant budget exhausted for ${tenantId} at ${LEDGER_MAX_TENANT_ROWS} rows; archive and verify a tenant checkpoint before raising the budget`,
           );
         }

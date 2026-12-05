@@ -2,6 +2,7 @@ import { isProductionRuntime } from '@workspace/aef-contracts';
 import {
   createPostgresLedgerStore,
   defaultLedgerStore,
+  EvidenceLedgerCapacityError,
   type EvidenceEntry,
 } from '@workspace/aef-evidence-ledger';
 import type { NextFunction, Request, Response } from 'express';
@@ -81,6 +82,24 @@ export async function appendEvidenceLedgerEntries(entries: EvidenceEntry[]): Pro
 
 export async function appendEvidenceLedgerEntry(entry: EvidenceEntry): Promise<void> {
   await appendEvidenceLedgerEntries([entry]);
+}
+
+export function respondToEvidenceLedgerCapacity(
+  error: unknown,
+  res: Response,
+  traceId?: string,
+): boolean {
+  if (!(error instanceof EvidenceLedgerCapacityError) || res.headersSent) return false;
+  res.status(429).json({
+    error: 'Evidence ledger capacity is temporarily exhausted',
+    code: error.code,
+    scope: error.scope,
+    limit: error.limit,
+    retryable: true,
+    detail: 'An operator must verify an archive checkpoint before capacity is replenished',
+    ...(traceId ? { traceId } : {}),
+  });
+  return true;
 }
 
 /** Fail before inference/retrieval so a held request mints no evidence IDs. */

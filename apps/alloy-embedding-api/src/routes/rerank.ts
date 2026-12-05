@@ -10,6 +10,7 @@ import { type IRouter, type Request, type RequestHandler, type Response, Router 
 import {
   appendEvidenceLedgerEntries,
   evidenceLedgerRuntimeAdmission,
+  respondToEvidenceLedgerCapacity,
 } from '../evidence-ledger-runtime.js';
 import { logger } from '../middleware/logger.js';
 import { errorBudgetCounter } from '../middleware/prometheus.js';
@@ -139,7 +140,12 @@ rerankRouter.post('/v1/rerank', (async (req: Request, res: Response) => {
     };
     return entry;
   });
-  await appendEvidenceLedgerEntries(evidenceEntries);
+  try {
+    await appendEvidenceLedgerEntries(evidenceEntries);
+  } catch (error) {
+    if (respondToEvidenceLedgerCapacity(error, res, traceId)) return;
+    throw error;
+  }
 
   const candidateMap = new Map(body.candidates.map((c) => [c.id, c]));
 

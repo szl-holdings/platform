@@ -1,6 +1,6 @@
 # AEF Evidence Ledger
 
-## Current status: production candidate on PR #1137
+## Current status: production candidate on PR #1138
 
 The Postgres-backed `@workspace/aef-evidence-ledger` implementation is the
 production candidate. It uses an append-only table, transaction-scoped advisory
@@ -9,6 +9,12 @@ hydration, append-path eviction, batch cardinality limits, and a bounded startup
 verification limit. Production admission stays in `EVALUATION_HOLD` until the
 Postgres migration is present and the live probe succeeds. Development retains
 the process-local store.
+
+Rows covered by an independently hashed archive manifest remain in the durable
+ledger but stop consuming the active total and tenant budgets while their
+retention deadline is live. Capacity exhaustion returns a retryable HTTP 429
+after the archive checkpoint is consumed, which keeps ordinary tenant traffic
+from turning a ledger quota into an unhandled server error.
 
 The migration grants only SELECT and INSERT to the role supplied through the
 `aef.evidence_runtime_role` session setting. If the setting is absent, it grants
@@ -30,7 +36,7 @@ Current release holds include:
 - the PR is open and unmerged;
 - the forward-only archive manifest migration still needs to be applied to the production Neon branch;
 - the live Neon connector needs reauthentication for a fresh post-ledger snapshot;
-- ledger growth is bounded by total and per-tenant budgets and must be archived before a higher budget is approved;
+- ledger growth is bounded by total and per-tenant budgets and must be archived before a higher budget is approved or replenished;
 - settlement and production payment receipts remain disabled;
 - a fresh post-ledger restore readback is pending the Neon connector session.
 
