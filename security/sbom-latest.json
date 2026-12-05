@@ -3,7 +3,7 @@
   "bomFormat": "CycloneDX",
   "specVersion": "1.4",
   "version": 1,
-  "serialNumber": "urn:uuid:3a294fef-37de-5e9a-8322-33752a1b87e1",
+  "serialNumber": "urn:uuid:0ece43ee-0909-5c1c-9e46-1eef91246914",
   "metadata": {
     "tools": [
       {
@@ -7211,8 +7211,8 @@
     {
       "type": "library",
       "name": "cross-spawn",
-      "version": "7.1.0",
-      "purl": "pkg:npm/cross-spawn@7.1.0"
+      "version": "7.1.1",
+      "purl": "pkg:npm/cross-spawn@7.1.1"
     },
     {
       "type": "library",

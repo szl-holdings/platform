@@ -1,5 +1,25 @@
 # SZL Holdings â€” Known Gaps Register (Security & Operations)
 
+### AEF-POSTGRES-ADMISSION-20261126 - source gate repaired
+
+- Status: source-level repair applied in `apps/alloy-embedding-api`.
+- Production retrieval admission now requires a PostgreSQL connection URL and rejects SQLite, PGlite, malformed URLs, and the in-memory store. Explicit `pgvector` configuration has the same URL requirement.
+- Focused regression coverage was added to `apps/alloy-embedding-api/src/__tests__/readiness.test.ts`.
+- Remaining boundary: this does not prove database reachability, migration state, durable evidence-ledger storage, receipt publication, deployment identity, or production traffic. Cloud validation remains required.
+
+### AEF-ARTIFACT-IDENTITY-20261126 - readiness gate repaired
+
+- Status: source-level repair applied in `apps/alloy-embedding-api`.
+- Production embedding readiness now requires the live inference response to return the admitted immutable model revision, SHA-256 artifact-set digest, and qualified promotion state in its execution receipt.
+- Remaining boundary: this validates the runtime response contract only. It does not independently fetch or hash model bytes, datasets, kernels, Space builds, deployment images, or external receipt publications.
+
+### AEF-ARTIFACT-IDENTITY-20261126 - source gate repaired
+
+- Status: source-level repair applied in `apps/alloy-embedding-api`.
+- Production readiness now requires the live embedding response to return the admitted immutable model revision, SHA-256 artifact-set digest, and `QUALIFIED` promotion state.
+- Remaining boundary: source validation does not prove that the deployed model bytes, dataset, Space build, or deployment image match those declared values. Cloud artifact readback remains required.
+
+
 ### AGENTIC-PROBE-20261111 — candidate endpoint-liveness correction
 
 - Status: source candidate; deployment and inference readiness remain unverified.
