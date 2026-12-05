@@ -20,6 +20,27 @@ interface PgPoolLike {
 
 const require = createRequire(import.meta.url);
 const CHAIN_LOCK_KEY = 'aef_evidence_ledger';
+const LEDGER_VERIFY_PAGE_SIZE = 256;
+const LEDGER_CACHE_LIMIT = 1000;
+const LEDGER_MAX_BATCH_SIZE = 256;
+const LEDGER_MAX_TOTAL_ROWS = 100_000;
+const LEDGER_MAX_TENANT_ROWS = 10_000;
+const LEDGER_STARTUP_VERIFY_LIMIT = LEDGER_MAX_TOTAL_ROWS;
+
+export type EvidenceLedgerCapacityScope = 'total' | 'tenant';
+
+export class EvidenceLedgerCapacityError extends Error {
+  readonly code = 'EVIDENCE_LEDGER_CAPACITY_EXHAUSTED' as const;
+
+  constructor(
+    readonly scope: EvidenceLedgerCapacityScope,
+    readonly limit: number,
+    message: string,
+  ) {
+    super(message);
+    this.name = 'EvidenceLedgerCapacityError';
+  }
+}
 
 function createPool(connectionString: string): PgPoolLike {
   let pg: { Pool: new (config: { connectionString: string }) => PgPoolLike };
@@ -89,6 +110,11 @@ export class PostgresLedgerStore implements LedgerStore {
   async appendBatchAsync(entries: EvidenceEntry[]): Promise<void> {
     const parsedEntries = entries.map((entry) => EvidenceEntrySchema.parse(entry));
     if (parsedEntries.length === 0) return;
+    if (parsedEntries.length > LEDGER_MAX_BATCH_SIZE) {
+      throw new Error(
+        `Evidence ledger batches are limited to ${LEDGER_MAX_BATCH_SIZE} entries`,
+      );
+    }
     const client = await this.pool.connect();
     try {
       await client.query('BEGIN');
@@ -102,6 +128,54 @@ export class PostgresLedgerStore implements LedgerStore {
       const nextSequence = await client.query(
         'SELECT COALESCE(MAX(ledger_sequence), 0) + 1 AS next_sequence FROM aef_evidence_ledger',
       );
+      const totalCount = await client.query(
+        `SELECT COUNT(*)::bigint AS ledger_count
+           FROM aef_evidence_ledger AS ledger
+          WHERE NOT EXISTS (
+            SELECT 1
+              FROM aef_evidence_ledger_archive AS archive
+             WHERE archive.tenant_id = ledger.tenant_id
+               AND ledger.ledger_sequence BETWEEN archive.first_ledger_sequence AND archive.last_ledger_sequence
+               AND archive.retention_until > now()
+          )`,
+      );
+      const projectedTotal = Number(totalCount.rows[0]?.ledger_count ?? 0) + parsedEntries.length;
+      if (projectedTotal > LEDGER_MAX_TOTAL_ROWS) {
+        throw new EvidenceLedgerCapacityError(
+          'total',
+          LEDGER_MAX_TOTAL_ROWS,
+          `Evidence ledger total budget exhausted at ${LEDGER_MAX_TOTAL_ROWS} rows; archive and verify a checkpoint before raising the budget`,
+        );
+      }
+      const tenantIds = [...new Set(parsedEntries.map((entry) => entry.tenantId))];
+      const tenantCounts = await client.query(
+        `SELECT tenant_id, COUNT(*)::bigint AS tenant_count
+           FROM aef_evidence_ledger AS ledger
+          WHERE ledger.tenant_id = ANY($1::text[])
+            AND NOT EXISTS (
+              SELECT 1
+                FROM aef_evidence_ledger_archive AS archive
+               WHERE archive.tenant_id = ledger.tenant_id
+                 AND ledger.ledger_sequence BETWEEN archive.first_ledger_sequence AND archive.last_ledger_sequence
+                 AND archive.retention_until > now()
+            )
+          GROUP BY tenant_id`,
+        [tenantIds],
+      );
+      const existingTenantCounts = new Map(
+        tenantCounts.rows.map((row) => [String(row.tenant_id), Number(row.tenant_count ?? 0)]),
+      );
+      for (const tenantId of tenantIds) {
+        const pendingCount = parsedEntries.filter((entry) => entry.tenantId === tenantId).length;
+        const projectedTenantCount = (existingTenantCounts.get(tenantId) ?? 0) + pendingCount;
+        if (projectedTenantCount > LEDGER_MAX_TENANT_ROWS) {
+          throw new EvidenceLedgerCapacityError(
+            'tenant',
+            LEDGER_MAX_TENANT_ROWS,
+            `Evidence ledger tenant budget exhausted for ${tenantId} at ${LEDGER_MAX_TENANT_ROWS} rows; archive and verify a tenant checkpoint before raising the budget`,
+          );
+        }
+      }
       let sequence = Number(nextSequence.rows[0]?.next_sequence ?? 1);
       let chainHead = previousDigest;
       for (const parsedEntry of parsedEntries) {
@@ -129,8 +203,7 @@ export class PostgresLedgerStore implements LedgerStore {
       }
       await client.query('COMMIT');
       for (const parsedEntry of parsedEntries) {
-        if (!this.cache.has(parsedEntry.entryId)) this.insertOrder.push(parsedEntry.entryId);
-        this.cache.set(parsedEntry.entryId, parsedEntry);
+        this.cacheEntry(parsedEntry);
       }
     } catch (error) {
       await client.query('ROLLBACK').catch(() => undefined);
@@ -156,6 +229,19 @@ export class PostgresLedgerStore implements LedgerStore {
     return this.cache.size;
   }
 
+  private cacheEntry(entry: EvidenceEntry): void {
+    if (this.cache.has(entry.entryId)) {
+      this.cache.set(entry.entryId, entry);
+      return;
+    }
+    while (this.insertOrder.length >= LEDGER_CACHE_LIMIT) {
+      const evictedId = this.insertOrder.shift();
+      if (evictedId !== undefined) this.cache.delete(evictedId);
+    }
+    this.insertOrder.push(entry.entryId);
+    this.cache.set(entry.entryId, entry);
+  }
+
   clear(): never {
     throw new Error('PostgresLedgerStore is append-only');
   }
@@ -169,35 +255,61 @@ export class PostgresLedgerStore implements LedgerStore {
         `SELECT 1
            FROM information_schema.tables
           WHERE table_schema = 'public'
-            AND table_name = 'aef_evidence_ledger'`,
+            AND table_name IN ('aef_evidence_ledger', 'aef_evidence_ledger_archive')`,
       );
-      if ((result.rowCount ?? 0) !== 1) {
+      if ((result.rowCount ?? 0) !== 2) {
         throw new Error(
-          'AEF evidence ledger migration is missing. Apply packages/db-migrations/sql/0002_aef_evidence_ledger.sql',
+          'AEF evidence ledger migration is incomplete. Apply packages/db-migrations/sql/0002_aef_evidence_ledger.sql and packages/db-migrations/sql/0004_aef_evidence_ledger_archive.sql',
         );
       }
-      const rows = await client.query(
-        `SELECT ledger_sequence, entry_id, entry_json, entry_sha256, previous_sha256
-           FROM aef_evidence_ledger
-          ORDER BY ledger_sequence ASC`,
+      const countResult = await client.query(
+        'SELECT COUNT(*)::bigint AS ledger_count FROM aef_evidence_ledger',
       );
+      const ledgerCount = Number(countResult.rows[0]?.ledger_count ?? 0);
+      if (!Number.isSafeInteger(ledgerCount) || ledgerCount < 0) {
+        throw new Error('AEF evidence ledger row count is outside the supported range');
+      }
+      if (ledgerCount > LEDGER_STARTUP_VERIFY_LIMIT) {
+        throw new Error(
+          `AEF evidence ledger exceeds the bounded startup verification limit of ${LEDGER_STARTUP_VERIFY_LIMIT} rows; run a checkpointed verification before production admission`,
+        );
+      }
       const verifiedEntries: EvidenceEntry[] = [];
       let previousDigest: string | null = null;
       let expectedSequence = 1;
-      for (const row of rows.rows) {
-        if (Number(row.ledger_sequence) !== expectedSequence) {
-          throw new Error('AEF evidence ledger sequence is not contiguous');
+      let lastSequence = 0;
+      while (lastSequence < ledgerCount) {
+        const rows = await client.query(
+          `SELECT ledger_sequence, entry_id, entry_json, entry_sha256, previous_sha256
+             FROM aef_evidence_ledger
+            WHERE ledger_sequence > $1
+            ORDER BY ledger_sequence ASC
+            LIMIT $2`,
+          [lastSequence, LEDGER_VERIFY_PAGE_SIZE],
+        );
+        if (rows.rows.length === 0) {
+          throw new Error('AEF evidence ledger row count does not match its sequence');
         }
-        const parsed = EvidenceEntrySchema.parse(row.entry_json);
-        const entryDigest = digestEntry(parsed);
-        const storedDigest = String(row.entry_sha256 ?? '');
-        const storedPrevious = row.previous_sha256 == null ? null : String(row.previous_sha256);
-        if (parsed.entryId !== String(row.entry_id) || entryDigest !== storedDigest || storedPrevious !== previousDigest) {
-          throw new Error(`AEF evidence ledger digest chain verification failed at sequence ${expectedSequence}`);
+        for (const row of rows.rows) {
+          if (Number(row.ledger_sequence) !== expectedSequence) {
+            throw new Error('AEF evidence ledger sequence is not contiguous');
+          }
+          const parsed = EvidenceEntrySchema.parse(row.entry_json);
+          const entryDigest = digestEntry(parsed);
+          const storedDigest = String(row.entry_sha256 ?? '');
+          const storedPrevious = row.previous_sha256 == null ? null : String(row.previous_sha256);
+          if (parsed.entryId !== String(row.entry_id) || entryDigest !== storedDigest || storedPrevious !== previousDigest) {
+            throw new Error(`AEF evidence ledger digest chain verification failed at sequence ${expectedSequence}`);
+          }
+          if (verifiedEntries.length === LEDGER_CACHE_LIMIT) verifiedEntries.shift();
+          verifiedEntries.push(parsed);
+          previousDigest = entryDigest;
+          expectedSequence += 1;
         }
-        verifiedEntries.push(parsed);
-        previousDigest = entryDigest;
-        expectedSequence += 1;
+        lastSequence = expectedSequence - 1;
+      }
+      if (expectedSequence - 1 !== ledgerCount) {
+        throw new Error('AEF evidence ledger row count does not match its sequence');
       }
       const nextSequence = await client.query(
         'SELECT COALESCE(MAX(ledger_sequence), 0) + 1 AS next_sequence FROM aef_evidence_ledger',
@@ -212,8 +324,7 @@ export class PostgresLedgerStore implements LedgerStore {
       this.cache.clear();
       this.insertOrder.length = 0;
       for (const entry of verifiedEntries) {
-        this.cache.set(entry.entryId, entry);
-        this.insertOrder.push(entry.entryId);
+        this.cacheEntry(entry);
       }
     } catch (error) {
       await client.query('ROLLBACK').catch(() => undefined);

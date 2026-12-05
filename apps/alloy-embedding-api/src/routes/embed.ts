@@ -6,6 +6,7 @@ import { type IRouter, type Request, type RequestHandler, type Response, Router 
 import {
   appendEvidenceLedgerEntries,
   evidenceLedgerRuntimeAdmission,
+  respondToEvidenceLedgerCapacity,
 } from '../evidence-ledger-runtime.js';
 import { logger } from '../middleware/logger.js';
 import { errorBudgetCounter } from '../middleware/prometheus.js';
@@ -153,7 +154,12 @@ embedRouter.post('/v1/embed', (async (req: Request, res: Response) => {
     };
     return entry;
   });
-  await appendEvidenceLedgerEntries(evidenceEntries);
+  try {
+    await appendEvidenceLedgerEntries(evidenceEntries);
+  } catch (error) {
+    if (respondToEvidenceLedgerCapacity(error, res, traceId)) return;
+    throw error;
+  }
 
   res.status(200).json({
     requestId: body.requestId,
