@@ -150,7 +150,7 @@ for (const [snapshotKey, snapshot] of minimatchSnapshots) {
 test('security override floors retire critical cross-spawn and high ws releases', () => {
   const workspace = parseYaml(readFileSync(path.join(root, 'pnpm-workspace.yaml'), 'utf8'));
   const expected = {
-    'cross-spawn@>=7.0.0 <7.1.0': '7.1.0',
+    'cross-spawn@>=7.0.0 <7.1.1': '7.1.1',
     'terser@>=5.0.0 <5.51.3': '5.51.3',
     ws: '^8.23.0',
   };
@@ -163,7 +163,7 @@ test('security override floors retire critical cross-spawn and high ws releases'
     assert.doesNotMatch(key, /^ws@8\.(?:[0-9]|1[0-9]|2[0-2])\./);
     assert.doesNotMatch(key, /^terser@5\.(?:[0-9]|[1-4][0-9]|50)\./);
   }
-  assert.ok(lock.packages['cross-spawn@7.1.0'], 'patched cross-spawn must resolve');
+  assert.ok(lock.packages['cross-spawn@7.1.1'], 'patched cross-spawn must resolve');
   assert.ok(lock.packages['terser@5.51.3'], 'patched terser must resolve');
   assert.ok(
     Object.keys(lock.packages ?? {}).some((name) => /^ws@8\.23\.[0-9]+$/.test(name)),
