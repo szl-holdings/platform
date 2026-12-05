@@ -6,7 +6,7 @@ export const EmbedRequestSchema = z.object({
   requestId: z.string().min(1),
   tenantId: TenantIdSchema,
   profileId: z.string().optional(),
-  texts: z.array(z.string().min(1)).min(1).max(512),
+  texts: z.array(z.string().min(1)).min(1).max(256),
   model: z.string().optional(),
   modelRevision: z.string().min(1).optional(),
   normalize: z.boolean().default(true),
