@@ -66,7 +66,28 @@ index, and the FTS gin index). Apply it directly:
 
 ```bash
 psql "$DATABASE_URL" -f packages/db-migrations/sql/0001_aef_pgvector.sql
+
+# Production evidence ledger migration. Apply this before starting the API
+# with a production runtime marker.
+# Set this to the exact role used by the API DATABASE_URL. If migrations and
+# runtime use the same URL, leave it unset and the current database role is used.
+if [ -n "${AEF_EVIDENCE_RUNTIME_ROLE:-}" ]; then
+  psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -v runtime_role="$AEF_EVIDENCE_RUNTIME_ROLE" -c "SET aef.evidence_runtime_role = :'runtime_role';" -f packages/db-migrations/sql/0002_aef_evidence_ledger.sql
+  psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -v runtime_role="$AEF_EVIDENCE_RUNTIME_ROLE" -c "SET aef.evidence_runtime_role = :'runtime_role';" -f packages/db-migrations/sql/0003_aef_evidence_runtime_role.sql
+  psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -v runtime_role="$AEF_EVIDENCE_RUNTIME_ROLE" -c "SET aef.evidence_runtime_role = :'runtime_role';" -f packages/db-migrations/sql/0004_aef_evidence_ledger_archive.sql
+else
+  psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f packages/db-migrations/sql/0002_aef_evidence_ledger.sql
+  psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f packages/db-migrations/sql/0003_aef_evidence_runtime_role.sql
+  psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f packages/db-migrations/sql/0004_aef_evidence_ledger_archive.sql
+fi
 ```
+
+Before raising either ledger budget, export the bounded sequence range for the
+tenant, independently hash the archive bundle, verify its first and last entry
+digests against the ledger, and record the bundle in
+`aef_evidence_ledger_archive` using the migration owner. Keep the archive until
+`retention_until` and attach the export digest to the release evidence. The
+runtime role can read ledger rows but cannot alter the archive manifest.
 
 The vector column is `vector(1024)` to match bge-m3. If you change
 `HF_EMBED_MODEL`/`VECTOR_DIM`, change the column dimension to match and re-ingest.
