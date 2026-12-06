@@ -60,7 +60,7 @@
     "dependencyLock": {
       "format": "uv",
       "path": "services/substrate-py-workers/uv.lock",
-      "sha256": "eae6c6a07e1d9a1bd7857ab24f2534f08de262cf24f68e93ceb811713e6c8f6a"
+      "sha256": "bcb9f6bd2ddc005d55d9c3461dcfcc27f0546ffc81b8c60b602984bce4b9b7e2"
     },
     "remoteMediaAllowed": false,
     "inputTransport": "cas://sha256/<digest>",
