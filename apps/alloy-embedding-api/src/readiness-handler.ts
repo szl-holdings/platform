@@ -37,6 +37,34 @@ function heldRerankerReport(): RerankerReadinessReport {
   };
 }
 
+const READINESS_PROBE_CACHE_TTL_MS = 30_000;
+
+/**
+ * /readyz is an unauthenticated Kubernetes probe registered before auth, so
+ * requests must not fan out into external inference on every poll. Probe
+ * results are cached for a short TTL and concurrent requests share a single
+ * in-flight probe; failures are never cached.
+ */
+export function cachedProbe<T>(
+  probe: () => Promise<T>,
+  ttlMs: number = READINESS_PROBE_CACHE_TTL_MS,
+): () => Promise<T> {
+  let cached: { value: T; expiresAt: number } | undefined;
+  let inFlight: Promise<T> | undefined;
+  return () => {
+    if (cached && cached.expiresAt > Date.now()) return Promise.resolve(cached.value);
+    inFlight ??= probe()
+      .then((value) => {
+        cached = { value, expiresAt: Date.now() + ttlMs };
+        return value;
+      })
+      .finally(() => {
+        inFlight = undefined;
+      });
+    return inFlight;
+  };
+}
+
 /**
  * Build the public readiness handler without allowing a known static HOLD to
  * trigger external inference. Ledger/workflow/retrieval admission is pure and
@@ -47,8 +75,8 @@ export function createAefReadinessHandler(
   options: AefReadinessHandlerOptions = {},
 ): RequestHandler {
   const env = options.env ?? process.env;
-  const probeEmbedding = options.probeEmbedding ?? buildEmbeddingReadinessReport;
-  const probeReranker = options.probeReranker ?? buildRerankerReadinessReport;
+  const probeEmbedding = cachedProbe(options.probeEmbedding ?? buildEmbeddingReadinessReport);
+  const probeReranker = cachedProbe(options.probeReranker ?? buildRerankerReadinessReport);
 
   return async (_req, res): Promise<void> => {
     const retrieval = buildRetrievalStoreAdmissionReport(env);

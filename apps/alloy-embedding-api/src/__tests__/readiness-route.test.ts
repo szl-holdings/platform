@@ -1,7 +1,7 @@
 import express from 'express';
 import request from 'supertest';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { createAefReadinessHandler } from '../readiness-handler.js';
+import { cachedProbe, createAefReadinessHandler } from '../readiness-handler.js';
 
 afterEach(() => {
   vi.unstubAllEnvs();
@@ -30,5 +30,31 @@ describe('public readiness route', () => {
     expect(response.body.reranker).not.toHaveProperty('execution');
     expect(probeEmbedding).not.toHaveBeenCalled();
     expect(probeReranker).not.toHaveBeenCalled();
+  });
+});
+
+describe('cachedProbe', () => {
+  it('coalesces concurrent probes and caches results within the TTL', async () => {
+    const probe = vi.fn(async () => 'probed');
+    const cached = cachedProbe(probe, 60_000);
+    const [a, b] = await Promise.all([cached(), cached()]);
+    expect(a).toBe('probed');
+    expect(b).toBe('probed');
+    expect(probe).toHaveBeenCalledTimes(1);
+    await cached();
+    expect(probe).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not cache probe failures', async () => {
+    let fail = true;
+    const probe = vi.fn(async () => {
+      if (fail) throw new Error('backend down');
+      return 'probed';
+    });
+    const cached = cachedProbe(probe, 60_000);
+    await expect(cached()).rejects.toThrow('backend down');
+    fail = false;
+    await expect(cached()).resolves.toBe('probed');
+    expect(probe).toHaveBeenCalledTimes(2);
   });
 });
