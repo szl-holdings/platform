@@ -66,6 +66,10 @@ index, and the FTS gin index). Apply it directly:
 
 ```bash
 psql "$DATABASE_URL" -f packages/db-migrations/sql/0001_aef_pgvector.sql
+
+# Production evidence ledger migration. Apply this before starting the API
+# with a production runtime marker.
+psql "$DATABASE_URL" -f packages/db-migrations/sql/0002_aef_evidence_ledger.sql
 ```
 
 The vector column is `vector(1024)` to match bge-m3. If you change
