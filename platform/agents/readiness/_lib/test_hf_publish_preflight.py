@@ -299,10 +299,12 @@ class SecurityPreflightWorkflowTest(unittest.TestCase):
         for step in (preflight_step, executor_step):
             self.assertRegex(step, r"(?m)^          HF_TOKEN: \$\{\{ secrets\.HF_TOKEN \}\}$")
         self.assertNotRegex(text, r"(?m)^\s*continue-on-error:")
-        # The lane never runs on pull_request, so credentials cannot reach
-        # a PR run and no per-step event guards are needed.
-        self.assertNotRegex(text, r"(?m)^\s*pull_request:")
-        self.assertNotIn("github.event_name", text)
+        ifs = re.findall(r"(?m)^\s*if:.*$", text)
+        self.assertTrue(ifs)
+        self.assertTrue(all("github.event_name != 'pull_request'" in line for line in ifs))
+        self.assertIn("        if: always() && github.event_name != 'pull_request'", ifs)
+        for step in (preflight_step, executor_step):
+            self.assertIn("if: github.event_name != 'pull_request'", step)
 
         retain = text.split("      - name: Retain readiness receipt", 1)[1]
         self.assertNotIn("HF_TOKEN", retain)

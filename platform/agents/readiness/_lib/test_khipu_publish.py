@@ -645,9 +645,7 @@ class FleetWorkflowContractTest(unittest.TestCase):
     # Reliability and security also run an offline PR contract. Schedule and
     # workflow_dispatch must still take the shared publish lock and must not
     # cancel in-progress publishers. pull_request must use a separate group.
-    # Credential-bearing readiness lanes no longer run on pull_request at all
-    # (credentials stay off PR runs), so no agent uses the PR lock group.
-    PR_CONTRACT_AGENTS = frozenset()
+    PR_CONTRACT_AGENTS = frozenset({"readiness-reliability", "readiness-security"})
 
     def test_every_agent_holds_the_shared_per_asset_lock(self) -> None:
         pr_lock = (
