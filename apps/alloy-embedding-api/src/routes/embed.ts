@@ -1,10 +1,12 @@
 import { randomUUID } from 'node:crypto';
 import { type EmbeddingExecutionReceipt, EmbedRequestSchema } from '@workspace/aef-contracts';
-import { defaultLedgerStore } from '@workspace/aef-evidence-ledger';
 import { PolicyEngine } from '@workspace/aef-policy-guard';
 import { embedTextsWithReceipt } from '@workspace/alloy-embed-worker';
 import { type IRouter, type Request, type RequestHandler, type Response, Router } from 'express';
-import { evidenceLedgerRuntimeAdmission } from '../evidence-ledger-runtime.js';
+import {
+  appendEvidenceLedgerEntries,
+  evidenceLedgerRuntimeAdmission,
+} from '../evidence-ledger-runtime.js';
 import { logger } from '../middleware/logger.js';
 import { errorBudgetCounter } from '../middleware/prometheus.js';
 import { enforceTenantRequestConsistency } from '../middleware/tenant.js';
@@ -149,9 +151,9 @@ embedRouter.post('/v1/embed', (async (req: Request, res: Response) => {
       requestedAt,
       completedAt,
     };
-    defaultLedgerStore.append(entry);
     return entry;
   });
+  await appendEvidenceLedgerEntries(evidenceEntries);
 
   res.status(200).json({
     requestId: body.requestId,

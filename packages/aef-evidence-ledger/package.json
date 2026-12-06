@@ -34,11 +34,20 @@
       "workspace": "./src/query.ts",
       "types": "./dist/query.d.ts",
       "import": "./dist/query.js"
+    },
+    "./postgres-store": {
+      "development": "./src/postgres-store.ts",
+      "workspace": "./src/postgres-store.ts",
+      "types": "./dist/postgres-store.d.ts",
+      "import": "./dist/postgres-store.js"
     }
   },
   "dependencies": {
     "@workspace/aef-contracts": "workspace:*",
     "zod": "catalog:"
+  },
+  "optionalDependencies": {
+    "pg": "^8.20.0"
   },
   "devDependencies": {
     "@types/node": "catalog:",
