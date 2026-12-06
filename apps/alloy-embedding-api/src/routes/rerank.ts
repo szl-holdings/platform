@@ -4,11 +4,13 @@ import {
   RERANK_IMPLEMENTATION_ID,
   RerankRequestSchema,
 } from '@workspace/aef-contracts';
-import { defaultLedgerStore } from '@workspace/aef-evidence-ledger';
 import { PolicyEngine } from '@workspace/aef-policy-guard';
 import { rerankCandidates } from '@workspace/alloy-rerank-worker';
 import { type IRouter, type Request, type RequestHandler, type Response, Router } from 'express';
-import { evidenceLedgerRuntimeAdmission } from '../evidence-ledger-runtime.js';
+import {
+  appendEvidenceLedgerEntries,
+  evidenceLedgerRuntimeAdmission,
+} from '../evidence-ledger-runtime.js';
 import { logger } from '../middleware/logger.js';
 import { errorBudgetCounter } from '../middleware/prometheus.js';
 import { enforceTenantRequestConsistency } from '../middleware/tenant.js';
@@ -135,9 +137,9 @@ rerankRouter.post('/v1/rerank', (async (req: Request, res: Response) => {
       requestedAt,
       completedAt,
     };
-    defaultLedgerStore.append(entry);
     return entry;
   });
+  await appendEvidenceLedgerEntries(evidenceEntries);
 
   const candidateMap = new Map(body.candidates.map((c) => [c.id, c]));
 
