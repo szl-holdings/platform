@@ -1,0 +1,79 @@
+name: Cloudflare edge stores encrypted backup (D1 szl-asset-registry, KV szl-outside-monitor-state)
+
+# Same-account, age-encrypted exports of two Cloudflare edge stores into prefixes of the
+# existing private R2 bucket szl-platform-db-backups:
+#   d1/szl-asset-registry/YYYY/MM/DD/<name>/<name>.sql.age
+#   kv/szl-outside-monitor-state/YYYY/MM/DD/<name>/<name>.jsonl.age
+# szl-agents-studio-store is NOT included (needs a data-sharing decision first).
+# Inert unless repository variable EDGE_STORE_BACKUP_ENABLED == 'true' (not set = off).
+# Whether same-account prefixes are acceptable is the data owner's call.
+#
+# Plaintext exists only in memory (piped into `age`); only ciphertext + a metadata manifest are stored.
+# Note: the D1 export API can make that D1 database briefly unavailable while the export runs.
+#
+# Required when enabled:
+#   secrets.CF_EDGE_EXPORT_API_TOKEN   Cloudflare token: D1 read + Workers KV Storage read
+#   secrets.R2_BACKUP_ACCESS_KEY_ID / secrets.R2_BACKUP_SECRET_ACCESS_KEY
+#   vars.R2_ACCOUNT_ID, vars.PLATFORM_BACKUP_BUCKET, vars.PLATFORM_BACKUP_AGE_RECIPIENT
+
+on:
+  schedule:
+    - cron: '23 8 * * *'   # daily 08:23 UTC (03:23 ET), offset from the 07:23 UTC Neon backup
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: edge-store-backup
+  cancel-in-progress: false
+
+jobs:
+  export:
+    name: Export, age-encrypt, upload ciphertext
+    if: vars.EDGE_STORE_BACKUP_ENABLED == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Preflight (fail closed)
+        env:
+          HAS_CF: ${{ secrets.CF_EDGE_EXPORT_API_TOKEN != '' }}
+          HAS_KEY_ID: ${{ secrets.R2_BACKUP_ACCESS_KEY_ID != '' }}
+          HAS_SECRET: ${{ secrets.R2_BACKUP_SECRET_ACCESS_KEY != '' }}
+          ACCOUNT: ${{ vars.R2_ACCOUNT_ID }}
+          BUCKET: ${{ vars.PLATFORM_BACKUP_BUCKET }}
+          RECIPIENT: ${{ vars.PLATFORM_BACKUP_AGE_RECIPIENT }}
+        run: |
+          set -euo pipefail
+          fail=0
+          [ "$HAS_CF" = "true" ] || { echo "::error::CF_EDGE_EXPORT_API_TOKEN secret missing"; fail=1; }
+          [ "$HAS_KEY_ID" = "true" ] && [ "$HAS_SECRET" = "true" ] || { echo "::error::R2 backup credentials missing"; fail=1; }
+          [ -n "$ACCOUNT" ] || { echo "::error::vars.R2_ACCOUNT_ID missing"; fail=1; }
+          [ -n "$BUCKET" ] || { echo "::error::vars.PLATFORM_BACKUP_BUCKET missing"; fail=1; }
+          [[ "$RECIPIENT" =~ ^age1[0-9a-z]{58}$ ]] || { echo "::error::vars.PLATFORM_BACKUP_AGE_RECIPIENT is not an age public key"; fail=1; }
+          exit $fail
+      - name: Install age
+        run: |
+          set -euo pipefail
+          sudo apt-get update -q
+          sudo apt-get install -y -q age
+          age --version
+      - name: Export D1 + KV, encrypt in memory, upload ciphertext
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CF_EDGE_EXPORT_API_TOKEN }}
+          CF_ACCOUNT_ID: ${{ vars.R2_ACCOUNT_ID }}
+          BACKUP_AGE_RECIPIENT: ${{ vars.PLATFORM_BACKUP_AGE_RECIPIENT }}
+          EDGE_BACKUP_BUCKET: ${{ vars.PLATFORM_BACKUP_BUCKET }}
+          R2_BACKUP_ACCESS_KEY_ID: ${{ secrets.R2_BACKUP_ACCESS_KEY_ID }}
+          R2_BACKUP_SECRET_ACCESS_KEY: ${{ secrets.R2_BACKUP_SECRET_ACCESS_KEY }}
+          EDGE_BACKUP_OUT_DIR: ${{ runner.temp }}/edge-backup
+          EDGE_STORES: 'd1:szl-asset-registry,kv:szl-outside-monitor-state'
+        run: |
+          set -euo pipefail
+          python3 scripts/edge-store-backup/edge_store_export.py | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Remove local encrypted copies
+        if: always()
+        run: rm -rf "${{ runner.temp }}/edge-backup"
