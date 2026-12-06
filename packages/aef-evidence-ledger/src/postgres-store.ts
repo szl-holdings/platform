@@ -281,11 +281,34 @@ export class PostgresLedgerStore implements LedgerStore {
           'AEF evidence ledger migration is incomplete. Apply packages/db-migrations/sql/0002_aef_evidence_ledger.sql and packages/db-migrations/sql/0004_aef_evidence_ledger_archive.sql',
         );
       }
+      // Capacity is replenished by archiving, which removes rows from the
+      // archive-excluded count while the physical chain stays append-only. The
+      // startup hold must project the same archive-excluded count the append
+      // path enforces, or restarts would hold EVALUATION_HOLD forever once the
+      // physical chain grows past the verification limit despite replenished
+      // capacity.
       const countResult = await client.query(
-        'SELECT COUNT(*)::bigint AS ledger_count FROM aef_evidence_ledger',
+        `SELECT COUNT(*)::bigint AS ledger_count
+           FROM aef_evidence_ledger AS ledger
+          WHERE NOT EXISTS (
+            SELECT 1
+              FROM aef_evidence_ledger_archive AS archive
+             WHERE archive.tenant_id = ledger.tenant_id
+               AND ledger.ledger_sequence BETWEEN archive.first_ledger_sequence AND archive.last_ledger_sequence
+               AND archive.retention_until > now()
+          )`,
+      );
+      const physicalCountResult = await client.query(
+        'SELECT COUNT(*)::bigint AS physical_count FROM aef_evidence_ledger',
       );
       const ledgerCount = Number(countResult.rows[0]?.ledger_count ?? 0);
-      if (!Number.isSafeInteger(ledgerCount) || ledgerCount < 0) {
+      const physicalCount = Number(physicalCountResult.rows[0]?.physical_count ?? 0);
+      if (
+        !Number.isSafeInteger(ledgerCount) ||
+        ledgerCount < 0 ||
+        !Number.isSafeInteger(physicalCount) ||
+        physicalCount < 0
+      ) {
         throw new Error('AEF evidence ledger row count is outside the supported range');
       }
       if (ledgerCount > LEDGER_STARTUP_VERIFY_LIMIT) {
@@ -297,7 +320,7 @@ export class PostgresLedgerStore implements LedgerStore {
       let previousDigest: string | null = null;
       let expectedSequence = 1;
       let lastSequence = 0;
-      while (lastSequence < ledgerCount) {
+      while (lastSequence < physicalCount) {
         const rows = await client.query(
           `SELECT ledger_sequence, entry_id, entry_json, entry_sha256, previous_sha256
              FROM aef_evidence_ledger
@@ -327,7 +350,7 @@ export class PostgresLedgerStore implements LedgerStore {
         }
         lastSequence = expectedSequence - 1;
       }
-      if (expectedSequence - 1 !== ledgerCount) {
+      if (expectedSequence - 1 !== physicalCount) {
         throw new Error('AEF evidence ledger row count does not match its sequence');
       }
       const nextSequence = await client.query(
