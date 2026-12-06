@@ -1,13 +1,13 @@
 # Dependency Vulnerability Report
 
-**Generated:** 2026-12-02T00:50:34.776Z
+**Generated:** 2026-12-06T05:36:54.618Z
 **Policy:** unmitigated High/Critical advisories block; exact local patches must be registered, digest-bound, behavior-tested, and unexpired; Moderate/Low remain reported
 **Command:** `pnpm audit --json --audit-level=high`
 **Expected package manager:** `pnpm@10.26.1`
 **Observed package manager:** `pnpm@10.26.1`
 **Package-manager attestation:** PASS
 **Version-check timeout:** 10000 ms
-**Command exit status:** 0
+**Command exit status:** 1
 **Command termination signal:** NONE
 **Audit timeout:** 120000 ms
 **Parsed schema:** legacy-advisories
@@ -23,8 +23,15 @@ PASS — no parsed High/Critical advisory.
 |---|---:|
 | Critical | 0 |
 | High | 0 |
-| Moderate | 0 |
+| Moderate | 2 |
 | Low | 0 |
+
+## Reported Moderate / Low findings
+
+| Package | Advisory | Severity | Vulnerable range |
+|---|---|---|---|
+| `fast-xml-parser` | [GHSA-7cfw-w2rf-f3jc](https://github.com/advisories/GHSA-7cfw-w2rf-f3jc) | MODERATE | `<=5.12.0` |
+| `glob` | [GHSA-c6wh-w8c3-cv3g](https://github.com/advisories/GHSA-c6wh-w8c3-cv3g) | MODERATE | `<=14.0.5` |
 
 ## Workspace overrides
 
@@ -43,7 +50,7 @@ PASS — no parsed High/Critical advisory.
 | `minimatch@10` | `11.0.10` |
 | `minimatch@11` | `11.0.10` |
 | `glob@>=9.0.0 <14.0.6` | `14.0.6` |
-| `cross-spawn@>=7.0.0 <7.1.0` | `7.1.0` |
+| `cross-spawn@>=7.0.0 <7.1.1` | `7.1.1` |
 | `terser@>=5.0.0 <5.51.3` | `5.51.3` |
 | `braces` | `link:packages/braces-safe` |
 | `fflate` | `0.8.3` |
@@ -92,7 +99,7 @@ PASS — no parsed High/Critical advisory.
 | `sharp` | `0.35.5` |
 | `nodemailer` | `10.1.4` |
 | `@opentelemetry/propagator-jaeger` | `2.9.0` |
-| `dompurify` | `3.4.17` |
+| `dompurify` | `3.5.1` |
 | `fast-copy` | `4.1.2` |
 | `postcss-selector-parser` | `7.1.6` |
 | `@opentelemetry/instrumentation-cassandra-driver` | `0.66.0` |
