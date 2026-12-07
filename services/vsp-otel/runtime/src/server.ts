@@ -4,8 +4,8 @@
 // Doctrine V6 preflight: ✓
 
 import http from "node:http";
-import { exportSpans, signSpan, type OtelSpan } from "./exporter.js";
-import { getReceipt, verifyReceipt } from "@szl/ouroboros-lambda-gate";
+import { exportSpans, type OtelSpan } from "./exporter.js";
+import { getReceipt } from "@szl/ouroboros-lambda-gate";
 
 function readBody(req: http.IncomingMessage): Promise<unknown> {
   return new Promise((resolve, reject) => {
@@ -65,7 +65,7 @@ export function createVspServer(): http.Server {
       send(res, 404, { error: "not found" });
     } catch (err) {
       // Log full error server-side for ops; never leak internals to the caller (CWE-209).
-      console.error("[vsp-otel] request error:", err);
+      process.stderr.write(`[vsp-otel] request error: ${err}\n`);
       send(res, 400, { error: "bad request" });
     }
   });
@@ -73,5 +73,5 @@ export function createVspServer(): http.Server {
 
 if (process.argv[1]?.endsWith("server.js") || process.argv[1]?.endsWith("server.ts")) {
   const port = Number(process.env["VSP_PORT"] ?? 3004);
-  createVspServer().listen(port, () => console.log(`vsp-otel listening :${port}`));
+  createVspServer().listen(port, () => process.stdout.write(`vsp-otel listening :${port}\n`));
 }

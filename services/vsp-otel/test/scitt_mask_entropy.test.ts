@@ -9,7 +9,6 @@ import { describe, it, expect } from "vitest";
 import {
   scittMaskEntropyGate,
   scittMaskEntropyBatch,
-  type ScittMaskResult,
 } from "../src/redaction/scitt_mask_entropy";
 
 // ---------------------------------------------------------------------------

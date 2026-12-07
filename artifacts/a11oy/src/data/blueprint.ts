@@ -172,7 +172,7 @@ export const APPLICATIONS: ApplicationEntry[] = [
   {
     id: 'vessels', name: 'Vessels', vertical: 'Maritime', sector: 'Maritime',
     status: 'operational', tier: 'Enterprise',
-    description: DOMAIN_PROFILES.vessels.description + ' AIS ingestion, voyage economics, port scheduling, demurrage risk, and sanctions screening.',
+    description: `${DOMAIN_PROFILES.vessels.description} AIS ingestion, voyage economics, port scheduling, demurrage risk, and sanctions screening.}`,
     icon: '⚓', color: '#8a8a8a',
     principles: ['Ingest', 'Understand', 'Audit'],
     registryProfileId: 'vessels',
@@ -188,7 +188,7 @@ export const APPLICATIONS: ApplicationEntry[] = [
   {
     id: 'terra', name: 'Terra', vertical: 'Real Estate', sector: 'Real Estate',
     status: 'operational', tier: 'Enterprise',
-    description: DOMAIN_PROFILES.terra.description + ' Climate-adjusted valuations, deal pipeline analytics, tenant churn prediction, and ESG compliance reporting.',
+    description: `${DOMAIN_PROFILES.terra.description} Climate-adjusted valuations, deal pipeline analytics, tenant churn prediction, and ESG compliance reporting.}`,
     icon: '▣', color: '#8a8a8a',
     principles: ['Understand', 'Act', 'Verify'],
     registryProfileId: 'terra',
@@ -196,7 +196,7 @@ export const APPLICATIONS: ApplicationEntry[] = [
   {
     id: 'aegis', name: 'Aegis', vertical: 'Defense & Security', sector: 'Defense & Security',
     status: 'operational', tier: 'Sovereign',
-    description: DOMAIN_PROFILES.aegis.description + ' MITRE ATT&CK mapping, threat detection, incident response, and resilience verification.',
+    description: `${DOMAIN_PROFILES.aegis.description} MITRE ATT&CK mapping, threat detection, incident response, and resilience verification.}`,
     icon: '⬡', color: '#f5f5f5',
     principles: ['Ingest', 'Verify', 'Audit'],
     registryProfileId: 'aegis',
@@ -211,7 +211,7 @@ export const APPLICATIONS: ApplicationEntry[] = [
   {
     id: 'lyte', name: 'Lyte', vertical: 'Revenue Intelligence', sector: 'Revenue',
     status: 'operational', tier: 'Enterprise',
-    description: DOMAIN_PROFILES.lyte.description + ' Pipeline health, forecast modeling, decision debt ledger, and governed deal actions with full attribution.',
+    description: `${DOMAIN_PROFILES.lyte.description} Pipeline health, forecast modeling, decision debt ledger, and governed deal actions with full attribution.}`,
     icon: '◆', color: '#c9b787',
     principles: ['Understand', 'Plan', 'Learn'],
     registryProfileId: 'lyte',
@@ -226,7 +226,7 @@ export const APPLICATIONS: ApplicationEntry[] = [
   {
     id: 'carlota-jo', name: 'Carlota Jo', vertical: 'Consulting', sector: 'Consulting',
     status: 'operational', tier: 'Professional',
-    description: DOMAIN_PROFILES.carlota.description + ' Advisory brief generation, engagement signal tracking, and proof-chained deliverables.',
+    description: `${DOMAIN_PROFILES.carlota.description} Advisory brief generation, engagement signal tracking, and proof-chained deliverables.}`,
     icon: '◎', color: '#c9b787',
     principles: ['Plan', 'Act', 'Learn'],
     registryProfileId: 'carlota',

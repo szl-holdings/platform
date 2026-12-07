@@ -187,10 +187,10 @@ function serializeState(state: {
   prime: bigint;
 }) {
   return {
-    accumulatorHex: '0x' + state.accumulator.toString(16),
+    accumulatorHex: `0x${state.accumulator.toString(16)}`,
     eventCount: state.eventCount,
     lastUpdate: state.lastUpdate,
-    primeHex: '0x' + state.prime.toString(16),
+    primeHex: `0x${state.prime.toString(16)}`,
   };
 }
 
