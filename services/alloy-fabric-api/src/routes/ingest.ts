@@ -15,7 +15,7 @@ const EMBED_MODEL = 'aef-embed-cpu-v1';
  * In production this delegates to alloy-vector-worker via ExternalHttpBackend.
  */
 function cpuEmbedVector(text: string, dims: number): number[] {
-  const v = Array.from<number>({ length: dims }, () => 0);
+  const v = Array.from({ length: dims }, () => 0);
   for (let i = 0; i < text.length && i < dims; i++) {
     v[i % dims] = (v[i % dims]! + text.charCodeAt(i)) / 255;
   }
