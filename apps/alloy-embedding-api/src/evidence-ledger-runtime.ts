@@ -2,6 +2,7 @@ import { isProductionRuntime } from '@workspace/aef-contracts';
 import {
   createPostgresLedgerStore,
   defaultLedgerStore,
+  EvidenceLedgerCapacityError,
   type EvidenceEntry,
 } from '@workspace/aef-evidence-ledger';
 import type { NextFunction, Request, Response } from 'express';
@@ -42,11 +43,12 @@ export function resolveEvidenceLedgerRuntimeAdmission(
     backend: durable ? 'postgres' : 'in-memory',
     durable,
     tamperEvident: durable,
-    detail: production && !durable
-      ? 'Production evidence writes are held until a durable tamper-evident ledger exists'
-      : durable
-        ? 'Postgres evidence ledger is initialized and probed'
-        : 'Development-only process-local evidence ledger',
+    detail:
+      production && !durable
+        ? 'Production evidence writes are held until a durable tamper-evident ledger exists'
+        : durable
+          ? 'Postgres evidence ledger is initialized and probed'
+          : 'Development-only process-local evidence ledger',
     blockers: durable ? [] : EVIDENCE_LEDGER_BLOCKERS,
   };
 }
@@ -62,15 +64,11 @@ export async function initializeEvidenceLedgerRuntime(
     defaultLedgerStore.setBackend(backend);
     productionLedgerReady = true;
   } catch (error) {
-    // Honest degradation: production keeps serving and reporting readiness
-    // while evidence writes stay held. The admission contract surfaces
-    // EVALUATION_HOLD with the durability blockers; crashing here would hide
-    // the hold the readiness endpoint is designed to report.
     await backend?.close().catch(() => undefined);
     const detail = error instanceof Error ? error.message : String(error);
     logger.warn(
       { error: detail },
-      'Evidence ledger backend unavailable; production evidence writes are held in EVALUATION_HOLD',
+      'Evidence ledger backend unavailable; production evidence writes remain held in EVALUATION_HOLD',
     );
   }
 }
@@ -85,6 +83,24 @@ export async function appendEvidenceLedgerEntries(entries: EvidenceEntry[]): Pro
 
 export async function appendEvidenceLedgerEntry(entry: EvidenceEntry): Promise<void> {
   await appendEvidenceLedgerEntries([entry]);
+}
+
+export function respondToEvidenceLedgerCapacity(
+  error: unknown,
+  res: Response,
+  traceId?: string,
+): boolean {
+  if (!(error instanceof EvidenceLedgerCapacityError) || res.headersSent) return false;
+  res.status(429).json({
+    error: 'Evidence ledger capacity is temporarily exhausted',
+    code: error.code,
+    scope: error.scope,
+    limit: error.limit,
+    retryable: true,
+    detail: 'An operator must verify an archive checkpoint before capacity is replenished',
+    ...(traceId ? { traceId } : {}),
+  });
+  return true;
 }
 
 /** Fail before inference/retrieval so a held request mints no evidence IDs. */

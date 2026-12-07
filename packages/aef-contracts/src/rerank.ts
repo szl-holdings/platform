@@ -32,13 +32,13 @@ export const RerankRequestSchema = z.object({
   candidates: z
     .array(RerankCandidateSchema)
     .min(1)
-    .max(512)
+    .max(256)
     .refine(
       (candidates) =>
         new Set(candidates.map((candidate) => candidate.id)).size === candidates.length,
       'candidate IDs must be unique',
     ),
-  topK: z.number().int().positive().default(10),
+  topK: z.number().int().positive().max(256).default(10),
   model: z.literal(RERANK_IMPLEMENTATION_ID).optional(),
   metadata: z.record(z.string(), z.unknown()).default({}),
 });

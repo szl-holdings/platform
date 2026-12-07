@@ -2,7 +2,8 @@ import { z } from 'zod';
 import { TenantIdSchema } from './tenant.js';
 
 export const MetadataFilterSchema = z.record(
-  z.string(), z.union([z.string(), z.number(), z.boolean(), z.array(z.string())]),
+  z.string(),
+  z.union([z.string(), z.number(), z.boolean(), z.array(z.string())]),
 );
 export type MetadataFilter = z.infer<typeof MetadataFilterSchema>;
 
@@ -11,8 +12,8 @@ export const HybridSearchRequestSchema = z.object({
   tenantId: TenantIdSchema,
   profileId: z.string().optional(),
   query: z.string().min(1),
-  topK: z.number().int().positive().default(10),
-  candidatePool: z.number().int().positive().default(100),
+  topK: z.number().int().positive().max(256).default(10),
+  candidatePool: z.number().int().positive().max(256).default(100),
   denseWeight: z.number().min(0).max(1).default(0.6),
   keywordWeight: z.number().min(0).max(1).default(0.4),
   metadataFilter: MetadataFilterSchema.optional(),

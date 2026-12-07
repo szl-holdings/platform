@@ -1,18 +1,27 @@
 # AEF Evidence Ledger
 
-## Current status: development/test only
+## Current status: production candidate on PR #1138
 
-The checked-in `@workspace/aef-evidence-ledger` package is not an authoritative
-production audit ledger. `defaultLedgerStore` wraps an `InMemoryLedgerStore`:
-records disappear on restart and the public `clear()` method can delete them.
-The optional `FilesystemLedgerStore` appends mutable JSONL to a local file, but
-it also supports `clear()`, skips malformed lines, and has no authenticated
-sequence, previous-entry hash, signature, or independent verifier.
+The Postgres-backed `@workspace/aef-evidence-ledger` implementation is the
+production candidate. It uses an append-only table, transaction-scoped advisory
+locking, canonical payload digests, previous-entry hashes, bounded cache
+hydration, append-path eviction, batch cardinality limits, and a bounded startup
+verification limit. Production admission stays in `EVALUATION_HOLD` until the
+Postgres migration is present and the live probe succeeds. Development retains
+the process-local store.
 
-For that reason, production embed, rerank, hybrid-search, and multimodal-embed
-routes return HTTP 503 with `EVIDENCE_LEDGER_DURABILITY_REQUIRED` before model
-execution or evidence-ID minting. `/readyz` reports the ledger as
-`EVALUATION_HOLD`. No environment variable can promote either checked-in store.
+Rows covered by an independently hashed archive manifest remain in the durable
+ledger but stop consuming the active total and tenant budgets while their
+retention deadline is live. Capacity exhaustion returns a retryable HTTP 429
+after the archive checkpoint is consumed, which keeps ordinary tenant traffic
+from turning a ledger quota into an unhandled server error.
+
+The migration grants only SELECT and INSERT to the role supplied through the
+`aef.evidence_runtime_role` session setting. If the setting is absent, it grants
+the role that applies the migration. The runtime role cannot update, delete, or
+truncate ledger rows. Migration `0004_aef_evidence_ledger_archive.sql` adds an
+operator-owned archive manifest with independent bundle digests and retention
+deadlines. Readiness requires both the ledger and archive manifest tables.
 
 ## What exists today
 
@@ -22,14 +31,14 @@ tenant, profile, source/chunk, scores, policy outcome, model/runtime identity,
 and timestamps when those fields are available. The records are useful for
 contract tests and local inspection only.
 
-Current limitations include:
+Current release holds include:
 
-- no durable default backend;
-- no atomic request-level record or zero-result record;
-- no hash chain, signature, trusted timestamp, or independent integrity check;
-- no authenticated writer/reader authority;
-- no implemented retention, archival, or deletion workflow;
-- no crash, concurrency, backup/restore, or cross-process proof.
+- the PR is open and unmerged;
+- the forward-only archive manifest migration still needs to be applied to the production Neon branch;
+- the live Neon connector needs reauthentication for a fresh post-ledger snapshot;
+- ledger growth is bounded by total and per-tenant budgets and must be archived before a higher budget is approved or replenished;
+- settlement and production payment receipts remain disabled;
+- a fresh post-ledger restore readback is pending the Neon connector session.
 
 ## Production acceptance contract
 
@@ -45,7 +54,8 @@ following:
 4. Writer identity, authorization, ordering, and concurrency behavior are
    defined and tested.
 5. Retention, legal hold, deletion, export, backup, restore, and corruption
-   handling are implemented and witnessed.
+   handling are implemented and witnessed. Ledger budgets must be monitored and
+   an independently verified archive must be produced before a budget is raised.
 6. Readiness verifies the same backend used by request execution; a configured
    path or hash-shaped field alone is not sufficient.
 
