@@ -3,7 +3,7 @@
 # /healthz boots without OIDC settings; every /v1 route answers 503 until the
 # SZL_PORTAL_OIDC_* settings are set (see README). cosign keymint is optional env. Author: Yachay.
 # Doctrine v11 LOCKED 749/14/163 locked_at c7c0ba17.
-FROM python:3.15-slim@sha256:65a65fc7b30b06cb6df4930fd4650697cb23f4c2698ab81fc87e4b031bc36928
+FROM python:3.15-slim@sha256:08a4c22c92b79ec821a7ad49768480039ee5b7accac3955228e75366e30abc8e
 
 WORKDIR /app
 ENV PYTHONUNBUFFERED=1 \
