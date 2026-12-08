@@ -49,7 +49,7 @@ RUN case "$SUBSTRATE_INSTALL_FLASH_ATTN" in \
 # This target intentionally omits torch/CUDA/oLLM. It is suitable for local
 # contract development only: /healthz is live, while /ready remains 503 and no
 # production inference or model mutation is admitted.
-FROM python:3.15-slim@sha256:65a65fc7b30b06cb6df4930fd4650697cb23f4c2698ab81fc87e4b031bc36928 AS cpu-stub
+FROM python:3.15-slim@sha256:08a4c22c92b79ec821a7ad49768480039ee5b7accac3955228e75366e30abc8e AS cpu-stub
 
 ENV PYTHONUNBUFFERED=1 \
     PYTHONDONTWRITEBYTECODE=1 \
