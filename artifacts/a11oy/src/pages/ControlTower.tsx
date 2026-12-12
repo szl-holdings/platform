@@ -62,6 +62,7 @@ export interface McpReadiness {
   sourceRevision: string | null;
   errors: string[];
   gatewayStatus: string | null;
+  protocolVersion: string | null;
   workflowCount: number | null;
   authMode: string | null;
   writeGateStatus: string | null;
@@ -192,6 +193,7 @@ export function normalizeMcpReadinessPayload(payload: unknown): McpReadiness | n
   return {
     ...evidenceFields(data, readiness),
     gatewayStatus: readString(data.gatewayStatus),
+    protocolVersion: readString(data.protocolVersion) ?? readString(data.protocol_version),
     workflowCount: readNumber(data.workflowCount),
     authMode: readString(data.authMode),
     writeGateStatus: readString(data.writeGateStatus),
@@ -336,7 +338,7 @@ export function ControlTower() {
                 { label: 'Approval Depth', value: mcpUsable ? mcpData?.approvalInboxDepth : null },
                 { label: 'Blocked Calls', value: mcpUsable ? mcpData?.blockedCallCount : null },
                 { label: 'Workflows', value: mcpUsable ? mcpData?.workflowCount : null },
-                { label: 'Protocol', value: mcpUsable ? '2024-11-05' : null },
+                { label: 'Protocol', value: mcpUsable ? mcpData?.protocolVersion : null },
                 { label: 'Avg Latency', value: mcpUsable && mcpData?.averageLatencyMs != null ? `${mcpData.averageLatencyMs}ms` : null },
                 { label: 'Evidence Chain', value: mcpUsable ? (mcpData?.evidenceChainAvailable ? 'available' : 'unavailable') : null },
               ].map(item => (
