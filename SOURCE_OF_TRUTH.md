@@ -22,7 +22,7 @@ the inspected baseline is already on protected `main`. The validator recomputes
 the current-tree metrics from whichever commit is checked out.
 
 > **Candidate measurement (2026-10-11):** The integrated frontier candidate measures
-> 44 route source files, 334 handler declarations, and 246 root example
+> 45 route source files, 337 handler declarations, and 246 root example
 > environment variables. Source counts require a passing validator and do not
 > establish hosted availability or production readiness.
 
@@ -44,8 +44,8 @@ the current-tree metrics from whichever commit is checked out.
 | DB schema files | **197** | Tracked `lib/db/src/schema/**/*.ts` files |
 | DB `pgTable` call sites | **1,067** | Source call sites; not a claim about currently provisioned tables |
 | DB migrations (SQL files) | **149** | Tracked `lib/db/drizzle/*.sql` files; duplicate sequence numbers may exist |
-| API route source files | **44** | Non-test files under `apps/`, `services/`, and `artifacts/api-server/` containing a detected Express route declaration |
-| API handler declarations | **334** | Static non-test HTTP method declarations on `app`, `router`, and named Express Router receivers in the current runtime roots |
+| API route source files | **45** | Non-test files under `apps/`, `services/`, and `artifacts/api-server/` containing a detected Express route declaration |
+| API handler declarations | **337** | Static non-test HTTP method declarations on `app`, `router`, and named Express Router receivers in the current runtime roots |
 | CI workflows | **54** | Permanent tracked `.github/workflows/*.yml` and `*.yaml`, including exact-head screenshot evidence, hosted observability proof, public npm release paths, the frontier receipt-chain gate, and locked Ovis CPU contracts; excludes the retired DCO compatibility workflow |
 | CI workflows | **55** | Permanent tracked `.github/workflows/*.yml` and `*.yaml`, including exact-head screenshot evidence, hosted observability proof, public npm release paths, the frontier receipt-chain gate, and locked Ovis CPU contracts; excludes the retired DCO compatibility workflow |
 | Environment variables (in `.env.example`) | **247** | Lines matching `^[A-Z_]+=` |
