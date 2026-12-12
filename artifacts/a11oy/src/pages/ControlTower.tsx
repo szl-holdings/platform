@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Layout } from '../components/layout';
-import { PageHeader, KpiCard, Card, SectionTitle, ProgressBar } from '../components/ui';
+import { PageHeader, KpiCard, SectionTitle, ProgressBar } from '../components/ui';
 
 type EvidenceState = 'healthy' | 'degraded' | 'unavailable' | 'stale' | 'unknown';
 
