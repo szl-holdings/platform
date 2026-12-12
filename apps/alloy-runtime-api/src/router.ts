@@ -43,6 +43,7 @@ import {
   isProductionRuntime,
   productionRuntimeHoldMiddleware,
 } from './runtime-capabilities.js';
+import { a11oyReadinessRouter } from './routes/a11oy-readiness.js';
 import atelierRouter from './routes/v1/atelier.js';
 import embedRouter from './routes/v1/embed.js';
 import evalsRouter from './routes/v1/evals.js';
@@ -170,6 +171,9 @@ export function createRouter(): Router {
       platformFacts: '/docs redirects to platform-facts.md for full registry details.',
     });
   });
+
+  // Read-only source-bound evidence for the Control Tower. No mutation or positive fallback is possible here.
+  router.use('/api/internal/a11oy', a11oyReadinessRouter);
 
   router.use('/api/a11oy/v1/atelier', apiKeyGuard, productionRuntimeHoldMiddleware, atelierRouter);
   router.use('/v1', apiKeyGuard, productionRuntimeHoldMiddleware);
