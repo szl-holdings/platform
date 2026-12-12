@@ -285,7 +285,7 @@ export function ControlTower() {
           label="CONTROL TOWER"
           title="A11oy Operational Control Tower"
           subtitle="Unified operational cockpit for source-bound readiness, gateway evidence, vertical coverage, proof-chain depth, and storage state."
-          status={overallLabel.toUpperCase()}
+          status={overallLabel === 'healthy' ? 'LIVE' : overallLabel === 'degraded' ? 'WARN' : overallLabel === 'unavailable' ? 'UNAVAILABLE' : 'GATED'}
         />
         <button
           onClick={() => void fetchData()}
