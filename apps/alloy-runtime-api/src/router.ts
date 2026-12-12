@@ -9,6 +9,8 @@
  *   GET  /health
  *   GET  /metrics            — runtime metrics (JSON)
  *   GET  /docs               — API surface summary
+ *   GET  /api/internal/a11oy/readiness       — source-bound Control Tower evidence
+ *   GET  /api/internal/a11oy/mcp/readiness   — MCP gateway evidence boundary
  *
  *   POST   /v1/tasks/plan              — decompose a goal into a workflow plan
  *   POST   /v1/tasks/execute           — dispatch a validated task plan as a run
