@@ -23,7 +23,7 @@ export function evaluateAxes(axes) {
 }
 
 export function gateTransit(input) {
-  const { hash, lambda, axes } = input;
+  const { hash, lambda } = input;
   if (lambda < GATE_THRESHOLD) {
     throw new Error(`Gate rejection: lambda=${lambda} < threshold=${GATE_THRESHOLD}`);
   }

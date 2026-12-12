@@ -129,10 +129,10 @@
   },
   "ci": {
     "workflows": {
-      "count": 54,
+      "count": 55,
       "command": "Count tracked .github/workflows/*.yml and *.yaml files",
-      "computed": "2026-12-03",
-      "note": "Counts the permanent protected-source workflows after the read-only legacy DCO compatibility workflow was retired. The frontier receipt-chain and locked Ovis CPU contract gates remain included. Bumped 48 to 51 on 2026-11-28 for the P0 db-gap workflows (clean-database rebuild, encrypted backup restore drill, hyperdrive data-access gate). The PR commit signature reporting workflow brought the tracked count to 52 on 2026-11-29. The off-account second-copy workflow (db-backup-offsite) and the edge-store backup workflow (edge-store-backup), both off by default, brought the tracked count to 54 on 2026-12-03."
+      "computed": "2026-12-06",
+      "note": "Counts the permanent protected-source workflows after the read-only legacy DCO compatibility workflow was retired. The frontier receipt-chain and locked Ovis CPU contract gates remain included. Bumped 48 to 51 on 2026-11-28 for the P0 db-gap workflows (clean-database rebuild, encrypted backup restore drill, hyperdrive data-access gate). The PR commit signature reporting workflow brought the tracked count to 52 on 2026-11-29. The off-account second-copy workflow (db-backup-offsite) and the edge-store backup workflow (edge-store-backup), both off by default, brought the tracked count to 54 on 2026-12-03. The read-only PR readiness evidence admission workflow raises this to 55 on 2026-12-06."
     }
   },
   "env": {

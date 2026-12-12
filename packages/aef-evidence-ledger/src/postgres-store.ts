@@ -111,9 +111,7 @@ export class PostgresLedgerStore implements LedgerStore {
     const parsedEntries = entries.map((entry) => EvidenceEntrySchema.parse(entry));
     if (parsedEntries.length === 0) return;
     if (parsedEntries.length > LEDGER_MAX_BATCH_SIZE) {
-      throw new Error(
-        `Evidence ledger batches are limited to ${LEDGER_MAX_BATCH_SIZE} entries`,
-      );
+      throw new Error(`Evidence ledger batches are limited to ${LEDGER_MAX_BATCH_SIZE} entries`);
     }
     const client = await this.pool.connect();
     try {
@@ -150,11 +148,15 @@ export class PostgresLedgerStore implements LedgerStore {
       const alreadyPresent = new Set(presentIds.rows.map((row) => String(row.entry_id)));
       const projectedNewEntries = new Map<string, string>();
       for (const parsedEntry of parsedEntries) {
-        if (!alreadyPresent.has(parsedEntry.entryId) && !projectedNewEntries.has(parsedEntry.entryId)) {
+        if (
+          !alreadyPresent.has(parsedEntry.entryId) &&
+          !projectedNewEntries.has(parsedEntry.entryId)
+        ) {
           projectedNewEntries.set(parsedEntry.entryId, parsedEntry.tenantId);
         }
       }
-      const projectedTotal = Number(totalCount.rows[0]?.ledger_count ?? 0) + projectedNewEntries.size;
+      const projectedTotal =
+        Number(totalCount.rows[0]?.ledger_count ?? 0) + projectedNewEntries.size;
       if (projectedTotal > LEDGER_MAX_TOTAL_ROWS) {
         throw new EvidenceLedgerCapacityError(
           'total',
@@ -205,7 +207,15 @@ export class PostgresLedgerStore implements LedgerStore {
            VALUES ($1, $2, $3, $4, $5::jsonb, $6, $7)
            ON CONFLICT (entry_id) DO NOTHING
            RETURNING entry_id`,
-          [sequence, parsedEntry.entryId, parsedEntry.requestId, parsedEntry.tenantId, JSON.stringify(parsedEntry), entryDigest, chainHead],
+          [
+            sequence,
+            parsedEntry.entryId,
+            parsedEntry.requestId,
+            parsedEntry.tenantId,
+            JSON.stringify(parsedEntry),
+            entryDigest,
+            chainHead,
+          ],
         );
         if ((inserted.rowCount ?? 0) === 0) {
           const existing = await client.query(
@@ -240,7 +250,9 @@ export class PostgresLedgerStore implements LedgerStore {
     const { limit = 100, offset = 0 } = options;
     return this.insertOrder
       .map((id) => this.cache.get(id))
-      .filter((entry): entry is EvidenceEntry => entry !== undefined && matchesQuery(entry, options))
+      .filter(
+        (entry): entry is EvidenceEntry => entry !== undefined && matchesQuery(entry, options),
+      )
       .slice(offset, offset + limit);
   }
 
@@ -340,8 +352,14 @@ export class PostgresLedgerStore implements LedgerStore {
           const entryDigest = digestEntry(parsed);
           const storedDigest = String(row.entry_sha256 ?? '');
           const storedPrevious = row.previous_sha256 == null ? null : String(row.previous_sha256);
-          if (parsed.entryId !== String(row.entry_id) || entryDigest !== storedDigest || storedPrevious !== previousDigest) {
-            throw new Error(`AEF evidence ledger digest chain verification failed at sequence ${expectedSequence}`);
+          if (
+            parsed.entryId !== String(row.entry_id) ||
+            entryDigest !== storedDigest ||
+            storedPrevious !== previousDigest
+          ) {
+            throw new Error(
+              `AEF evidence ledger digest chain verification failed at sequence ${expectedSequence}`,
+            );
           }
           if (verifiedEntries.length === LEDGER_CACHE_LIMIT) verifiedEntries.shift();
           verifiedEntries.push(parsed);
@@ -360,7 +378,13 @@ export class PostgresLedgerStore implements LedgerStore {
         `INSERT INTO aef_evidence_ledger
            (ledger_sequence, entry_id, request_id, tenant_id, entry_json, entry_sha256, previous_sha256)
          VALUES ($1, $2, $3, $4, '{}'::jsonb, $5, NULL)`,
-        [Number(nextSequence.rows[0]?.next_sequence ?? 1), `aef-ledger-probe-${randomUUID()}`, 'aef-ledger-probe', 'aef-ledger-probe', '0'.repeat(64)],
+        [
+          Number(nextSequence.rows[0]?.next_sequence ?? 1),
+          `aef-ledger-probe-${randomUUID()}`,
+          'aef-ledger-probe',
+          'aef-ledger-probe',
+          '0'.repeat(64),
+        ],
       );
       await client.query('ROLLBACK');
       this.cache.clear();
@@ -381,7 +405,9 @@ export class PostgresLedgerStore implements LedgerStore {
   }
 }
 
-export function createPostgresLedgerStore(connectionString = process.env.DATABASE_URL): PostgresLedgerStore {
+export function createPostgresLedgerStore(
+  connectionString = process.env.DATABASE_URL,
+): PostgresLedgerStore {
   if (!connectionString?.trim()) {
     throw new Error('DATABASE_URL is required for the production AEF evidence ledger');
   }

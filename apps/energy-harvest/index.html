@@ -103,8 +103,8 @@ function feedCard(title, src, live, bodyHtml){
 async function load(){
   const r = document.getElementById('refresh');
   try{
-    const res = await fetch(API + "/posture", {cache:"no-store"});
-    if(!res.ok) throw new Error("HTTP "+res.status);
+    const res = await fetch(`${API}/posture`, {cache:"no-store"});
+    if(!res.ok) throw new Error(`HTTP ${res.status}`);
     const d = await res.json();
     const p = POSTURE[d.grid_price_posture] || POSTURE.unknown;
     document.getElementById('dot').style.background = p.color;

@@ -2,7 +2,8 @@ import { z } from 'zod';
 import { TenantIdSchema } from './tenant.js';
 
 export const MetadataFilterSchema = z.record(
-  z.string(), z.union([z.string(), z.number(), z.boolean(), z.array(z.string())]),
+  z.string(),
+  z.union([z.string(), z.number(), z.boolean(), z.array(z.string())]),
 );
 export type MetadataFilter = z.infer<typeof MetadataFilterSchema>;
 

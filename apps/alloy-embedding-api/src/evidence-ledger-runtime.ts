@@ -43,11 +43,12 @@ export function resolveEvidenceLedgerRuntimeAdmission(
     backend: durable ? 'postgres' : 'in-memory',
     durable,
     tamperEvident: durable,
-    detail: production && !durable
-      ? 'Production evidence writes are held until a durable tamper-evident ledger exists'
-      : durable
-        ? 'Postgres evidence ledger is initialized and probed'
-        : 'Development-only process-local evidence ledger',
+    detail:
+      production && !durable
+        ? 'Production evidence writes are held until a durable tamper-evident ledger exists'
+        : durable
+          ? 'Postgres evidence ledger is initialized and probed'
+          : 'Development-only process-local evidence ledger',
     blockers: durable ? [] : EVIDENCE_LEDGER_BLOCKERS,
   };
 }

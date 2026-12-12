@@ -26,8 +26,6 @@ import * as path from "path";
 import { describe, it, expect } from "vitest";
 import {
   th6DpiSoundnessCheck,
-  assertDpiSoundness,
-  shannonEntropyFromCounts,
   type PipelineStage,
 } from "../src/pipeline/dpi_soundness";
 

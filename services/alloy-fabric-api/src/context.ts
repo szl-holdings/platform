@@ -43,7 +43,7 @@ export function adminRegisterTenant(tenantId: string): void {
  * Deterministic unit-length vector for seeding — same algorithm as the CPU embed backend.
  */
 function seedVector(text: string, dims: number): number[] {
-  const v = new Array<number>(dims).fill(0);
+  const v = Array.from({ length: dims }, () => 0);
   for (let i = 0; i < text.length && i < dims; i++) {
     v[i % dims] = (v[i % dims]! + text.charCodeAt(i)) / 255;
   }

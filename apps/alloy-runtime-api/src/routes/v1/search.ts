@@ -123,8 +123,7 @@ router.post('/hybrid', (req: Request, res: Response): void => {
       run.state ?? '',
       ...(Array.isArray(run.steps)
         ? run.steps
-            .map((s) => [String(s.name ?? ''), String(s.state ?? '')])
-            .flat()
+            .flatMap((s) => [String(s.name ?? ''), String(s.state ?? '')])
         : []),
     ];
     // Include any string-valued metadata fields for richer matching

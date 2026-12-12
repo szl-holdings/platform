@@ -83,6 +83,7 @@ separately recorded measurement dates.
 | API route source files | 44 | Non-test files with detected Express route declarations across current runtime roots |
 | API handler declarations | 334 | Static non-test method declarations on `app`, `router`, and named Express Router receivers |
 | CI workflows | 54 | Permanent workflows including exact-head screenshot evidence, hosted observability proof, public npm release paths, the frontier receipt-chain gate, and locked Ovis CPU contracts; excludes the retired DCO compatibility workflow |
+| CI workflows | 55 | Permanent workflows including exact-head screenshot evidence, hosted observability proof, public npm release paths, the frontier receipt-chain gate, and locked Ovis CPU contracts; excludes the retired DCO compatibility workflow |
 | Environment variables (in `.env.example`) | 247 | Lines matching `^[A-Z_]+=` |
 
 ---

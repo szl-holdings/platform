@@ -47,7 +47,11 @@ openaiCompatRouter.post('/v1/openai/embeddings', (async (req: Request, res: Resp
     profile = getProfile(req.profileId);
   } catch (error) {
     res.status(400).json({
-      error: { message: 'Profile not found', type: 'invalid_request_error', code: 'profile_not_found' },
+      error: {
+        message: 'Profile not found',
+        type: 'invalid_request_error',
+        code: 'profile_not_found',
+      },
       detail: String(error),
     });
     return;
