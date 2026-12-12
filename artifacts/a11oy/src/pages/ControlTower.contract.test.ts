@@ -61,6 +61,22 @@ describe('Control Tower source-bound readiness contract', () => {
     });
   });
 
+  it('keeps protocol metadata source-bound', () => {
+    const result = normalizeMcpReadinessPayload({
+      ok: true,
+      data: {
+        status: 'healthy',
+        observedAt: '2026-12-11T23:00:00Z',
+        serviceRevision: 'service-sha',
+        sourceRevision: 'source-sha',
+        protocolVersion: '2025-11-25',
+        readiness: { score: 96, label: 'ready', notes: [] },
+      },
+    });
+
+    expect(result?.protocolVersion).toBe('2025-11-25');
+  });
+
   it('rejects an unsuccessful envelope', () => {
     expect(normalizeReadinessPayload({ ok: false, error: 'upstream unavailable' })).toBeNull();
     expect(normalizeMcpReadinessPayload({ ok: false, error: 'upstream unavailable' })).toBeNull();
