@@ -3,9 +3,13 @@
 
 GREEN requires an observed inventory, a default-branch head, required workflow
 files and successful runs at that exact head, a readable SECURITY.md with a
-contact, and cryptographically verified release signatures. This executor does
-not download release assets or run cosign, so signature presence is UNVERIFIED
-and cannot satisfy that final gate. The Khipu receipt is a separate signature.
+contact, and cryptographically verified release signatures. Release assets of
+the latest release are downloaded and verified with keyless cosign verify-blob,
+pinned to the repository's own GitHub Actions OIDC identity; VERIFIED is
+emitted only on cryptographic success (fail-closed). Archived repositories are
+excluded from the inventory and recorded as archived_excluded, because GitHub
+cannot run workflow controls on archived repositories. The Khipu receipt is a
+separate signature.
 """
 from __future__ import annotations
 
@@ -17,6 +21,7 @@ import os
 import re
 import subprocess
 import sys
+import tempfile
 from datetime import datetime, timedelta, timezone
 from urllib.parse import quote
 
@@ -48,6 +53,17 @@ RUN_MAX_AGE = timedelta(days=30)
 RUN_FUTURE_TOLERANCE = timedelta(minutes=5)
 RUN_TIMESTAMP = re.compile(r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})$")
 _RATE_LIMITED = False
+# Keyless release verification: assets are downloaded from the latest public
+# release and verified with cosign verify-blob against the repository's own
+# GitHub Actions OIDC identity. Asset presence alone is never verification;
+# every unavailable or non-zero outcome stays fail-closed.
+COSIGN_BINARY = "cosign"
+COSIGN_TIMEOUT_SECONDS = 30
+ASSET_TIMEOUT_SECONDS = 30
+ASSET_MAX_BYTES = 16 * 1024 * 1024
+COSIGN_OIDC_ISSUER = "https://token.actions.githubusercontent.com"
+COSIGN_IDENTITY_PREFIX = "^https://github[.]com/"
+COSIGN_IDENTITY_SUFFIX = "/[.]github/workflows/[A-Za-z0-9._-]+@refs/(heads/main|tags/[^@]+)$"
 
 
 def _is_rate_limit(message: str) -> bool:
@@ -92,7 +108,7 @@ def list_repos() -> dict:
     try:
         p = subprocess.run(
             ["gh", "repo", "list", "szl-holdings", "--visibility", "public",
-             "--limit", str(INVENTORY_LIMIT), "--json", "nameWithOwner"],
+             "--limit", str(INVENTORY_LIMIT), "--json", "nameWithOwner,isArchived"],
             capture_output=True, text=True, env=env, timeout=60,
         )
     except (OSError, subprocess.TimeoutExpired):
@@ -114,7 +130,16 @@ def list_repos() -> dict:
             return {"status": "EMPTY_OR_INVALID", "repos": []}
         if len(set(names)) != len(names):
             return {"status": "EMPTY_OR_INVALID", "repos": []}
-        return {"status": "OBSERVED", "repos": sorted(names)}
+        # Archived repositories can never run workflow controls (GitHub freezes
+        # Actions for archived repositories), so they are excluded from the
+        # scanned inventory and reported separately instead of staying
+        # structurally RED forever. Rows without an archive flag stay included.
+        archived = sorted({row["nameWithOwner"] for row in rows
+                            if row.get("isArchived") is True})
+        active = sorted(name for name in names if name not in archived)
+        if not active:
+            return {"status": "EMPTY_OR_INVALID", "repos": []}
+        return {"status": "OBSERVED", "repos": active, "archived": archived}
     except (KeyError, TypeError, ValueError):
         return {"status": "EMPTY_OR_INVALID", "repos": []}
 
@@ -391,6 +416,49 @@ def security_md(repo: str, head_sha: str) -> dict:
             "mentions_stale_doctrine": stale}
 
 
+def _download_asset(repo: str, asset_id: int, dest: str) -> bool:
+    # Download one public release asset. Any failure is unavailable evidence.
+    env = dict(os.environ, GH_HOST="github.com")
+    try:
+        p = subprocess.run(
+            ["gh", "api", f"repos/{repo}/releases/assets/{asset_id}",
+             "-H", "Accept: application/octet-stream"],
+            capture_output=True, env=env, timeout=ASSET_TIMEOUT_SECONDS,
+        )
+    except (OSError, subprocess.TimeoutExpired):
+        return False
+    if p.returncode != 0 or not p.stdout or len(p.stdout) > ASSET_MAX_BYTES:
+        return False
+    try:
+        with open(dest, "wb") as handle:
+            handle.write(p.stdout)
+    except OSError:
+        return False
+    return True
+
+
+def _cosign_identity_regexp(repo: str) -> str:
+    # Keyless identity: this repository's own GitHub Actions workflows, on the
+    # default branch or a tag. No other signer can satisfy verification.
+    return COSIGN_IDENTITY_PREFIX + re.escape(repo) + COSIGN_IDENTITY_SUFFIX
+
+
+def _cosign_verify_blob(repo: str, blob: str, sig: str, cert: str) -> int | None:
+    # None means cosign itself was unavailable (fail-closed, never optimistic).
+    command = [COSIGN_BINARY, "verify-blob",
+               "--certificate", cert,
+               "--certificate-identity-regexp", _cosign_identity_regexp(repo),
+               "--certificate-oidc-issuer", COSIGN_OIDC_ISSUER,
+               "--signature", sig,
+               blob]
+    try:
+        p = subprocess.run(command, capture_output=True, text=True,
+                           timeout=COSIGN_TIMEOUT_SECONDS)
+    except (OSError, subprocess.TimeoutExpired):
+        return None
+    return p.returncode
+
+
 def cosign_latest(repo: str) -> dict:
     rc, out = gh(f"repos/{repo}/releases/latest")
     if rc != 0:
@@ -403,15 +471,58 @@ def cosign_latest(repo: str) -> dict:
             raise ValueError("invalid release")
         if not isinstance(rel.get("assets"), list):
             raise ValueError("invalid release assets")
-        assets = [a["name"] for a in rel["assets"] if isinstance(a, dict)
-                  and isinstance(a.get("name"), str)]
+        names = sorted({a["name"] for a in rel["assets"] if isinstance(a, dict)
+                        and isinstance(a.get("name"), str)})
+        asset_ids = {a["name"]: a["id"] for a in rel["assets"] if isinstance(a, dict)
+                     and isinstance(a.get("name"), str)
+                     and type(a.get("id")) is int and a["id"] > 0}
     except (KeyError, TypeError, ValueError):
         return {"status": "INVALID_RESPONSE", "release": None, "verified": None}
-    has_sig = any(a.endswith(".sig") for a in assets)
-    has_crt = any(a.endswith(".crt") or a.endswith(".pem") for a in assets)
-    status = "MISSING_SIGNATURE" if not has_sig else "MISSING_CERTIFICATE" if not has_crt else "UNVERIFIED"
-    return {"status": status, "release": True, "tag": rel["tag_name"],
-            "has_cosign_sig": has_sig, "has_cert": has_crt, "verified": None}
+    has_sig = any(a.endswith(".sig") for a in names)
+    has_crt = any(a.endswith(".crt") or a.endswith(".pem") for a in names)
+    if not has_sig:
+        return {"status": "MISSING_SIGNATURE", "release": True, "tag": rel["tag_name"],
+                "has_cosign_sig": False, "has_cert": has_crt, "verified": None}
+    triple = None
+    for sig_name in [a for a in names if a.endswith(".sig")]:
+        base = sig_name[:-4]
+        if base not in names:
+            continue
+        cert_name = base + ".crt" if base + ".crt" in names else (
+            base + ".pem" if base + ".pem" in names else None)
+        if cert_name:
+            triple = (base, sig_name, cert_name)
+            break
+    if triple is None:
+        status = "MISSING_CERTIFICATE" if not has_crt else "MISSING_BLOB"
+        return {"status": status, "release": True, "tag": rel["tag_name"],
+                "has_cosign_sig": True, "has_cert": has_crt, "verified": None}
+    base, sig_name, cert_name = triple
+    result = {"status": "UNVERIFIED", "release": True, "tag": rel["tag_name"],
+              "has_cosign_sig": True, "has_cert": True, "signed_blob": base,
+              "signature_asset": sig_name, "certificate_asset": cert_name,
+              "verified": None}
+    with tempfile.TemporaryDirectory(prefix="readiness-cosign-") as work:
+        paths = {}
+        for label, asset_name in (("blob", base), ("sig", sig_name), ("cert", cert_name)):
+            if asset_ids.get(asset_name) is None:
+                result["status"] = "DOWNLOAD_FAILED"
+                return result
+            dest = os.path.join(work, label + ".asset")
+            if not _download_asset(repo, asset_ids[asset_name], dest):
+                result["status"] = "DOWNLOAD_FAILED"
+                return result
+            paths[label] = dest
+        code = _cosign_verify_blob(repo, paths["blob"], paths["sig"], paths["cert"])
+        if code is None:
+            result["status"] = "COSIGN_UNAVAILABLE"
+        elif code == 0:
+            result["status"] = "VERIFIED"
+            result["verified"] = True
+        else:
+            result["status"] = "SIGNATURE_INVALID"
+            result["verified"] = False
+    return result
 
 
 def repo_verdict(head: dict, wf: dict, sec: dict, cs: dict) -> tuple[str, list[str]]:
@@ -437,7 +548,8 @@ def repo_verdict(head: dict, wf: dict, sec: dict, cs: dict) -> tuple[str, list[s
             red = True
     if cs.get("status") != "VERIFIED" or cs.get("verified") is not True:
         missing.append(f"cosign:{cs.get('status', 'UNVERIFIED')}")
-        red = red or cs.get("status") in ("MISSING_SIGNATURE", "MISSING_CERTIFICATE")
+        red = red or cs.get("status") in ("MISSING_SIGNATURE", "MISSING_CERTIFICATE",
+                                          "MISSING_BLOB", "SIGNATURE_INVALID")
     return ("RED" if red else "AMBER" if missing else "GREEN"), missing
 
 
@@ -477,7 +589,9 @@ def main() -> int:
         meta_verdict = "AMBER"
     else:
         meta_verdict = "GREEN"
-    payload = {"inventory": {"status": inventory["status"]}, "repo_count": len(report),
+    payload = {"inventory": {"status": inventory["status"]},
+               "archived_excluded": inventory.get("archived", []),
+               "repo_count": len(report),
                "repos": report, "meta_verdict": meta_verdict,
                "overall_verdict": "HOLD" if meta_verdict == "AMBER" else meta_verdict}
     emitted = khipu.emit(AGENT, payload)
