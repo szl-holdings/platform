@@ -5,7 +5,7 @@
  * manufacture readiness scores, vertical counts, gateway health, or proof
  * claims when the backing source is absent.
  */
-import { Router } from 'express';
+import { Router, type IRouter } from 'express';
 import { buildHealthReport, buildReadinessReport } from '../health.js';
 import { isProductionRuntime } from '../runtime-capabilities.js';
 
@@ -114,7 +114,7 @@ export function buildA11oyMcpReadinessPayload(now: Date = new Date()) {
   };
 }
 
-export const a11oyReadinessRouter = Router();
+export const a11oyReadinessRouter: IRouter = Router();
 
 a11oyReadinessRouter.get('/readiness', (_req, res) => {
   return res.json(buildA11oyReadinessPayload());
