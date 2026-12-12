@@ -6,8 +6,8 @@
  * claims when the backing source is absent.
  */
 import { Router } from 'express';
-import { buildHealthReport, buildReadinessReport } from '../../health.js';
-import { isProductionRuntime } from '../../runtime-capabilities.js';
+import { buildHealthReport, buildReadinessReport } from '../health.js';
+import { isProductionRuntime } from '../runtime-capabilities.js';
 
 export type EvidenceState = 'healthy' | 'degraded' | 'unavailable' | 'stale' | 'unknown';
 
