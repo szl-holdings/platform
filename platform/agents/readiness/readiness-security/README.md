@@ -64,20 +64,24 @@ The agent emits one Khipu receipt; it does not modify the observed repositories.
 3. `SECURITY.md` is read at the same SHA. It needs an email contact or direct
    private-advisory URL and must not carry a stale Doctrine version marker.
    This check does not validate a policy review date.
-4. The latest release metadata is inspected for `.sig` and `.crt`/`.pem`
-   assets. **Asset presence is not cryptographic verification.** This executor
-   does not download release assets or run `cosign verify-blob`; it reports
-   `cosign.status=UNVERIFIED` and `verified=null` when both file types exist.
-   A release cannot satisfy GREEN until a separate, source-bound verifier is
-   implemented and observed.
+4. The latest release is verified cryptographically. The executor downloads a
+   signed blob, its `.sig` signature and its `.crt`/`.pem` certificate from the
+   release assets and runs keyless `cosign verify-blob`, pinned to this
+   repository's own GitHub Actions OIDC identity (workflow on main or a tag).
+   `cosign.status=VERIFIED` with `verified=true` is emitted only when cosign
+   exits zero; any other outcome (SIGNATURE_INVALID, DOWNLOAD_FAILED,
+   COSIGN_UNAVAILABLE, or an incomplete asset triple) is fail-closed and cannot
+   satisfy GREEN. Asset presence alone is never verification.
 
 A GitHub 403 rate-limit response or HTTP 429 trips a circuit. The remaining
 repositories are marked `NOT_ATTEMPTED_RATE_LIMIT` without more GitHub calls.
 
 ## Verdict and receipt contract
 
-The receipt payload has `inventory.status`, `repo_count`, `repos[]`,
-`meta_verdict`, and `overall_verdict`. Each repo contains the observed `head`,
+The receipt payload has `inventory.status`, `archived_excluded`,
+`repo_count`, `repos[]`, `meta_verdict`, and `overall_verdict`. Archived
+public repositories are excluded from `repos[]` (GitHub cannot run Actions
+there) and listed under `archived_excluded`. Each repo contains the observed `head`,
 `workflows` (including per-control statuses and matched run IDs),
 `security_md`, `cosign`, `missing_controls`, `verdict`, and `evidence_state`.
 
@@ -85,13 +89,13 @@ The receipt payload has `inventory.status`, `repo_count`, `repos[]`,
 |---|---|
 | `RED` | An observed required control is missing or failing, such as a missing workflow, failed exact-head run, missing SECURITY contact, or missing release signature asset. |
 | `HOLD` | Required evidence is unavailable or unverified, including GitHub read failure, rate limit, absent current-head run, no release, or unverified cosign. |
-| `GREEN` | Every listed control has affirmative evidence at the observed head and release signatures are cryptographically verified. The current release-metadata-only cosign check cannot establish this state. |
+| `GREEN` | Every listed control has affirmative evidence at the observed head and release signatures are cryptographically verified with `cosign verify-blob` against the repository's GitHub Actions identity. |
 
 For the existing dashboard, `meta_verdict` and per-repo `verdict` encode `HOLD`
 as `AMBER`; `overall_verdict` and per-repo `evidence_state` retain the literal
 `HOLD`. `missing_controls` carries exact reason codes such as
 `workflow:sbom:WRONG_HEAD_RUN`, `SECURITY.md:NO_CONTACT`, and
-`cosign:UNVERIFIED`. A successful run of this agent means collection and
+`cosign:SIGNATURE_INVALID`. A successful run of this agent means collection and
 receipt publication completed; it does not mean the estate is GREEN.
 
 `khipu.emit` prints a DSSE-style envelope with the Doctrine v11 `749/14/163`

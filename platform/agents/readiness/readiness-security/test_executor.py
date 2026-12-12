@@ -6,6 +6,7 @@ import base64
 import importlib.util
 import json
 import pathlib
+import re
 import subprocess
 import unittest
 from datetime import datetime, timezone
@@ -391,15 +392,103 @@ class SecurityReadinessTest(unittest.TestCase):
                     observed = security.security_md(REPO, HEAD)
                 self.assertTrue(observed["mentions_stale_doctrine"])
 
-    def test_cosign_asset_presence_is_not_signature_verification(self) -> None:
-        response = json.dumps({"tag_name": "v1", "assets": [
-            {"name": "release.tar.gz"}, {"name": "release.tar.gz.sig"},
-            {"name": "release.tar.gz.crt"},
-        ]})
-        with patch.object(security, "gh", return_value=(0, response)):
+    def release_response(self, assets: list[dict]) -> str:
+        return json.dumps({"tag_name": "v1", "assets": assets})
+
+    def test_cosign_verifies_downloaded_triple_only_on_cosign_success(self) -> None:
+        assets = [{"name": "release-manifest.json", "id": 10},
+                  {"name": "release-manifest.json.sig", "id": 11},
+                  {"name": "release-manifest.json.crt", "id": 12}]
+        with patch.object(security, "gh",
+                          return_value=(0, self.release_response(assets))),                 patch.object(security, "_download_asset", return_value=True) as fetch,                 patch.object(security, "_cosign_verify_blob", return_value=0) as verify:
             observed = security.cosign_latest(REPO)
-        self.assertEqual(observed["status"], "UNVERIFIED")
+        self.assertEqual(observed["status"], "VERIFIED")
+        self.assertIs(observed["verified"], True)
+        self.assertEqual(observed["signed_blob"], "release-manifest.json")
+        self.assertEqual(len(fetch.call_args_list), 3)
+        self.assertEqual(verify.call_args.args[0], REPO)
+
+    def test_cosign_identity_regexp_pins_this_repo_workflows_only(self) -> None:
+        pattern = security._cosign_identity_regexp(REPO)
+        good = f"https://github.com/{REPO}/.github/workflows/release.yml"
+        self.assertIsNotNone(re.fullmatch(pattern, good + "@refs/heads/main"))
+        self.assertIsNotNone(re.fullmatch(pattern, good + "@refs/tags/v1"))
+        self.assertIsNone(re.fullmatch(pattern, good + "@refs/heads/dev"))
+        self.assertIsNone(re.fullmatch(pattern, good + "@refs/pull/1/merge"))
+        other = "https://github.com/szl-holdings/other/.github/workflows/x.yml@refs/heads/main"
+        self.assertIsNone(re.fullmatch(pattern, other))
+        outside = f"https://github.com/{REPO}/scripts/release.yml@refs/heads/main"
+        self.assertIsNone(re.fullmatch(pattern, outside))
+
+    def test_cosign_signature_invalid_is_red(self) -> None:
+        assets = [{"name": "blob.bin", "id": 1}, {"name": "blob.bin.sig", "id": 2},
+                  {"name": "blob.bin.crt", "id": 3}]
+        with patch.object(security, "gh",
+                          return_value=(0, self.release_response(assets))),                 patch.object(security, "_download_asset", return_value=True),                 patch.object(security, "_cosign_verify_blob", return_value=1):
+            observed = security.cosign_latest(REPO)
+        self.assertEqual(observed["status"], "SIGNATURE_INVALID")
+        self.assertIs(observed["verified"], False)
+        verdict, reasons = security.repo_verdict(
+            {"status": "OBSERVED"}, {"controls": {}},
+            {"status": "OBSERVED", "has_contact": True}, observed)
+        self.assertEqual(verdict, "RED")
+        self.assertIn("cosign:SIGNATURE_INVALID", reasons)
+
+    def test_cosign_unavailable_or_download_failure_is_hold_not_green(self) -> None:
+        assets = [{"name": "blob.bin", "id": 1}, {"name": "blob.bin.sig", "id": 2},
+                  {"name": "blob.bin.pem", "id": 3}]
+        with patch.object(security, "gh",
+                          return_value=(0, self.release_response(assets))),                 patch.object(security, "_download_asset", return_value=True),                 patch.object(security, "_cosign_verify_blob", return_value=None):
+            observed = security.cosign_latest(REPO)
+        self.assertEqual(observed["status"], "COSIGN_UNAVAILABLE")
         self.assertIsNone(observed["verified"])
+        with patch.object(security, "gh",
+                          return_value=(0, self.release_response(assets))),                 patch.object(security, "_download_asset", return_value=False):
+            observed = security.cosign_latest(REPO)
+        self.assertEqual(observed["status"], "DOWNLOAD_FAILED")
+        self.assertIsNone(observed["verified"])
+
+    def test_cosign_incomplete_asset_triples_are_red(self) -> None:
+        for assets, status in (
+            ([{"name": "blob.bin", "id": 1}], "MISSING_SIGNATURE"),
+            ([{"name": "blob.bin", "id": 1}, {"name": "blob.bin.sig", "id": 2}],
+             "MISSING_CERTIFICATE"),
+            ([{"name": "blob.bin.sig", "id": 2}, {"name": "blob.bin.crt", "id": 3}],
+             "MISSING_BLOB"),
+        ):
+            with self.subTest(status=status), patch.object(
+                    security, "gh", return_value=(0, self.release_response(assets))):
+                observed = security.cosign_latest(REPO)
+            self.assertEqual(observed["status"], status)
+            self.assertIsNone(observed["verified"])
+
+    def test_archived_repos_are_excluded_and_reported(self) -> None:
+        rows = json.dumps([
+            {"nameWithOwner": "szl-holdings/active", "isArchived": False},
+            {"nameWithOwner": "szl-holdings/frozen", "isArchived": True},
+            {"nameWithOwner": "szl-holdings/legacy"},
+        ])
+        ok = subprocess.CompletedProcess(args=[], returncode=0, stdout=rows, stderr="")
+        with patch.object(security.subprocess, "run", return_value=ok):
+            result = security.list_repos()
+        self.assertEqual(result["status"], "OBSERVED")
+        self.assertEqual(result["repos"], ["szl-holdings/active", "szl-holdings/legacy"])
+        self.assertEqual(result["archived"], ["szl-holdings/frozen"])
+
+    def test_inventory_of_only_archived_repos_is_unavailable(self) -> None:
+        rows = json.dumps([{"nameWithOwner": "szl-holdings/frozen", "isArchived": True}])
+        ok = subprocess.CompletedProcess(args=[], returncode=0, stdout=rows, stderr="")
+        with patch.object(security.subprocess, "run", return_value=ok):
+            self.assertEqual(security.list_repos()["status"], "EMPTY_OR_INVALID")
+
+    def test_archived_exclusion_is_recorded_in_receipt_payload(self) -> None:
+        listed = {"status": "OBSERVED", "repos": [], "archived": ["szl-holdings/frozen"]}
+        with patch.object(security, "list_repos", return_value=listed),                 patch.object(security.khipu, "emit",
+                             return_value={"receipt": {"signed": True}}) as emit:
+            self.assertEqual(security.main(), 0)
+        payload = emit.call_args.args[1]
+        self.assertEqual(payload["archived_excluded"], ["szl-holdings/frozen"])
+        self.assertEqual(payload["inventory"], {"status": "OBSERVED"})
 
     def test_green_requires_every_bound_control_and_verified_release(self) -> None:
         workflows = {

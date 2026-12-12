@@ -27,7 +27,7 @@ jobs:
   run:
     name: READINESS-SECURITY
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 30
     permissions:
       contents: read
       actions: write
@@ -46,6 +46,12 @@ jobs:
         uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.12"
+
+      - name: Install cosign (pinned release)
+        if: github.event_name != 'pull_request'
+        uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
+        with:
+          cosign-release: v3.1.6
 
       - name: Verify the fleet publish contract (stdlib, offline)
         run: python -m unittest discover -s platform/agents/readiness/_lib -p "test_*.py"
