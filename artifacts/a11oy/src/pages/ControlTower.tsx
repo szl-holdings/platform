@@ -214,11 +214,11 @@ function isUsable(data: { status: EvidenceState } | null): boolean {
 }
 
 function displayValue(value: unknown): string {
-  return value === null || value === undefined || value === '' ? '—' : String(value);
+  return value === null || value === undefined || value === '' ? '--' : String(value);
 }
 
 function displayPercent(value: number | null): string {
-  return value === null ? '—' : `${value}%`;
+  return value === null ? '--' : `${value}%`;
 }
 
 const API_BASE = `${typeof window !== 'undefined' ? window.location.origin : ''}${import.meta.env.BASE_URL ?? '/a11oy/'}`.replace(/\/a11oy\/?$/, '/api');
