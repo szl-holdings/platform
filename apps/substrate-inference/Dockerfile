@@ -1,5 +1,5 @@
 # ─── Stage 1: dependency builder ────────────────────────────────────────────
-FROM nvidia/cuda:13.5.0-cudnn-devel-ubuntu22.04@sha256:b778b5662161b019399ba132c0c83ae80f868d1702c554a7b352f95573705b24 AS builder
+FROM nvidia/cuda:13.5.1-cudnn-devel-ubuntu22.04@sha256:5f2ffab7f1b694a708d35fbb6c967e9b54dc9c3e150a53ffbc9caf0a68afcb30 AS builder
 
 ENV DEBIAN_FRONTEND=noninteractive \
     PYTHONUNBUFFERED=1 \
@@ -91,7 +91,7 @@ LABEL org.opencontainers.image.title="substrate-inference-cpu-stub" \
 CMD ["python", "-m", "src.main"]
 
 # ─── Stage 2: slim GPU runtime ────────────────────────────────────────────
-FROM nvidia/cuda:13.5.0-cudnn-runtime-ubuntu22.04@sha256:8df33cb4249bd3ad8db1a7ac60b32aa023bb048dd0718f596dcf75fce0fb6675 AS runtime
+FROM nvidia/cuda:13.5.1-cudnn-runtime-ubuntu22.04@sha256:666aacbb09c8c04def4fd59def15d032328415337170351e1d39f505aeb65d12 AS runtime
 
 ENV DEBIAN_FRONTEND=noninteractive \
     PYTHONUNBUFFERED=1 \
