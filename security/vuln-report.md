@@ -1,6 +1,6 @@
 # Dependency Vulnerability Report
 
-**Generated:** 2026-12-06T05:36:54.618Z
+**Generated:** 2026-12-15T05:22:16.674Z
 **Policy:** unmitigated High/Critical advisories block; exact local patches must be registered, digest-bound, behavior-tested, and unexpired; Moderate/Low remain reported
 **Command:** `pnpm audit --json --audit-level=high`
 **Expected package manager:** `pnpm@10.26.1`
@@ -62,7 +62,7 @@ PASS — no parsed High/Critical advisory.
 | `tinyglobby>picomatch` | `4.0.4` |
 | `@tootallnate/once` | `3.0.1` |
 | `@esbuild-kit/core-utils>esbuild` | `0.28.1` |
-| `protobufjs` | `7.6.5` |
+| `protobufjs` | `7.6.6` |
 | `protocol-buffers-schema` | `^3.6.1` |
 | `proxy-addr` | `2.0.8` |
 | `@xmldom/xmldom` | `^0.9.12` |
