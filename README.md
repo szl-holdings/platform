@@ -45,6 +45,10 @@
 > production operation remain unverified. See the
 > [current prepublication audit](audit/SZL_ESTATE_PREPUBLISH_AUDIT_2026-10-05.md).
 
+## Scope and data boundary
+
+The excerpt states no clinical or data-acceptance boundary. Non-clinical status, patient data and PHI handling, and synthetic-only operation are UNKNOWN.
+
 ## What this is
 
 This is the SZL Holdings platform monorepo — a TypeScript/pnpm workspace containing the **a11oy** Command Center, the governed-inference runtime, domain verticals, and all shared infrastructure.
@@ -104,6 +108,13 @@ availability:
 ## Quick start
 
 Requires Node.js 24 or newer. The activation helper resolves pnpm 10.26.1 exactly.
+
+## What this is NOT
+
+- The repository does not establish that every current route or deployment enforces the complete governed path.
+- Some local fallback envelopes are placeholders rather than cryptographic signatures.
+- Current local hardening commits are not a deployment receipt.
+- GitHub settings, live Hugging Face completeness, end-to-end signing, substrate adapters, and production operation remain unverified.
 
 ```bash
 source scripts/activate-pnpm.sh
