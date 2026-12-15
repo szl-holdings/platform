@@ -4,7 +4,9 @@ name: Platform DB backup staleness
 # Fails (and opens or updates one issue) when either:
 #   - the latest successful db-backup.yml run is older than 26 h, or
 #   - the newest object under platform/ in the private R2 backup bucket is older than 26 h.
-# Read-only: uses the existing R2_BACKUP_* secrets and R2_ACCOUNT_ID / PLATFORM_BACKUP_BUCKET vars.
+# Read-only: uses a separate bucket-scoped read/list credential (secrets R2_BACKUP_READ_ACCESS_KEY_ID /
+# R2_BACKUP_READ_SECRET_ACCESS_KEY, R2 Object Read on the backup bucket) so the upload token can stay
+# write-only, plus the R2_ACCOUNT_ID / PLATFORM_BACKUP_BUCKET vars.
 # Inert unless PLATFORM_BACKUP_ENABLED == 'true'. Targets: docs/internal/data/backup-restore-and-archival.md
 
 on:
@@ -34,8 +36,8 @@ jobs:
       GH_TOKEN: ${{ github.token }}
       REPO: ${{ github.repository }}
       BUCKET: ${{ vars.PLATFORM_BACKUP_BUCKET }}
-      AWS_ACCESS_KEY_ID: ${{ secrets.R2_BACKUP_ACCESS_KEY_ID }}
-      AWS_SECRET_ACCESS_KEY: ${{ secrets.R2_BACKUP_SECRET_ACCESS_KEY }}
+      AWS_ACCESS_KEY_ID: ${{ secrets.R2_BACKUP_READ_ACCESS_KEY_ID }}
+      AWS_SECRET_ACCESS_KEY: ${{ secrets.R2_BACKUP_READ_SECRET_ACCESS_KEY }}
       AWS_DEFAULT_REGION: auto
       ENDPOINT: https://${{ vars.R2_ACCOUNT_ID }}.r2.cloudflarestorage.com
     steps:
@@ -51,9 +53,14 @@ jobs:
             echo "latest successful db-backup.yml run: $run_at (${run_age}s old)" | tee -a "$GITHUB_STEP_SUMMARY"
             [ "$run_age" -le "$MAX_AGE_SECONDS" ] || problems="$problems latest successful backup run is ${run_age}s old;"
           fi
-          obj_at=$(aws s3api list-objects-v2 --bucket "$BUCKET" --prefix platform/ --endpoint-url "$ENDPOINT" \
-            --query 'sort_by(Contents, &LastModified)[-1].LastModified' --output text 2>/dev/null || true)
-          if [ -z "$obj_at" ] || [ "$obj_at" = "None" ]; then problems="$problems could not read newest R2 backup object;"
+          # Dedicated read/list credential: the backup upload token may be write-only.
+          # AWS CLI v2 auto-paginates; take one global newest LastModified across all pages.
+          if listing=$(aws s3api list-objects-v2 --bucket "$BUCKET" --prefix platform/ --endpoint-url "$ENDPOINT" --output json 2>"$RUNNER_TEMP/list.err"); then
+            obj_at=$(printf '%s' "$listing" | jq -r '[.Contents[]?.LastModified] | max // empty')
+          else
+            obj_at=""; echo "R2 list failed: $(tr '\n' ' ' < "$RUNNER_TEMP/list.err" | cut -c1-200)" | tee -a "$GITHUB_STEP_SUMMARY"
+          fi
+          if [ -z "$obj_at" ]; then problems="$problems could not read newest R2 backup object (check R2_BACKUP_READ_* list permission);"
           else
             obj_age=$(( now - $(date -u -d "$obj_at" +%s) ))
             echo "newest R2 backup object: $obj_at (${obj_age}s old)" | tee -a "$GITHUB_STEP_SUMMARY"
