@@ -3,7 +3,7 @@
   "bomFormat": "CycloneDX",
   "specVersion": "1.4",
   "version": 1,
-  "serialNumber": "urn:uuid:0ece43ee-0909-5c1c-9e46-1eef91246914",
+  "serialNumber": "urn:uuid:84445a09-bd7f-5fa9-8f08-9f4f92f0246f",
   "metadata": {
     "tools": [
       {
@@ -10511,8 +10511,8 @@
     {
       "type": "library",
       "name": "protobufjs",
-      "version": "7.6.5",
-      "purl": "pkg:npm/protobufjs@7.6.5"
+      "version": "7.6.6",
+      "purl": "pkg:npm/protobufjs@7.6.6"
     },
     {
       "type": "library",
