@@ -1,21 +1,21 @@
 # License Compliance Report
 
-**Generated:** 2026-11-12T23:57:58.989Z
+**Generated:** 2026-12-15T05:22:21.991Z
 **Verdict:** PASS
-**Policy:** `security/license-policy.json` (schema 1; 18 exact review entries)
-**Total unique package/version pairs scanned:** 1519
+**Policy:** `security/license-policy.json` (schema 1; 19 exact review entries)
+**Total unique package/version pairs scanned:** 1558
 **Manifest parse errors:** 0
 
 ## Summary
 
 | Category | Count |
 |---|---:|
-| Permissive — OK | 1505 |
+| Permissive — OK | 1544 |
 | Copyleft/restrictive — REVIEW | 8 |
 | Unknown/non-standard — CHECK | 6 |
 | Exact reviewed admissions | 14 |
 | Blocking policy/inventory violations | 0 |
-| **Total** | **1519** |
+| **Total** | **1558** |
 
 `REVIEW` and `CHECK` findings block unless package, version, exact license string, and classification match an unexpired entry in the reviewed policy registry. Manifest parse failures always block. A registry entry is a narrow engineering admission, not a blanket license-family approval or legal opinion.
 
@@ -27,7 +27,7 @@
 | `@img/sharp-libvips-linux-x64` | 1.3.4 | LGPL-3.0-or-later | REVIEWED ALLOW (expires 2027-04-07) |
 | `axe-core` | 4.11.4 | MPL-2.0 | REVIEWED ALLOW (expires 2027-04-07) |
 | `axe-core` | 4.12.1 | MPL-2.0 | REVIEWED ALLOW (expires 2027-04-06) |
-| `dompurify` | 3.4.17 | (MPL-2.0 OR Apache-2.0) | REVIEWED ALLOW (expires 2027-04-07) |
+| `dompurify` | 3.5.1 | (MPL-2.0 OR Apache-2.0) | REVIEWED ALLOW (expires 2027-04-07) |
 | `jszip` | 3.10.1 | (MIT OR GPL-3.0-or-later) | REVIEWED ALLOW (expires 2027-04-06) |
 | `lightningcss-linux-x64-gnu` | 1.32.0 | MPL-2.0 | REVIEWED ALLOW (expires 2027-04-06) |
 | `lightningcss` | 1.32.0 | MPL-2.0 | REVIEWED ALLOW (expires 2027-04-06) |
@@ -51,7 +51,7 @@
 | `@img/sharp-libvips-linux-x64` | 1.3.4 | LGPL-3.0-or-later | REVIEW | REVIEWED ALLOW (expires 2027-04-07) |
 | `axe-core` | 4.11.4 | MPL-2.0 | REVIEW | REVIEWED ALLOW (expires 2027-04-07) |
 | `axe-core` | 4.12.1 | MPL-2.0 | REVIEW | REVIEWED ALLOW (expires 2027-04-06) |
-| `dompurify` | 3.4.17 | (MPL-2.0 OR Apache-2.0) | REVIEW | REVIEWED ALLOW (expires 2027-04-07) |
+| `dompurify` | 3.5.1 | (MPL-2.0 OR Apache-2.0) | REVIEW | REVIEWED ALLOW (expires 2027-04-07) |
 | `jszip` | 3.10.1 | (MIT OR GPL-3.0-or-later) | REVIEW | REVIEWED ALLOW (expires 2027-04-06) |
 | `lightningcss-linux-x64-gnu` | 1.32.0 | MPL-2.0 | REVIEW | REVIEWED ALLOW (expires 2027-04-06) |
 | `lightningcss` | 1.32.0 | MPL-2.0 | REVIEW | REVIEWED ALLOW (expires 2027-04-06) |
@@ -116,6 +116,11 @@
 | `@bcoe/v8-coverage` | 1.0.2 | MIT | OK | PERMISSIVE |
 | `@biomejs/biome` | 2.4.16 | MIT OR Apache-2.0 | OK | PERMISSIVE |
 | `@biomejs/cli-linux-x64` | 2.4.16 | MIT OR Apache-2.0 | OK | PERMISSIVE |
+| `@cloudflare/kv-asset-handler` | 0.5.1 | MIT OR Apache-2.0 | OK | PERMISSIVE |
+| `@cloudflare/unenv-preset` | 2.16.2 | MIT OR Apache-2.0 | OK | PERMISSIVE |
+| `@cloudflare/workerd-linux-64` | 1.20261123.1 | Apache-2.0 | OK | PERMISSIVE |
+| `@cloudflare/workers-types` | 5.20261125.1 | MIT OR Apache-2.0 | OK | PERMISSIVE |
+| `@cloudflare/workers-utils` | 0.57.0 | MIT OR Apache-2.0 | OK | PERMISSIVE |
 | `@colors/colors` | 1.5.0 | MIT | OK | PERMISSIVE |
 | `@commander-js/extra-typings` | 15.0.0 | MIT | OK | PERMISSIVE |
 | `@commitlint/cli` | 19.8.1 | MIT | OK | PERMISSIVE |
@@ -135,6 +140,7 @@
 | `@commitlint/to-lines` | 19.8.1 | MIT | OK | PERMISSIVE |
 | `@commitlint/top-level` | 19.8.1 | MIT | OK | PERMISSIVE |
 | `@commitlint/types` | 19.8.1 | MIT | OK | PERMISSIVE |
+| `@cspotcode/source-map-support` | 0.8.1 | MIT | OK | PERMISSIVE |
 | `@date-fns/tz` | 1.5.0 | MIT | OK | PERMISSIVE |
 | `@drizzle-team/brocli` | 0.10.2 | Apache-2.0 | OK | PERMISSIVE |
 | `@esbuild/linux-x64` | 0.28.1 | MIT | OK | PERMISSIVE |
@@ -168,7 +174,7 @@
 | `@ide/backoff` | 1.0.0 | MIT | OK | PERMISSIVE |
 | `@img/colour` | 1.1.0 | MIT | OK | PERMISSIVE |
 | `@img/sharp-linux-x64` | 0.35.5 | Apache-2.0 | OK | PERMISSIVE |
-| `@isaacs/nonrecursive-glob-match` | 1.0.3 | BlueOak-1.0.0 | OK | PERMISSIVE |
+| `@isaacs/nonrecursive-glob-match` | 1.1.0 | BlueOak-1.0.0 | OK | PERMISSIVE |
 | `@isaacs/ttlcache` | 1.4.1 | ISC | OK | PERMISSIVE |
 | `@istanbuljs/load-nyc-config` | 1.1.0 | ISC | OK | PERMISSIVE |
 | `@istanbuljs/schema` | 0.1.6 | MIT | OK | PERMISSIVE |
@@ -185,6 +191,7 @@
 | `@jridgewell/source-map` | 0.3.11 | MIT | OK | PERMISSIVE |
 | `@jridgewell/sourcemap-codec` | 1.5.5 | MIT | OK | PERMISSIVE |
 | `@jridgewell/trace-mapping` | 0.3.31 | MIT | OK | PERMISSIVE |
+| `@jridgewell/trace-mapping` | 0.3.9 | MIT | OK | PERMISSIVE |
 | `@js-sdsl/ordered-map` | 4.4.2 | MIT | OK | PERMISSIVE |
 | `@juggle/resize-observer` | 3.4.0 | Apache-2.0 | OK | PERMISSIVE |
 | `@mdx-js/react` | 3.1.1 | MIT | OK | PERMISSIVE |
@@ -192,7 +199,7 @@
 | `@modelcontextprotocol/sdk` | 1.32.0 | MIT | OK | PERMISSIVE |
 | `@noble/ciphers` | 1.3.0 | MIT | OK | PERMISSIVE |
 | `@noble/hashes` | 1.8.0 | MIT | OK | PERMISSIVE |
-| `@nodable/entities` | 2.1.1 | MIT | OK | PERMISSIVE |
+| `@nodable/entities` | 3.1.0 | MIT | OK | PERMISSIVE |
 | `@openai/agents-core` | 0.2.1 | MIT | OK | PERMISSIVE |
 | `@openai/agents-openai` | 0.2.1 | MIT | OK | PERMISSIVE |
 | `@openai/agents-realtime` | 0.2.1 | MIT | OK | PERMISSIVE |
@@ -200,6 +207,7 @@
 | `@opentelemetry/api-logs` | 0.208.0 | Apache-2.0 | OK | PERMISSIVE |
 | `@opentelemetry/api-logs` | 0.217.0 | Apache-2.0 | OK | PERMISSIVE |
 | `@opentelemetry/api-logs` | 0.221.0 | Apache-2.0 | OK | PERMISSIVE |
+| `@opentelemetry/api-logs` | 0.222.0 | Apache-2.0 | OK | PERMISSIVE |
 | `@opentelemetry/api` | 1.9.1 | Apache-2.0 | OK | PERMISSIVE |
 | `@opentelemetry/auto-instrumentations-node` | 0.75.0 | Apache-2.0 | OK | PERMISSIVE |
 | `@opentelemetry/configuration` | 0.217.0 | Apache-2.0 | OK | PERMISSIVE |
@@ -235,7 +243,7 @@
 | `@opentelemetry/instrumentation-graphql` | 0.65.0 | Apache-2.0 | OK | PERMISSIVE |
 | `@opentelemetry/instrumentation-grpc` | 0.217.0 | Apache-2.0 | OK | PERMISSIVE |
 | `@opentelemetry/instrumentation-hapi` | 0.63.0 | Apache-2.0 | OK | PERMISSIVE |
-| `@opentelemetry/instrumentation-http` | 0.217.0 | Apache-2.0 | OK | PERMISSIVE |
+| `@opentelemetry/instrumentation-http` | 0.222.0 | Apache-2.0 | OK | PERMISSIVE |
 | `@opentelemetry/instrumentation-ioredis` | 0.65.0 | Apache-2.0 | OK | PERMISSIVE |
 | `@opentelemetry/instrumentation-kafkajs` | 0.26.0 | Apache-2.0 | OK | PERMISSIVE |
 | `@opentelemetry/instrumentation-knex` | 0.65.0 | Apache-2.0 | OK | PERMISSIVE |
@@ -262,6 +270,7 @@
 | `@opentelemetry/instrumentation-winston` | 0.61.0 | Apache-2.0 | OK | PERMISSIVE |
 | `@opentelemetry/instrumentation` | 0.217.0 | Apache-2.0 | OK | PERMISSIVE |
 | `@opentelemetry/instrumentation` | 0.221.0 | Apache-2.0 | OK | PERMISSIVE |
+| `@opentelemetry/instrumentation` | 0.222.0 | Apache-2.0 | OK | PERMISSIVE |
 | `@opentelemetry/otlp-exporter-base` | 0.208.0 | Apache-2.0 | OK | PERMISSIVE |
 | `@opentelemetry/otlp-exporter-base` | 0.217.0 | Apache-2.0 | OK | PERMISSIVE |
 | `@opentelemetry/otlp-grpc-exporter-base` | 0.217.0 | Apache-2.0 | OK | PERMISSIVE |
@@ -308,6 +317,9 @@
 | `@pinojs/redact` | 0.4.0 | MIT | OK | PERMISSIVE |
 | `@playwright/test` | 1.60.0 | Apache-2.0 | OK | PERMISSIVE |
 | `@polka/url` | 1.0.0-next.29 | MIT | OK | PERMISSIVE |
+| `@poppinss/colors` | 4.1.6 | MIT | OK | PERMISSIVE |
+| `@poppinss/dumper` | 0.6.5 | MIT | OK | PERMISSIVE |
+| `@poppinss/exception` | 1.2.3 | MIT | OK | PERMISSIVE |
 | `@posthog/core` | 1.32.3 | MIT | OK | PERMISSIVE |
 | `@posthog/types` | 1.386.3 | MIT | OK | PERMISSIVE |
 | `@protobufjs/aspromise` | 1.1.2 | BSD-3-Clause | OK | PERMISSIVE |
@@ -409,9 +421,11 @@
 | `@shikijs/types` | 3.23.0 | MIT | OK | PERMISSIVE |
 | `@shikijs/vscode-textmate` | 10.0.2 | MIT | OK | PERMISSIVE |
 | `@sinclair/typebox` | 0.27.10 | MIT | OK | PERMISSIVE |
+| `@sindresorhus/is` | 7.2.0 | MIT | OK | PERMISSIVE |
 | `@sindresorhus/merge-streams` | 4.0.0 | MIT | OK | PERMISSIVE |
 | `@sinonjs/commons` | 3.0.1 | BSD-3-Clause | OK | PERMISSIVE |
 | `@sinonjs/fake-timers` | 10.3.0 | BSD-3-Clause | OK | PERMISSIVE |
+| `@speed-highlight/core` | 1.2.24 | CC0-1.0 | OK | PERMISSIVE |
 | `@stablelib/base64` | 1.0.1 | MIT | OK | PERMISSIVE |
 | `@standard-schema/spec` | 1.1.0 | MIT | OK | PERMISSIVE |
 | `@storybook/addon-a11y` | 8.6.19 | MIT | OK | PERMISSIVE |
@@ -508,6 +522,8 @@
 | `@types/memcached` | 2.2.10 | MIT | OK | PERMISSIVE |
 | `@types/methods` | 1.1.4 | MIT | OK | PERMISSIVE |
 | `@types/mysql` | 2.15.27 | MIT | OK | PERMISSIVE |
+| `@types/node-fetch` | 2.6.13 | MIT | OK | PERMISSIVE |
+| `@types/node` | 18.19.130 | MIT | OK | PERMISSIVE |
 | `@types/node` | 25.3.5 | MIT | OK | PERMISSIVE |
 | `@types/node` | 25.9.3 | MIT | OK | PERMISSIVE |
 | `@types/nodemailer` | 7.0.12 | MIT | OK | PERMISSIVE |
@@ -539,6 +555,7 @@
 | `@types/whatwg-mimetype` | 3.0.2 | MIT | OK | PERMISSIVE |
 | `@types/ws` | 8.18.1 | MIT | OK | PERMISSIVE |
 | `@types/yargs-parser` | 21.0.3 | MIT | OK | PERMISSIVE |
+| `@types/yargs` | 17.0.24 | MIT | OK | PERMISSIVE |
 | `@types/yargs` | 17.0.35 | MIT | OK | PERMISSIVE |
 | `@types/zen-observable` | 0.8.3 | MIT | OK | PERMISSIVE |
 | `@udecode/plate-common` | 42.0.0 | MIT | OK | PERMISSIVE |
@@ -588,6 +605,7 @@
 | `adm-zip` | 0.6.1 | MIT | OK | PERMISSIVE |
 | `agent-base` | 6.0.2 | MIT | OK | PERMISSIVE |
 | `agent-base` | 7.1.4 | MIT | OK | PERMISSIVE |
+| `agentkeepalive` | 4.6.0 | MIT | OK | PERMISSIVE |
 | `ajv-draft-04` | 1.0.0 | MIT | OK | PERMISSIVE |
 | `ajv-formats` | 3.0.1 | MIT | OK | PERMISSIVE |
 | `ajv` | 8.18.0 | MIT | OK | PERMISSIVE |
@@ -602,7 +620,7 @@
 | `ansi-styles` | 6.2.3 | MIT | OK | PERMISSIVE |
 | `any-promise` | 1.3.0 | MIT | OK | PERMISSIVE |
 | `anymatch` | 3.1.3 | ISC | OK | PERMISSIVE |
-| `anynum` | 1.0.0 | MIT | OK | PERMISSIVE |
+| `anynum` | 1.0.1 | MIT | OK | PERMISSIVE |
 | `arch` | 2.2.0 | MIT | OK | PERMISSIVE |
 | `archiver-utils` | 5.0.2 | MIT | OK | PERMISSIVE |
 | `archiver` | 7.0.1 | MIT | OK | PERMISSIVE |
@@ -683,6 +701,7 @@
 | `chalk` | 3.0.0 | MIT | OK | PERMISSIVE |
 | `chalk` | 4.1.2 | MIT | OK | PERMISSIVE |
 | `chalk` | 5.0.1 | MIT | OK | PERMISSIVE |
+| `chalk` | 5.3.0 | MIT | OK | PERMISSIVE |
 | `chalk` | 5.6.2 | MIT | OK | PERMISSIVE |
 | `check-error` | 2.1.3 | MIT | OK | PERMISSIVE |
 | `chokidar` | 5.0.0 | MIT | OK | PERMISSIVE |
@@ -698,6 +717,7 @@
 | `clipboardy` | 3.0.0 | MIT | OK | PERMISSIVE |
 | `cliui` | 8.0.1 | ISC | OK | PERMISSIVE |
 | `clone` | 2.1.2 | MIT | OK | PERMISSIVE |
+| `cloudflare` | 5.2.0 | Apache-2.0 | OK | PERMISSIVE |
 | `clsx` | 2.1.1 | MIT | OK | PERMISSIVE |
 | `cmdk` | 1.1.1 | MIT | OK | PERMISSIVE |
 | `color-convert` | 1.9.3 | MIT | OK | PERMISSIVE |
@@ -732,6 +752,7 @@
 | `cookie-signature` | 1.0.6 | MIT | OK | PERMISSIVE |
 | `cookie-signature` | 1.2.2 | MIT | OK | PERMISSIVE |
 | `cookie` | 0.7.2 | MIT | OK | PERMISSIVE |
+| `cookie` | 1.1.1 | MIT | OK | PERMISSIVE |
 | `cookiejar` | 2.1.4 | MIT | OK | PERMISSIVE |
 | `core-js` | 3.49.0 | MIT | OK | PERMISSIVE |
 | `core-util-is` | 1.0.3 | MIT | OK | PERMISSIVE |
@@ -740,7 +761,7 @@
 | `cosmiconfig` | 9.0.2 | MIT | OK | PERMISSIVE |
 | `crc-32` | 1.2.2 | Apache-2.0 | OK | PERMISSIVE |
 | `crc32-stream` | 6.0.0 | MIT | OK | PERMISSIVE |
-| `cross-spawn` | 7.0.6 | MIT | OK | PERMISSIVE |
+| `cross-spawn` | 7.1.1 | MIT | OK | PERMISSIVE |
 | `crypto-random-string` | 2.0.0 | MIT | OK | PERMISSIVE |
 | `css-line-break` | 2.1.0 | MIT | OK | PERMISSIVE |
 | `css.escape` | 1.5.1 | MIT | OK | PERMISSIVE |
@@ -778,6 +799,7 @@
 | `detect-libc` | 2.1.2 | Apache-2.0 | OK | PERMISSIVE |
 | `detect-node-es` | 1.1.0 | MIT | OK | PERMISSIVE |
 | `detect-node` | 2.1.0 | MIT | OK | PERMISSIVE |
+| `devtools-protocol` | 0.0.1182435 | BSD-3-Clause | OK | PERMISSIVE |
 | `dezalgo` | 1.0.4 | ISC | OK | PERMISSIVE |
 | `dfa` | 1.2.0 | MIT | OK | PERMISSIVE |
 | `direction` | 1.0.4 | MIT | OK | PERMISSIVE |
@@ -788,9 +810,10 @@
 | `dom-helpers` | 5.2.1 | MIT | OK | PERMISSIVE |
 | `dot-prop` | 5.3.0 | MIT | OK | PERMISSIVE |
 | `dotenv-expand` | 11.0.7 | BSD-2-Clause | OK | PERMISSIVE |
+| `dotenv` | 16.3.1 | BSD-2-Clause | OK | PERMISSIVE |
 | `dotenv` | 16.4.7 | BSD-2-Clause | OK | PERMISSIVE |
 | `dotenv` | 17.4.2 | BSD-2-Clause | OK | PERMISSIVE |
-| `drizzle-kit` | 0.31.10 | MIT | OK | PERMISSIVE |
+| `drizzle-kit` | 0.31.11 | MIT | OK | PERMISSIVE |
 | `drizzle-orm` | 0.45.2 | Apache-2.0 | OK | PERMISSIVE |
 | `drizzle-zod` | 0.8.3 | Apache-2.0 | OK | PERMISSIVE |
 | `dunder-proto` | 1.0.1 | MIT | OK | PERMISSIVE |
@@ -813,6 +836,7 @@
 | `entities` | 8.1.0 | BSD-2-Clause | OK | PERMISSIVE |
 | `env-paths` | 2.2.1 | MIT | OK | PERMISSIVE |
 | `error-ex` | 1.3.4 | MIT | OK | PERMISSIVE |
+| `error-stack-parser-es` | 1.0.5 | MIT | OK | PERMISSIVE |
 | `error-stack-parser` | 2.1.4 | MIT | OK | PERMISSIVE |
 | `es-define-property` | 1.0.1 | MIT | OK | PERMISSIVE |
 | `es-errors` | 1.3.0 | MIT | OK | PERMISSIVE |
@@ -867,8 +891,8 @@
 | `fast-safe-stringify` | 2.1.1 | MIT | OK | PERMISSIVE |
 | `fast-sha256` | 1.3.0 | Unlicense | OK | PERMISSIVE |
 | `fast-uri` | 3.1.9 | BSD-3-Clause | OK | PERMISSIVE |
-| `fast-xml-builder` | 1.2.0 | MIT | OK | PERMISSIVE |
-| `fast-xml-parser` | 5.8.0 | MIT | OK | PERMISSIVE |
+| `fast-xml-builder` | 1.3.2 | MIT | OK | PERMISSIVE |
+| `fast-xml-parser` | 5.12.0 | MIT | OK | PERMISSIVE |
 | `fb-watchman` | 2.0.2 | Apache-2.0 | OK | PERMISSIVE |
 | `fdir` | 6.5.0 | MIT | OK | PERMISSIVE |
 | `fetch-blob` | 3.2.0 | MIT | OK | PERMISSIVE |
@@ -886,8 +910,10 @@
 | `flow-enums-runtime` | 0.0.6 | MIT | OK | PERMISSIVE |
 | `fontkit` | 2.0.4 | MIT | OK | PERMISSIVE |
 | `for-each` | 0.3.5 | MIT | OK | PERMISSIVE |
+| `form-data-encoder` | 1.7.2 | MIT | OK | PERMISSIVE |
 | `form-data` | 2.5.6 | MIT | OK | PERMISSIVE |
 | `form-data` | 4.0.6 | MIT | OK | PERMISSIVE |
+| `formdata-node` | 4.4.1 | MIT | OK | PERMISSIVE |
 | `formdata-polyfill` | 4.0.10 | MIT | OK | PERMISSIVE |
 | `formidable` | 3.5.4 | MIT | OK | PERMISSIVE |
 | `forwarded-parse` | 2.1.2 | MIT | OK | PERMISSIVE |
@@ -917,7 +943,7 @@
 | `get-tsconfig` | 4.14.3 | MIT | OK | PERMISSIVE |
 | `getenv` | 2.0.0 | MIT | OK | PERMISSIVE |
 | `git-raw-commits` | 4.0.0 | MIT | OK | PERMISSIVE |
-| `glob` | 14.0.3 | BlueOak-1.0.0 | OK | PERMISSIVE |
+| `glob` | 14.0.6 | BlueOak-1.0.0 | OK | PERMISSIVE |
 | `glob` | 7.2.3 | ISC | OK | PERMISSIVE |
 | `global-agent` | 3.0.0 | BSD-3-Clause | OK | PERMISSIVE |
 | `global-directory` | 4.0.1 | MIT | OK | PERMISSIVE |
@@ -947,7 +973,7 @@
 | `hermes-parser` | 0.29.1 | MIT | OK | PERMISSIVE |
 | `hermes-parser` | 0.35.0 | MIT | OK | PERMISSIVE |
 | `hoist-non-react-statics` | 3.3.2 | BSD-3-Clause | OK | PERMISSIVE |
-| `hono` | 4.13.11 | MIT | OK | PERMISSIVE |
+| `hono` | 4.13.16 | MIT | OK | PERMISSIVE |
 | `html-entities` | 2.6.0 | MIT | OK | PERMISSIVE |
 | `html-escaper` | 2.0.2 | MIT | OK | PERMISSIVE |
 | `html-parse-stringify` | 3.0.1 | MIT | OK | PERMISSIVE |
@@ -958,8 +984,9 @@
 | `https-proxy-agent` | 7.0.6 | MIT | OK | PERMISSIVE |
 | `human-signals` | 2.1.0 | Apache-2.0 | OK | PERMISSIVE |
 | `human-signals` | 8.0.1 | Apache-2.0 | OK | PERMISSIVE |
+| `humanize-ms` | 1.2.1 | MIT | OK | PERMISSIVE |
 | `i18next-browser-languagedetector` | 8.2.1 | MIT | OK | PERMISSIVE |
-| `i18next` | 26.3.1 | MIT | OK | PERMISSIVE |
+| `i18next` | 26.3.4 | MIT | OK | PERMISSIVE |
 | `iconv-lite` | 0.7.2 | MIT | OK | PERMISSIVE |
 | `iconv-lite` | 0.7.3 | MIT | OK | PERMISSIVE |
 | `idb` | 8.0.3 | ISC | OK | PERMISSIVE |
@@ -1005,6 +1032,7 @@
 | `is-text-path` | 2.0.0 | MIT | OK | PERMISSIVE |
 | `is-typed-array` | 1.1.15 | MIT | OK | PERMISSIVE |
 | `is-unicode-supported` | 2.1.0 | MIT | OK | PERMISSIVE |
+| `is-unsafe` | 2.0.3 | MIT | OK | PERMISSIVE |
 | `is-wsl` | 2.2.0 | MIT | OK | PERMISSIVE |
 | `isarray` | 1.0.0 | MIT | OK | PERMISSIVE |
 | `isexe` | 2.0.0 | ISC | OK | PERMISSIVE |
@@ -1052,6 +1080,7 @@
 | `jspdf` | 4.2.1 | MIT | OK | PERMISSIVE |
 | `jwa` | 2.0.1 | MIT | OK | PERMISSIVE |
 | `jws` | 4.0.1 | MIT | OK | PERMISSIVE |
+| `kleur` | 4.1.5 | MIT | OK | PERMISSIVE |
 | `lazystream` | 1.0.1 | MIT | OK | PERMISSIVE |
 | `leven` | 3.1.0 | MIT | OK | PERMISSIVE |
 | `leven` | 4.1.0 | MIT | OK | PERMISSIVE |
@@ -1131,9 +1160,9 @@
 | `mime` | 3.0.0 | MIT | OK | PERMISSIVE |
 | `mimic-fn` | 2.1.0 | MIT | OK | PERMISSIVE |
 | `min-indent` | 1.0.1 | MIT | OK | PERMISSIVE |
+| `miniflare` | 5.20261123.1-beta | MIT | OK | PERMISSIVE |
 | `minimalistic-assert` | 1.0.1 | ISC | OK | PERMISSIVE |
-| `minimatch` | 10.2.6 | BlueOak-1.0.0 | OK | PERMISSIVE |
-| `minimatch` | 11.0.4 | BlueOak-1.0.0 | OK | PERMISSIVE |
+| `minimatch` | 11.0.10 | BlueOak-1.0.0 | OK | PERMISSIVE |
 | `minimatch` | 3.1.5 | ISC | OK | PERMISSIVE |
 | `minimatch` | 5.1.9 | ISC | OK | PERMISSIVE |
 | `minimist` | 1.2.8 | MIT | OK | PERMISSIVE |
@@ -1214,7 +1243,7 @@
 | `parseurl` | 1.3.3 | MIT | OK | PERMISSIVE |
 | `path-exists` | 4.0.0 | MIT | OK | PERMISSIVE |
 | `path-exists` | 5.0.0 | MIT | OK | PERMISSIVE |
-| `path-expression-matcher` | 1.5.0 | MIT | OK | PERMISSIVE |
+| `path-expression-matcher` | 1.6.2 | MIT | OK | PERMISSIVE |
 | `path-is-absolute` | 1.0.1 | MIT | OK | PERMISSIVE |
 | `path-is-inside` | 1.0.2 | (WTFPL OR MIT) | OK | PERMISSIVE |
 | `path-key` | 3.1.1 | MIT | OK | PERMISSIVE |
@@ -1259,6 +1288,7 @@
 | `postgres-bytea` | 1.0.1 | MIT | OK | PERMISSIVE |
 | `postgres-date` | 1.0.7 | MIT | OK | PERMISSIVE |
 | `postgres-interval` | 1.2.0 | MIT | OK | PERMISSIVE |
+| `postgres` | 3.4.9 | Unlicense | OK | PERMISSIVE |
 | `preact` | 10.29.2 | MIT | OK | PERMISSIVE |
 | `prettier` | 3.8.4 | MIT | OK | PERMISSIVE |
 | `pretty-bytes` | 6.1.1 | MIT | OK | PERMISSIVE |
@@ -1271,7 +1301,7 @@
 | `prom-client` | 15.1.3 | Apache-2.0 | OK | PERMISSIVE |
 | `promise` | 8.3.0 | MIT | OK | PERMISSIVE |
 | `prop-types` | 15.8.1 | MIT | OK | PERMISSIVE |
-| `protobufjs` | 7.6.5 | BSD-3-Clause | OK | PERMISSIVE |
+| `protobufjs` | 7.6.6 | BSD-3-Clause | OK | PERMISSIVE |
 | `proxy-addr` | 2.0.8 | MIT | OK | PERMISSIVE |
 | `proxy-compare` | 2.6.0 | MIT | OK | PERMISSIVE |
 | `pump` | 3.0.4 | MIT | OK | PERMISSIVE |
@@ -1425,11 +1455,12 @@
 | `strip-indent` | 4.1.1 | MIT | OK | PERMISSIVE |
 | `strip-json-comments` | 2.0.1 | MIT | OK | PERMISSIVE |
 | `strip-json-comments` | 5.0.3 | MIT | OK | PERMISSIVE |
-| `strnum` | 2.4.0 | MIT | OK | PERMISSIVE |
+| `strnum` | 2.5.1 | MIT | OK | PERMISSIVE |
 | `stubs` | 3.0.0 | MIT | OK | PERMISSIVE |
 | `sucrase` | 3.35.0 | MIT | OK | PERMISSIVE |
 | `superagent` | 10.3.0 | MIT | OK | PERMISSIVE |
 | `supertest` | 7.2.2 | MIT | OK | PERMISSIVE |
+| `supports-color` | 10.2.2 | MIT | OK | PERMISSIVE |
 | `supports-color` | 5.5.0 | MIT | OK | PERMISSIVE |
 | `supports-color` | 7.2.0 | MIT | OK | PERMISSIVE |
 | `supports-color` | 8.1.1 | MIT | OK | PERMISSIVE |
@@ -1444,7 +1475,7 @@
 | `teeny-request` | 9.0.0 | Apache-2.0 | OK | PERMISSIVE |
 | `teex` | 1.0.1 | MIT | OK | PERMISSIVE |
 | `temp-dir` | 2.0.0 | MIT | OK | PERMISSIVE |
-| `terser` | 5.48.0 | BSD-2-Clause | OK | PERMISSIVE |
+| `terser` | 5.51.3 | BSD-2-Clause | OK | PERMISSIVE |
 | `test-exclude` | 6.0.0 | ISC | OK | PERMISSIVE |
 | `text-decoder` | 1.2.7 | Apache-2.0 | OK | PERMISSIVE |
 | `text-extensions` | 2.4.0 | MIT | OK | PERMISSIVE |
@@ -1490,8 +1521,11 @@
 | `typescript` | 6.0.3 | Apache-2.0 | OK | PERMISSIVE |
 | `ua-parser-js` | 0.7.41 | MIT | OK | PERMISSIVE |
 | `uc.micro` | 2.1.0 | MIT | OK | PERMISSIVE |
+| `undici-types` | 5.26.5 | MIT | OK | PERMISSIVE |
 | `undici-types` | 7.18.2 | MIT | OK | PERMISSIVE |
 | `undici-types` | 7.24.6 | MIT | OK | PERMISSIVE |
+| `undici` | 6.29.1 | MIT | OK | PERMISSIVE |
+| `unenv` | 2.0.0-rc.24 | MIT | OK | PERMISSIVE |
 | `unicode-properties` | 1.4.1 | MIT | OK | PERMISSIVE |
 | `unicode-trie` | 2.0.0 | MIT | OK | PERMISSIVE |
 | `unicorn-magic` | 0.1.0 | MIT | OK | PERMISSIVE |
@@ -1523,6 +1557,7 @@
 | `void-elements` | 3.1.0 | MIT | OK | PERMISSIVE |
 | `walker` | 1.0.8 | Apache-2.0 | OK | PERMISSIVE |
 | `web-streams-polyfill` | 3.3.3 | MIT | OK | PERMISSIVE |
+| `web-streams-polyfill` | 4.0.0-beta.3 | MIT | OK | PERMISSIVE |
 | `web-vitals` | 5.1.0 | Apache-2.0 | OK | PERMISSIVE |
 | `web-vitals` | 5.3.0 | Apache-2.0 | OK | PERMISSIVE |
 | `webidl-conversions` | 3.0.1 | BSD-2-Clause | OK | PERMISSIVE |
@@ -1536,15 +1571,17 @@
 | `widest-line` | 4.0.1 | MIT | OK | PERMISSIVE |
 | `wildcard` | 1.1.2 | MIT | OK | PERMISSIVE |
 | `wonka` | 6.3.6 | MIT | OK | PERMISSIVE |
+| `workerd` | 1.20261123.1 | Apache-2.0 | OK | PERMISSIVE |
 | `wouter` | 3.10.0 | Unlicense | OK | PERMISSIVE |
+| `wrangler` | 4.168.0 | MIT OR Apache-2.0 | OK | PERMISSIVE |
 | `wrap-ansi` | 7.0.0 | MIT | OK | PERMISSIVE |
 | `wrap-ansi` | 8.1.0 | MIT | OK | PERMISSIVE |
 | `wrappy` | 1.0.2 | ISC | OK | PERMISSIVE |
 | `write-file-atomic` | 4.0.2 | ISC | OK | PERMISSIVE |
-| `ws` | 8.21.0 | MIT | OK | PERMISSIVE |
+| `ws` | 8.23.1 | MIT | OK | PERMISSIVE |
 | `xcode` | 3.0.1 | Apache-2.0 | OK | PERMISSIVE |
 | `xml-js` | 1.6.11 | MIT | OK | PERMISSIVE |
-| `xml-naming` | 0.1.0 | MIT | OK | PERMISSIVE |
+| `xml-naming` | 0.3.0 | MIT | OK | PERMISSIVE |
 | `xml` | 1.0.1 | MIT | OK | PERMISSIVE |
 | `xml2js` | 0.6.0 | MIT | OK | PERMISSIVE |
 | `xmlbuilder` | 11.0.1 | MIT | OK | PERMISSIVE |
@@ -1558,6 +1595,8 @@
 | `yocto-queue` | 0.1.0 | MIT | OK | PERMISSIVE |
 | `yocto-queue` | 1.2.2 | MIT | OK | PERMISSIVE |
 | `yoctocolors` | 2.2.0 | MIT | OK | PERMISSIVE |
+| `youch-core` | 0.3.3 | MIT | OK | PERMISSIVE |
+| `youch` | 4.1.0-beta.10 | MIT | OK | PERMISSIVE |
 | `zen-observable-ts` | 1.2.5 | MIT | OK | PERMISSIVE |
 | `zen-observable` | 0.10.0 | MIT | OK | PERMISSIVE |
 | `zen-observable` | 0.8.15 | MIT | OK | PERMISSIVE |
