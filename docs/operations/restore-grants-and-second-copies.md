@@ -88,6 +88,15 @@ Implementation: `scripts/edge-store-backup/edge_store_export.py` + `.github/work
   `d1/szl-asset-registry/…`. The D1 export API can make that database briefly unavailable while it runs.
 - KV `szl-outside-monitor-state`: list keys + bulk get → JSON lines `{key, value, metadata, expiration}`
   → `age` in memory → `kv/szl-outside-monitor-state/…`.
+- Workers Analytics Engine datasets `x402_revenue` (revenue-tracker requests) and `szl_guard_events`
+  (inference-guard payment decisions): SQL API, one JSON-lines file per complete UTC day, fetched in 6-hour
+  chunks and checked against `count()` (a short chunk fails the run) → `age` in memory →
+  `ae/<dataset>/YYYY/MM/DD/<dataset>-day-YYYYMMDD/`. Analytics Engine keeps rows for about three months and
+  these datasets are the only record of those events, so they need a copy outside it. Each run re-exports the
+  last `EDGE_AE_DAYS` (2) days under the same keys. Token: `CF_AE_READ_API_TOKEN` (Account Analytics Read only).
+  Rows are stored as returned, including `_sample_interval`; `blob10` is the daily-HMAC client id, not an IP.
+- Local test December 15 (upload disabled): x402_revenue 10,647 rows (Dec 13) and 15,873 rows (Dec 14);
+  szl_guard_events 499 rows (Dec 13) and 0 rows (Dec 14). Decrypted and line counts matched the manifests.
 - `szl-agents-studio-store` is refused by the script (data-sharing decision pending).
 - Local test December 3 (upload disabled): KV export 1 key → 353-byte age ciphertext, decrypted and parsed
   back to 1 row. Nothing was written to R2.
