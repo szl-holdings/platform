@@ -126,7 +126,8 @@ overrides:
   'tinyglobby>picomatch': 4.0.4
   '@tootallnate/once': 3.0.1
   '@esbuild-kit/core-utils>esbuild': 0.28.1
-  protobufjs: 7.6.5
+  # GHSA-vr58-973w-rrxh / GHSA-85hq-9rm8-3w8q: protobufjs <=7.6.5.
+  protobufjs: 7.6.6
   protocol-buffers-schema: ^3.6.1
   proxy-addr: 2.0.8
   '@xmldom/xmldom': ^0.9.12
