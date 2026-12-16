@@ -1,0 +1,68 @@
+{
+  "_note": "PROPOSAL ONLY. Every rule is enabled:false. Not applied. PUT replaces ALL lifecycle rules of the bucket, so the existing default multipart-abort rule is repeated here. See r2-backup-retention-proposal.md.",
+  "rules": [
+    {
+      "id": "Default Multipart Abort Rule",
+      "enabled": true,
+      "conditions": {},
+      "abortMultipartUploadsTransition": {
+        "condition": {
+          "type": "Age",
+          "maxAge": 604800
+        }
+      }
+    },
+    {
+      "id": "expire-platform-dumps-90d",
+      "enabled": false,
+      "conditions": {
+        "prefix": "platform/"
+      },
+      "deleteObjectsTransition": {
+        "condition": {
+          "type": "Age",
+          "maxAge": 7776000
+        }
+      }
+    },
+    {
+      "id": "expire-d1-exports-90d",
+      "enabled": false,
+      "conditions": {
+        "prefix": "d1/"
+      },
+      "deleteObjectsTransition": {
+        "condition": {
+          "type": "Age",
+          "maxAge": 7776000
+        }
+      }
+    },
+    {
+      "id": "expire-kv-exports-90d",
+      "enabled": false,
+      "conditions": {
+        "prefix": "kv/"
+      },
+      "deleteObjectsTransition": {
+        "condition": {
+          "type": "Age",
+          "maxAge": 7776000
+        }
+      }
+    },
+    {
+      "id": "expire-analytics-engine-days-400d",
+      "enabled": false,
+      "conditions": {
+        "prefix": "ae/"
+      },
+      "deleteObjectsTransition": {
+        "condition": {
+          "type": "Age",
+          "maxAge": 34560000
+        }
+      }
+    }
+  ]
+}
