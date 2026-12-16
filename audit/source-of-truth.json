@@ -106,16 +106,16 @@
   },
   "api": {
     "route_source_files": {
-      "count": 44,
+      "count": 45,
       "command": "Count non-test source files under apps/, services/, and artifacts/api-server/ that contain a detected Express route declaration",
-      "computed": "2026-09-26",
-      "note": "Derived from declarations rather than /routes/ path names so router.ts, server.ts, and other route-bearing files are included."
+      "computed": "2026-12-12",
+      "note": "PR #1150 adds the source-bound A11oy readiness route file. Derived from declarations rather than /routes/ path names so router.ts, server.ts, and other route-bearing files are included."
     },
     "handler_declarations": {
-      "count": 334,
+      "count": 337,
       "command": "Count non-test get|post|put|patch|delete|use declarations on app/router and named Express Router receivers under apps/, services/, and artifacts/api-server/",
-      "computed": "2026-09-26",
-      "note": "A static declaration count. It does not prove deployment, reachability, authentication, or HTTP 200 behavior."
+      "computed": "2026-12-12",
+      "note": "A static declaration count. PR #1150 adds three source-bound A11oy readiness handlers. It does not prove deployment, reachability, authentication, or HTTP 200 behavior."
     }
   },
   "auth": {
