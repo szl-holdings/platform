@@ -1,0 +1,41 @@
+{
+  "schema": "szl.cloudflare.final-receipt.v2",
+  "observed_at_utc": "2026-12-20T12:54:00Z",
+  "status": "DRIFT/HOLD",
+  "source_commit": "84f017042d24f8c680caf6a85d7f5f1e9c7e1788",
+  "cloudflare": {
+    "pages_project": "szl-portal",
+    "deployment_id": "917d9d4a-2300-4e18-9d5a-28913dacb829",
+    "deployment_status": "success",
+    "deployment_commit": "318d4aef9fe163d8d18cfbe24bd2786b5bf8ab87",
+    "deployment_skipped": false,
+    "provenance": "trigger commit is immutable and clean, deployed successfully",
+    "public_inference_policy": "everyone/bypass remains",
+    "szlholdings_zone": "pending",
+    "logpush_jobs": 0
+  },
+  "monetization": {
+    "gateway_revenue_usd": 0,
+    "payment_prompts": 3448,
+    "settled_activity": 0,
+    "buyers": 0,
+    "live_billing": "HOLD",
+    "reason": "repository documents sandbox Stripe state, no deployed checkout, no verified webhook, no idempotent event ledger, and no settlement reconciliation"
+  },
+  "alignment": {
+    "github": "PASS for recorded commits",
+    "cloudflare_pages": "PASS for deployment provenance and successful deployment",
+    "hf": "HOLD: current immutable revision was not returned by the connected metadata tool",
+    "pypi": "HOLD: estate provenance and signed release receipts incomplete",
+    "clean_builds": "UNKNOWN",
+    "security_failure_rollback": "UNKNOWN",
+    "frontier": "DRIFT/HOLD"
+  },
+  "decision": "Keep production promotion and live billing blocked. Do not remove the public bypass until replacement signed, audience-bound, replay-protected authorization passes tests.",
+  "mutations": [
+    "retried Pages deployment 917d9d4a",
+    "updated this evidence receipt",
+    "no Access, billing, WAF, DNS, secret, or payment settings changed"
+  ],
+  "rollback": "Close or revert the receipt PR if superseded"
+}
