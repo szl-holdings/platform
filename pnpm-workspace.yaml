@@ -36,7 +36,7 @@ catalog:
   tailwindcss: ^4.3.0
   tsx: 4.22.4
   typescript: ^6.0.3
-  vite: ^8.1.6
+  vite: ^8.1.7
   vitest: 4.1.12
   zod: 4.6.6
   zustand: ^5.0.5
@@ -118,7 +118,7 @@ overrides:
   'terser@>=5.0.0 <5.51.3': 5.51.3
   braces: link:packages/braces-safe
   fflate: 0.8.3
-  vite: 8.1.6
+  vite: 8.1.7
   'form-data@2': 2.5.6
   'form-data@4': 4.0.6
   lodash: 4.18.1
@@ -275,3 +275,4 @@ patchedDependencies:
   # (GHSA-g3hv-75wg-m249). The patch routes shouldRecurse through the public
   # minimatch 11 match(file, partial) API so the override can retire minimatch@10.
   'typedoc@0.28.20': patches/typedoc@0.28.20.patch
+
