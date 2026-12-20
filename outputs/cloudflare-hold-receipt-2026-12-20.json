@@ -1,0 +1,40 @@
+{
+  "schema": "szl.cloudflare.hold-receipt.v1",
+  "observed_at_utc": "2026-12-20T12:49:00Z",
+  "status": "DRIFT/HOLD",
+  "source_commit": "84f017042d24f8c680caf6a85d7f5f1e9c7e1788",
+  "cloudflare": {
+    "pages_project": "szl-portal",
+    "latest_deployment": "0160ee5f-2d64-43cb-b7d7-a91b7015de4a",
+    "trigger_commit": "318d4aef9fe163d8d18cfbe24bd2786b5bf8ab87",
+    "commit_dirty": false,
+    "skipped": true,
+    "skip_reason": "path_config",
+    "canonical_success_deployment": "6f7d3ba4-1eba-4e9f-a7b7-a7d20528d945",
+    "canonical_success_commit": "9aabf7f676f7bf3b8c849c7b0bb5ab1feb0edd8c",
+    "public_inference_access": "everyone/bypass policy remains",
+    "szlholdings_zone": "pending",
+    "logpush_jobs": 0
+  },
+  "monetization": {
+    "gateway_revenue_usd": 0,
+    "payment_prompts": 3448,
+    "settled_activity": 0,
+    "buyers": 0,
+    "billing_api_scope": "403",
+    "live_billing": "HOLD",
+    "reason": "No deployed checkout, verified webhook, idempotent event ledger, settlement reconciliation, or rollback receipt"
+  },
+  "alignment": {
+    "github": "PASS for recorded commits",
+    "hf": "HOLD: revision historical and requires fresh reconfirmation",
+    "cloudflare": "HOLD: latest deployment skipped and deployed artifact digest unavailable",
+    "pypi": "HOLD: estate provenance and signed receipts incomplete",
+    "clean_builds": "UNKNOWN",
+    "security_failure_rollback": "UNKNOWN",
+    "frontier": "DRIFT/HOLD"
+  },
+  "decision": "Do not promote production, remove the public bypass, or enable live billing",
+  "mutations": ["published this receipt branch and PR only"],
+  "rollback": "Close or revert the receipt PR if evidence is superseded"
+}
