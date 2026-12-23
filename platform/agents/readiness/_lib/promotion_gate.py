@@ -214,7 +214,9 @@ def build_receipt(
         seen_ci.add(key)
     # Source-green needs the complete required workflow set, never a subset;
     # incomplete required CI degrades the claim to UNPROVEN below.
-    ci_complete = not (required_ci is not None and required_ci["unobserved"])
+    ci_complete = True
+    if required_ci is not None:
+        ci_complete = not required_ci["unobserved"]
 
     generated = parse_rfc3339_utc(generated_at, field="generated_at")
     _require(type(freshness_seconds) is int
@@ -387,7 +389,9 @@ def verify_receipt(
                  and isinstance(required_ci.get("unobserved"), list), "REQUIRED_CI_LIST_INVALID")
         _require(set(required_ci["unobserved"]) <= set(required_ci["required"]),
                  "REQUIRED_CI_UNOBSERVED_NOT_SUBSET")
-    ci_complete = not (required_ci is not None and required_ci["unobserved"])
+    ci_complete = True
+    if required_ci is not None:
+        ci_complete = not required_ci["unobserved"]
 
     claim = receipt.get("claim_status")
     _require(claim in CLAIM_LADDER, "CLAIM_STATUS_INVALID")
