@@ -1,0 +1,104 @@
+name: PROMOTION-GATE
+
+# Exact-SHA promotion receipt and rollback gate (szl-holdings/platform#1175).
+# Read-only observation plus one signed receipt append to the runs dataset.
+# No deployment, no restart, no key creation or rotation. PROMOTED is
+# unreachable without a separately verified offline owner decision.
+
+on:
+  workflow_dispatch: {}
+  push:
+    branches: [main]
+    paths:
+      - 'platform/agents/promotion-gate/**'
+      - 'platform/agents/readiness/_lib/promotion_gate.py'
+      - 'platform/agents/readiness/_lib/test_promotion_gate.py'
+      - '.github/workflows/promotion-gate.yml'
+  pull_request:
+    branches: [main]
+    paths:
+      - 'platform/agents/promotion-gate/**'
+      - 'platform/agents/readiness/_lib/promotion_gate.py'
+      - 'platform/agents/readiness/_lib/test_promotion_gate.py'
+      - '.github/workflows/promotion-gate.yml'
+
+permissions: {}
+
+# Receipt minting shares the fleet's per-asset publish lock. pull_request runs
+# only the offline contract, so they use their own group and never wait
+# behind scheduled publishers.
+concurrency:
+  group: ${{ github.event_name == 'pull_request' && format('promotion-pr/{0}/{1}', github.workflow, github.event.pull_request.number) || 'hf-write/dataset/SZLHOLDINGS/readiness-runs' }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  run:
+    name: PROMOTION-GATE
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    steps:
+      - name: Harden runner
+        uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
+        with:
+          egress-policy: audit
+
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+
+      - name: Offline promotion-gate contract (stdlib, no credentials)
+        run: |
+          python -B -m py_compile platform/agents/readiness/_lib/promotion_gate.py platform/agents/promotion-gate/executor.py
+          python -B -m unittest discover -s platform/agents/readiness/_lib -p 'test_promotion_gate.py' -v
+          python -B -m unittest discover -s platform/agents/readiness/_lib -p 'test_*.py'
+
+      - name: Retain readiness receipt path variable
+        if: github.event_name != 'pull_request'
+        run: echo "READINESS_RECEIPT_PATH=${{ github.workspace }}/promotion-receipt.json" >> "$GITHUB_ENV"
+
+      - name: Install pinned deps
+        if: github.event_name != 'pull_request'
+        run: pip install --no-cache-dir huggingface_hub==2.0.0 pynacl
+
+      - name: Verify receipt signing authority
+        if: github.event_name != 'pull_request'
+        timeout-minutes: 1
+        env:
+          KHIPU_SIGNING_KEY_B64: ${{ secrets.KHIPU_SIGNING_KEY_B64 }}
+        run: python platform/agents/readiness/_lib/signing_preflight.py
+
+      - name: Verify receipt publication authority
+        if: github.event_name != 'pull_request'
+        timeout-minutes: 2
+        env:
+          HF_TOKEN: ${{ secrets.HF_TOKEN }}
+        run: python platform/agents/readiness/_lib/hf_publish_preflight.py
+
+      - name: Mint the exact-SHA promotion receipt
+        if: github.event_name != 'pull_request'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          HF_TOKEN: ${{ secrets.HF_TOKEN }}
+          KHIPU_SIGNING_KEY_B64: ${{ secrets.KHIPU_SIGNING_KEY_B64 }}
+          PROMOTION_REQUIRED_WORKFLOWS: ${{ vars.PROMOTION_REQUIRED_WORKFLOWS }}
+          PROMOTION_HF_SPACE: ${{ vars.PROMOTION_HF_SPACE }}
+          PROMOTION_PROBE_URL: ${{ vars.A11OY_URL }}
+          PROMOTION_ROLLBACK_TARGET: ${{ vars.PROMOTION_ROLLBACK_TARGET }}
+        run: python platform/agents/promotion-gate/executor.py
+
+      - name: Retain the promotion receipt artifact
+        if: always() && github.event_name != 'pull_request'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: promotion-gate-receipt-${{ github.run_id }}-${{ github.run_attempt }}
+          path: promotion-receipt.json
+          if-no-files-found: warn
+          retention-days: 14
