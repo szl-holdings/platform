@@ -124,6 +124,8 @@ jobs:
       - name: Install dependencies (skip ONNXRuntime download to avoid postinstall network flake)
         run: |
           ONNXRUNTIME_NODE_INSTALL=skip pnpm install --frozen-lockfile
+      - name: Run durable queue polling isolation regression (no database)
+        run: node --experimental-transform-types scripts/ci/durable-queue-poll.test.mjs
       - name: Run AEF benchmark report contract
         run: node --test scripts/aef/benchmark-report.test.ts
       - name: Run test suite
