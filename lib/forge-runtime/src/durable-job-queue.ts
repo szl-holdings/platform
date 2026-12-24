@@ -105,6 +105,7 @@ export class DurableJobQueue {
   private publishFn?: WsPublishFn;
   private queueConfigs: Map<string, QueueConfig>;
   private queueConcurrency = new Map<string, number>();
+  private pollingQueues = new Set<string>();
 
   constructor() {
     this.workerId = `worker-${randomUUID().slice(0, 8)}`;
@@ -266,7 +267,7 @@ export class DurableJobQueue {
   }
 
   private async pollQueue(queueName: string): Promise<void> {
-    if (this.isShuttingDown) return;
+    if (this.isShuttingDown || this.pollingQueues.has(queueName)) return;
 
     const config = this.queueConfigs.get(queueName) ?? DEFAULT_QUEUE_CONFIGS.default!;
     const currentConcurrency = this.queueConcurrency.get(queueName) ?? 0;
@@ -275,6 +276,9 @@ export class DurableJobQueue {
 
     const slots = config.concurrency - currentConcurrency;
 
+    // Reserve the poll lane before awaiting the database. Interval ticks and
+    // enqueue/completion callbacks must not claim the same local capacity.
+    this.pollingQueues.add(queueName);
     try {
       const pool = await this.getPool();
 
@@ -321,6 +325,8 @@ export class DurableJobQueue {
       }
     } catch (err) {
       logger.warn({ err, queue: queueName }, 'DurableJobQueue: poll failed');
+    } finally {
+      this.pollingQueues.delete(queueName);
     }
   }
 
