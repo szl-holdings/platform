@@ -47,6 +47,11 @@ _A11OY_AUTH_ORIGINS = {
     "https://a-11-oy.com",
     "https://szlholdings-a11oy.hf.space",
 }
+_AMARU_SPACE_ROUTES = {
+    (method, "https://szlholdings-amaru.hf.space" + path)
+    for method, path in (("GET", "/healthz"), ("GET", "/metrics"),
+                         ("POST", "/khipu/sign"), ("POST", "/khipu/verify"))
+}
 _PROBE_BODY = {
     "action": "readiness_reliability_probe",
     "seq": 0,
@@ -73,6 +78,7 @@ def _request(
     url: str,
     *,
     method: str = "GET",
+    flagship: str = "",
     body: bytes | None = None,
     headers: dict[str, str] | None = None,
     timeout: float = 5.0,
@@ -80,6 +86,12 @@ def _request(
     start = time.perf_counter()
     try:
         req = urllib.request.Request(url, data=body, headers=headers or {}, method=method)
+        if flagship == "amaru" and (method, url) in _AMARU_SPACE_ROUTES:
+            # Hugging Face consumes this header at the Space boundary. Never
+            # substitute the dataset publisher or another organ's credential.
+            token = os.environ.get("AMARU_SPACE_READ_TOKEN", "")
+            if token and token.isascii() and token.isprintable() and " " not in token:
+                req.add_unredirected_header("X-HF-Authorization", f"Bearer {token}")
         with _OPENER.open(req, timeout=timeout) as resp:
             raw = resp.read(MAX_RESPONSE_BYTES + 1)
             status = getattr(resp, "status", None)
@@ -161,12 +173,14 @@ def _trusted_a11oy_token(flagship: str, base: str) -> str | None:
     return token
 
 
-def _probe_sign_verify(base: str, token: str | None = None) -> dict[str, tuple[bool, float | None, bool]]:
+def _probe_sign_verify(
+    base: str, token: str | None = None, *, flagship: str = "",
+) -> dict[str, tuple[bool, float | None, bool]]:
     sign_headers = {"Accept": "application/json", "Content-Type": "application/json"}
     if token:
         sign_headers["Authorization"] = f"Bearer {token}"
     sign_ok, sign_ms, sign_raw = _request(
-        f"{base}/khipu/sign", method="POST", body=PROBE_BYTES, headers=sign_headers
+        f"{base}/khipu/sign", method="POST", body=PROBE_BYTES, headers=sign_headers, flagship=flagship
     )
     envelope = _extract_signed_envelope(sign_raw) if sign_ok else None
     structural_ok = envelope is not None
@@ -178,6 +192,7 @@ def _probe_sign_verify(base: str, token: str | None = None) -> dict[str, tuple[b
     verify_bytes = json.dumps(envelope, sort_keys=True, separators=(",", ":")).encode("utf-8")
     verify_ok, verify_ms, verify_raw = _request(
         f"{base}/khipu/verify",
+        flagship=flagship,
         method="POST",
         body=verify_bytes,
         headers={"Accept": "application/json", "Content-Type": "application/json"},
@@ -216,7 +231,7 @@ def probe_flagship(base: str, flagship: str = "") -> dict:
     token = _trusted_a11oy_token(flagship, base)
     deadline = time.time() + WINDOW_SECONDS
     while time.time() < deadline:
-        health_ok, health_ms, _ = _request(f"{base}/healthz")
+        health_ok, health_ms, _ = _request(f"{base}/healthz", flagship=flagship)
         _record(counts, "healthz", health_ok, health_ms, True)
         # An authenticated A11oy signing operation cannot succeed without a
         # token bound to its exact allowlisted HTTPS origin. Keep recording
@@ -227,10 +242,10 @@ def probe_flagship(base: str, flagship: str = "") -> dict:
                 "khipu_verify": (False, None, False),
             }
         else:
-            signing = _probe_sign_verify(base, token)
+            signing = _probe_sign_verify(base, token, flagship=flagship)
         for name, sample in signing.items():
             _record(counts, name, *sample)
-        metrics_ok, metrics_ms, _ = _request(f"{base}/metrics")
+        metrics_ok, metrics_ms, _ = _request(f"{base}/metrics", flagship=flagship)
         _record(counts, "metrics", metrics_ok, metrics_ms, True)
         time.sleep(0.5)
     results: dict[str, dict] = {}
