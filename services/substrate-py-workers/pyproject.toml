@@ -41,6 +41,7 @@ ovis = [
     "qwen-omni-utils==0.0.9",
     "safetensors>=0.5,<1",
     "torch==2.14.0",
+    "torchvision==0.29.2",
     "transformers==5.25.1",
 ]
 
