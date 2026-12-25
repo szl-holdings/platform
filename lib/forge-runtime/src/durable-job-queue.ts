@@ -311,6 +311,8 @@ export class DurableJobQueue {
     try {
       const pool = await this.getPool();
 
+      // One statement on one connection. A rejected attempt insert rolls back the whole
+      // claim, and the job_id join pairs each handler with its own returned attempt ID.
       const result = await pool.query(
         `WITH claimed AS (
            SELECT child.job_id FROM durable_jobs AS child
@@ -318,25 +320,33 @@ export class DurableJobQueue {
              AND child.status IN ('pending', 'waiting')
              AND child.scheduled_at <= NOW()
              AND ${DEPENDENCIES_COMPLETE}
-           ORDER BY priority ASC, scheduled_at ASC
+           ORDER BY child.priority, child.scheduled_at, child.job_id
            LIMIT $2
            FOR UPDATE SKIP LOCKED
+         ), started AS (
+           UPDATE durable_jobs AS job
+             SET status = 'running',
+                 started_at = NOW(),
+                 worker_id = $3,
+                 last_heartbeat_at = NOW(),
+                 updated_at = NOW()
+           FROM claimed
+           WHERE job.job_id = claimed.job_id
+           RETURNING job.*
+         ), attempts AS (
+           INSERT INTO job_runs (job_id, attempt_number, worker_id, started_at, status)
+           SELECT job_id, retry_count + 1, worker_id, started_at, 'running' FROM started
+           RETURNING job_id, id
          )
-         UPDATE durable_jobs
-           SET status = 'running',
-               started_at = NOW(),
-               worker_id = $3,
-               last_heartbeat_at = NOW(),
-               updated_at = NOW()
-         FROM claimed
-         WHERE durable_jobs.job_id = claimed.job_id
-         RETURNING durable_jobs.*`,
+         SELECT started.*, attempts.id AS run_id
+         FROM started JOIN attempts USING (job_id)
+         ORDER BY started.priority, started.scheduled_at, started.job_id`,
         [queueName, slots, this.workerId],
       );
 
       for (const row of result.rows) {
         const job = this.rawRowToJob(row);
-        const runId = await this.createJobRun(pool, job);
+        const runId = row.run_id as number;
 
         this.queueConcurrency.set(queueName, (this.queueConcurrency.get(queueName) ?? 0) + 1);
 
@@ -356,16 +366,6 @@ export class DurableJobQueue {
     } catch (err) {
       logger.warn({ err, queue: queueName }, 'DurableJobQueue: poll failed');
     }
-  }
-
-  private async createJobRun(pool: AnyPool, job: DurableJob): Promise<number> {
-    const result = await pool.query(
-      `INSERT INTO job_runs (job_id, attempt_number, worker_id, started_at, status)
-       VALUES ($1, $2, $3, NOW(), 'running')
-       RETURNING id`,
-      [job.id, job.retryCount + 1, this.workerId],
-    );
-    return result.rows[0]?.id as number;
   }
 
   private async executeJob(job: DurableJob, runId: number, pool: AnyPool): Promise<void> {
