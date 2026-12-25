@@ -202,6 +202,48 @@ class SecurityReadinessTest(unittest.TestCase):
             observed = security.workflow_status(REPO, "main", HEAD)
         self.assertEqual(observed["controls"]["sbom"]["status"], "NO_CURRENT_HEAD_RUN")
 
+    def test_busy_platform_evaluates_each_control_without_a_global_run_query(self) -> None:
+        responses = platform_reads(workflow_conclusion="failure")
+        # A busy main branch can exceed the repository-wide cap even when
+        # every security workflow has a complete, short run history.
+        global_url = f"repos/{PLATFORM}/actions/runs?branch=main&head_sha={HEAD}&per_page=100"
+        responses[global_url] = (0, json.dumps({"total_count": 2460, "workflow_runs": []}))
+        responses[runs_endpoint(PLATFORM, "trivy.yml")] = (0, json.dumps({
+            "total_count": 2, "workflow_runs": [
+                run("trivy.yml", run_id=2), run("trivy.yml", run_id=4, conclusion="failure"),
+            ],
+        }))
+        with patch.object(security, "gh", side_effect=fake_gh(responses)) as provider:
+            observed = security.workflow_status(PLATFORM, "main", HEAD)
+        self.assertNotIn(global_url, [call.args[0] for call in provider.call_args_list])
+        self.assertEqual(observed["runs_status"], "OBSERVED")
+        self.assertEqual(observed["recent_success"],
+                         {"sbom": True, "trivy": False, "gitleaks": True})
+        self.assertEqual(observed["controls"]["trivy"]["run_id"], 4)
+        self.assertEqual(observed["controls"]["gitleaks"]["job_ids"], [300])
+
+    def test_last_workflow_read_failure_discards_prior_control_evidence(self) -> None:
+        for response, reason in (
+            ((0, json.dumps({"total_count": 1000, "workflow_runs": [run("trivy.yml")]})),
+             "RUN_LIST_LIMIT_REACHED"),
+            ((0, json.dumps({"total_count": 2, "workflow_runs": [run("trivy.yml")]})),
+             "RUN_LIST_INCOMPLETE"),
+            ((1, "RATE_LIMITED"), "RATE_LIMITED"),
+            ((1, "HTTP 500"), "READ_FAILED"),
+        ):
+            with self.subTest(reason=reason):
+                responses = platform_reads()
+                responses[runs_endpoint(PLATFORM, "trivy.yml")] = response
+                with patch.object(security, "gh", side_effect=fake_gh(responses)) as provider:
+                    observed = security.workflow_status(PLATFORM, "main", HEAD)
+                calls = [call.args[0] for call in provider.call_args_list]
+                self.assertIn(runs_endpoint(PLATFORM, "sbom.yml"), calls)
+                self.assertIn(runs_endpoint(PLATFORM, "security.yml"), calls)
+                self.assertEqual(observed["runs_status"], reason)
+                self.assertTrue(all(v is None for v in observed["recent_success"].values()))
+                self.assertTrue(all(c["status"] == reason and "run_id" not in c
+                                    for c in observed["controls"].values()))
+
     def test_platform_security_workflow_binds_gitleaks_job_and_scan_step(self) -> None:
         with patch.object(security, "gh", side_effect=fake_gh(platform_reads(
             workflow_conclusion="failure"))):
