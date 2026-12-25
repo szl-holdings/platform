@@ -93,6 +93,34 @@ const DEFAULT_QUEUE_CONFIGS: Record<string, QueueConfig> = {
   agents: { concurrency: 3, pollIntervalMs: 2000 },
 };
 
+// Both the resolver and the final claim use the same parent set. A malformed
+// legacy row must neither run nor abort the scan for other jobs.
+const DEPENDENCY_ROWS = `jsonb_array_elements(
+  CASE WHEN jsonb_typeof(child.depends_on) = 'array' THEN child.depends_on ELSE '[]'::jsonb END
+) AS requirement(value)`;
+
+const DEPENDENCIES_COMPLETE = `jsonb_typeof(child.depends_on) = 'array'
+  AND NOT EXISTS (
+    SELECT 1 FROM ${DEPENDENCY_ROWS}
+    LEFT JOIN durable_jobs AS parent ON parent.job_id = (requirement.value #>> '{}')
+    WHERE jsonb_typeof(requirement.value) <> 'string'
+       OR (requirement.value #>> '{}') ~ '^[[:space:]]*$'
+       OR parent.status IS DISTINCT FROM 'completed'
+  )`;
+
+const DEPENDENCY_FAILED = `EXISTS (
+  SELECT 1 FROM ${DEPENDENCY_ROWS}
+  JOIN durable_jobs AS parent ON parent.job_id = (requirement.value #>> '{}')
+  WHERE jsonb_typeof(requirement.value) = 'string'
+    AND parent.status IN ('dead_letter', 'failed', 'cancelled')
+)`;
+
+function validateDependencies(value: unknown): asserts value is string[] {
+  if (!Array.isArray(value) || Array.from(value).some((id) => typeof id !== 'string' || !id.trim())) {
+    throw new TypeError('Job dependencies must be an array of nonempty job IDs');
+  }
+}
+
 export class DurableJobQueue {
   private handlers = new Map<string, JobHandler>();
   private pool: AnyPool | null = null;
@@ -146,14 +174,26 @@ export class DurableJobQueue {
     const maxRetries = options.maxRetries ?? 3;
     const retryDelayMs = options.retryDelayMs ?? 1000;
     const scheduledAt = options.scheduledAt ?? new Date();
-    const dependsOn = options.dependsOn ?? [];
-    const status: JobStatus = dependsOn.length > 0 ? 'waiting' : 'pending';
+    const dependsOn = options.dependsOn === undefined ? [] : options.dependsOn;
+    validateDependencies(dependsOn);
+
+    // Return and publish the state visible at insertion, even when the
+    // parent finished before this child existed. Polls still recheck it.
 
     const result = await pool.query(
-      `INSERT INTO durable_jobs
+      `WITH initial AS (
+         SELECT CASE WHEN ${DEPENDENCY_FAILED} THEN 'cancelled'
+                     WHEN ${DEPENDENCIES_COMPLETE} THEN 'pending'
+                     ELSE 'waiting' END AS status
+         FROM (SELECT $10::jsonb AS depends_on) AS child
+       )
+       INSERT INTO durable_jobs
          (job_id, type, queue, priority, payload, status, max_retries, retry_delay_ms,
-          scheduled_at, parent_job_id, depends_on, metadata, created_at, updated_at)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, NOW(), NOW())
+          scheduled_at, parent_job_id, depends_on, metadata, error, created_at, updated_at)
+       SELECT $1, $2, $3, $4, $5, initial.status, $6, $7, $8, $9, $10, $11,
+              CASE WHEN initial.status = 'cancelled' THEN 'dependency failed or dead-lettered' END,
+              NOW(), NOW()
+       FROM initial
        RETURNING *`,
       [
         jobId,
@@ -161,7 +201,6 @@ export class DurableJobQueue {
         queue,
         priorityValue,
         JSON.stringify(payload),
-        status,
         maxRetries,
         retryDelayMs,
         scheduledAt,
@@ -171,10 +210,7 @@ export class DurableJobQueue {
       ],
     );
 
-    // A prerequisite may have finished before this insert committed. Recheck
-    // this child after the insert so that its last wake-up cannot be missed.
-    const resolved = status === 'waiting' ? await this.resolveWaitingJobs(jobId) : undefined;
-    const job = this.rawRowToJob<T>({ ...result.rows[0]!, ...resolved });
+    const job = this.rawRowToJob<T>(result.rows[0]!);
 
     logger.debug({ jobId, type, queue, priority: priorityStr }, 'DurableJobQueue: job enqueued');
 
@@ -207,6 +243,8 @@ export class DurableJobQueue {
     }
 
     this.heartbeatTimer = setInterval(() => {
+      // Reconcile cancellation chains even when no other job finishes.
+      void this.resolveWaitingJobs();
       this.updateHeartbeats().catch((err) => {
         logger.warn({ err }, 'DurableJobQueue: heartbeat update failed');
       });
@@ -237,44 +275,26 @@ export class DurableJobQueue {
     }
   }
 
-  private async resolveWaitingJobs(jobId?: string): Promise<Record<string, unknown> | undefined> {
+  private async resolveWaitingJobs(): Promise<void> {
     try {
       const pool = await this.getPool();
 
-      // A missing reference must block admission. A terminal failure takes
-      // precedence, even if another dependency is still missing or active.
-      const result = await pool.query(
-        `WITH decisions AS (
-           SELECT waiting.job_id, deps.failed
-           FROM durable_jobs AS waiting
-           CROSS JOIN LATERAL (
-             SELECT bool_or(dep.status IS DISTINCT FROM 'completed') AS blocked,
-                    bool_or(dep.status IN ('dead_letter', 'failed', 'cancelled')) AS failed
-             FROM jsonb_array_elements_text(waiting.depends_on) AS needed(id)
-             LEFT JOIN durable_jobs AS dep ON dep.job_id = needed.id
-           ) AS deps
-           WHERE waiting.status = 'waiting'
-             AND ($1::text IS NULL OR waiting.job_id = $1)
-             AND (deps.failed OR deps.blocked IS NOT TRUE)
-         ), resolved AS (
-           UPDATE durable_jobs AS job
-           SET status = CASE WHEN decisions.failed THEN 'cancelled' ELSE 'pending' END,
-               error = CASE WHEN decisions.failed THEN 'dependency failed or dead-lettered'
-                            ELSE job.error END,
-               updated_at = NOW()
-           FROM decisions
-           WHERE job.job_id = decisions.job_id AND job.status = 'waiting'
-           RETURNING job.job_id, job.status, job.error
-         )
-         SELECT status, error FROM resolved WHERE job_id = $1
-         UNION ALL
-         SELECT status, error FROM durable_jobs WHERE job_id = $1 AND status <> 'waiting'`,
-        [jobId ?? null],
+      await pool.query(
+        `UPDATE durable_jobs AS child SET status = 'pending', updated_at = NOW()
+         WHERE child.status = 'waiting' AND ${DEPENDENCIES_COMPLETE}`,
       );
-      return result.rows[0];
+
+      await pool.query(
+        `UPDATE durable_jobs AS child
+         SET status = 'cancelled',
+             error = 'dependency failed or dead-lettered',
+             updated_at = NOW()
+         WHERE child.status IN ('waiting', 'pending')
+           AND child.depends_on <> '[]'::jsonb
+           AND ${DEPENDENCY_FAILED}`,
+      );
     } catch (err) {
       logger.warn({ err }, 'DurableJobQueue: waiting job resolution failed (non-fatal)');
-      return undefined;
     }
   }
 
@@ -293,10 +313,11 @@ export class DurableJobQueue {
 
       const result = await pool.query(
         `WITH claimed AS (
-           SELECT job_id FROM durable_jobs
-           WHERE queue = $1
-             AND status = 'pending'
-             AND scheduled_at <= NOW()
+           SELECT child.job_id FROM durable_jobs AS child
+           WHERE child.queue = $1
+             AND child.status IN ('pending', 'waiting')
+             AND child.scheduled_at <= NOW()
+             AND ${DEPENDENCIES_COMPLETE}
            ORDER BY priority ASC, scheduled_at ASC
            LIMIT $2
            FOR UPDATE SKIP LOCKED
@@ -634,17 +655,23 @@ export class DurableJobQueue {
   async replayDeadLetterJob(originalJobId: string): Promise<DurableJob> {
     const pool = await this.getPool();
     const result = await pool.query(
-      `SELECT * FROM dead_letter_queue WHERE original_job_id = $1 LIMIT 1`,
+      `SELECT dlq.*, original.depends_on AS original_dependencies
+       FROM dead_letter_queue AS dlq
+       LEFT JOIN durable_jobs AS original ON original.job_id = dlq.original_job_id
+       WHERE dlq.original_job_id = $1 LIMIT 1`,
       [originalJobId],
     );
     if (result.rows.length === 0) {
       throw new Error(`Dead letter job not found: ${originalJobId}`);
     }
     const dlq = result.rows[0]!;
+    const dependencies = dlq.original_dependencies;
+    validateDependencies(dependencies);
 
     const newJob = await this.enqueue(dlq.type as string, dlq.payload, {
       queue: dlq.queue as string,
       maxRetries: dlq.max_retries as number,
+      dependsOn: dependencies,
       metadata: { replayedFrom: originalJobId },
     });
 
