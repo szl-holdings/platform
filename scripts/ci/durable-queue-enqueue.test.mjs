@@ -133,3 +133,99 @@ test('inserting a child preserves payload, options and scheduling', async () => 
   assert.deepEqual(job.metadata, { request: 3 });
   assert.equal(job.status, 'waiting');
 });
+
+async function pollBatch(name, db = pool, concurrency = 2) {
+  const worker = new DurableJobQueue();
+  worker.pool = db;
+  worker.configureQueue(name, { concurrency });
+  const handled = [];
+  worker.register('fixture', async job => { handled.push(job.id); });
+  await worker.pollQueue(name);
+  worker.isShuttingDown = true;
+  await Promise.all(worker.activeJobs.values());
+  return handled;
+}
+
+async function batchState(name, db = pool) {
+  const result = await db.query(
+    `SELECT j.job_id, j.status, r.status AS run_status, r.attempt_number,
+            j.worker_id = r.worker_id AND j.started_at = r.started_at AS paired
+       FROM durable_jobs j LEFT JOIN job_runs r USING (job_id)
+      WHERE j.queue = $1 ORDER BY j.job_id`, [name]);
+  return result.rows.map(row => Object.values(row));
+}
+
+test('one rejected attempt rolls back every claim in the batch before any handler runs', async () => {
+  await pool.query(`INSERT INTO durable_jobs (job_id, type, queue, priority, retry_count)
+    VALUES ('batch-a','fixture','atomic',1,0), ('batch-b','fixture','atomic',2,2)`);
+  await pool.query(`ALTER TABLE job_runs ADD CONSTRAINT reject_second CHECK (job_id <> 'batch-b')`);
+  const errors = [];
+  const fault = { async query(...args) {
+    try { return await pool.query(...args); } catch (error) {
+      errors.push(error.constraint);
+      throw error;
+    }
+  } };
+  try {
+    const calls = await pollBatch('atomic', fault);
+    assert.deepEqual(errors, ['reject_second']);
+    assert.deepEqual(await batchState('atomic'), [
+      ['batch-a', 'pending', null, null, null],
+      ['batch-b', 'pending', null, null, null],
+    ]);
+    assert.deepEqual(calls, []);
+  } finally {
+    await pool.query('ALTER TABLE job_runs DROP CONSTRAINT reject_second');
+  }
+  assert.deepEqual(await pollBatch('atomic'), ['batch-a', 'batch-b']);
+  assert.deepEqual(await batchState('atomic'), [
+    ['batch-a', 'completed', 'completed', 1, true],
+    ['batch-b', 'completed', 'completed', 3, true],
+  ]);
+});
+
+test('another connection skips the in-flight pair and can claim it after rollback', async () => {
+  await pool.query(`INSERT INTO durable_jobs (job_id, type, queue, priority)
+    VALUES ('race-a','fixture','race',1), ('race-b','fixture','race',2)`);
+  const first = await pool.connect();
+  let uncommitted, competing;
+  try {
+    await first.query('BEGIN');
+    // Hold the first statement open in a transaction, then lose the connection's result.
+    const held = { async query(...args) {
+      await first.query(...args);
+      uncommitted = await batchState('race', first);
+      competing = await pollBatch('race', pool, 1);
+      throw new Error('injected abort before commit');
+    } };
+    assert.deepEqual(await pollBatch('race', held, 1), []);
+  } finally {
+    await first.query('ROLLBACK');
+    first.release();
+  }
+  assert.deepEqual(uncommitted, [
+    ['race-a', 'running', 'running', 1, true],
+    ['race-b', 'pending', null, null, null],
+  ]);
+  assert.deepEqual(competing, ['race-b']);
+  assert.deepEqual(await pollBatch('race'), ['race-a']);
+  assert.deepEqual(await batchState('race'), [
+    ['race-a', 'completed', 'completed', 1, true],
+    ['race-b', 'completed', 'completed', 1, true],
+  ]);
+});
+
+test('lost acknowledgement leaves one committed pair and does not dispatch an unseen claim', async () => {
+  await pool.query(`INSERT INTO durable_jobs (job_id, type, queue)
+    VALUES ('uncertain','fixture','lost-response')`);
+  const lost = { async query(...args) {
+    await pool.query(...args);
+    throw new Error('injected loss after auto-commit');
+  } };
+  assert.deepEqual(await pollBatch('lost-response', lost), []);
+  assert.deepEqual(await pollBatch('lost-response'), []);
+  // A subsequent recovery policy must reconcile this pair. A poll cannot infer completion.
+  assert.deepEqual(await batchState('lost-response'), [
+    ['uncertain', 'running', 'running', 1, true],
+  ]);
+});
