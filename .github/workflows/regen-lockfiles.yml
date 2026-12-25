@@ -18,6 +18,8 @@ name: Regenerate lockfiles (temporary Phase B remediation)
 # security/vuln-report.md) with the repo's own documented scripts, because the
 # dependency-scan gate asserts the tracked SBOM exactly reflects the current
 # lockfile (run 51841402955, generate-sbom.test.mjs:740).
+# v4: commits the sbom-history snapshot the generator writes alongside the
+# tracked SBOM (generate-sbom.test.mjs:798 requires the matching history copy).
 
 on:
   workflow_dispatch:
@@ -114,7 +116,8 @@ jobs:
             apps/substrate-inference/requirements-flash-attn.lock \
             apps/substrate-inference/requirements-locks.sha256 \
             security/sbom-latest.json \
-            security/vuln-report.md
+            security/vuln-report.md \
+            security/sbom-history
           if git diff --staged --quiet; then
             echo "No lockfile or security artifact changes to commit."
           else
