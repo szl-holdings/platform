@@ -219,16 +219,18 @@ class CollectionTest(unittest.TestCase):
         self.assertEqual(result["controls"]["sbom"]["status"], "SUCCESS")
         self.assertEqual(result["controls"]["sbom"]["run_id"], 999)
         self.assertIn(f"repos/{REPO}/commits/{HEAD}", calls)
-        created = [parse_qs(urlsplit(c).query)["created"][0]
-                   for c in calls if "created=" in c]
-        self.assertEqual(created, ["2026-11-10..2026-11-10",
-                                   "2026-11-11..2026-11-11"])
+        # The first day requires ten pages for 999 runs. Page numbering
+        # must restart for the single run on the following day.
+        pages = []
         for endpoint in calls:
             if "created=" in endpoint:
                 query = parse_qs(urlsplit(endpoint).query)
                 self.assertEqual(query["head_sha"], [HEAD])
                 self.assertEqual(query["branch"], ["main"])
                 self.assertEqual(query["per_page"], ["100"])
+                pages.append((query["created"][0], int(query.get("page", ["1"])[0])))
+        expected = [("2026-11-10..2026-11-10", page) for page in range(1, 11)]
+        self.assertEqual(pages, expected + [("2026-11-11..2026-11-11", 1)])
 
     def test_day_window_ceiling_is_explicitly_held_not_assumed_complete(self):
         first_page = [run(i) for i in range(1, 101)]
