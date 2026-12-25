@@ -6,6 +6,13 @@ name: Regenerate lockfiles (temporary Phase B remediation)
 # on GitHub-hosted runners (off-laptop policy, laptop rules v1 amendment v2);
 # the regenerated lockfiles are committed back to this branch.
 # Keep-or-remove decision: Stephen P. Lutar.
+#
+# KNOWN BLOCK (2026-12-25, run 51840510349): transformers 5.25.x requires
+# huggingface-hub>=2.4.0,<3.0 (PyPI metadata), which is incompatible with the
+# substrate-py-workers graph constraint huggingface-hub>=0.34,<2. The workers
+# uv.lock step therefore runs AFTER the commit-back step and is expected to
+# fail until the hub-constraint decision is made; the pnpm lockfile and the
+# substrate-inference locks are committed first.
 
 on:
   workflow_dispatch:
@@ -82,11 +89,6 @@ jobs:
             requirements-gpu.lock > requirements-locks.sha256
           python scripts/verify_dependency_locks.py
 
-      - name: Regenerate substrate-py-workers uv.lock (documented surgical upgrade)
-        run: |
-          uv lock --project services/substrate-py-workers --upgrade-package transformers==5.25.1
-          uv lock --check --project services/substrate-py-workers
-
       - name: Commit regenerated lockfiles back to this branch
         run: |
           git config user.name "github-actions[bot]"
@@ -95,11 +97,15 @@ jobs:
             apps/substrate-inference/requirements-base.lock \
             apps/substrate-inference/requirements-gpu.lock \
             apps/substrate-inference/requirements-flash-attn.lock \
-            apps/substrate-inference/requirements-locks.sha256 \
-            services/substrate-py-workers/uv.lock
+            apps/substrate-inference/requirements-locks.sha256
           if git diff --staged --quiet; then
             echo "No lockfile changes to commit."
           else
             git commit -m "chore(deps): regenerate lockfiles for vite 8.1.7, parse5 8.1.1, transformers 5.25.1"
             git push
           fi
+
+      - name: Regenerate substrate-py-workers uv.lock (BLOCKED - see workflow header)
+        run: |
+          uv lock --project services/substrate-py-workers --upgrade-package transformers==5.25.1
+          uv lock --check --project services/substrate-py-workers
