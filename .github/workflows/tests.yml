@@ -133,12 +133,12 @@ jobs:
       - name: Install dependencies (skip ONNXRuntime download to avoid postinstall network flake)
         run: |
           ONNXRUNTIME_NODE_INSTALL=skip pnpm install --frozen-lockfile
+      - name: Run AEF benchmark report contract
+        run: node --test scripts/aef/benchmark-report.test.ts
       - name: Verify durable queue dependencies against PostgreSQL
         env:
           QUEUE_TEST_DATABASE_URL: postgresql://postgres:queue_test_only@127.0.0.1:${{ job.services.queue_postgres.ports[5432] }}/postgres
         run: node --experimental-transform-types --test scripts/ci/durable-queue-dependencies.test.mjs
-      - name: Run AEF benchmark report contract
-        run: node --test scripts/aef/benchmark-report.test.ts
       - name: Verify queue enqueue state with a private PostgreSQL socket
         run: node --experimental-transform-types scripts/ci/durable-queue-enqueue.test.mjs
       - name: Run test suite
