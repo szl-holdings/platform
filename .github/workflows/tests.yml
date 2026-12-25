@@ -116,6 +116,15 @@ jobs:
     timeout-minutes: 25
     permissions:
       contents: read
+    services:
+      queue_postgres:
+        image: postgres:16-alpine@sha256:e7642ac3e515e24afb33f63eb6a21f3326e4c0ae6110129f5ef206ee48502c93
+        env:
+          POSTGRES_PASSWORD: queue_test_only
+        ports:
+          - 5432/tcp
+        options: >-
+          --health-cmd pg_isready --health-interval 5s --health-timeout 3s --health-retries 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
@@ -124,6 +133,10 @@ jobs:
       - name: Install dependencies (skip ONNXRuntime download to avoid postinstall network flake)
         run: |
           ONNXRUNTIME_NODE_INSTALL=skip pnpm install --frozen-lockfile
+      - name: Verify durable queue dependencies against PostgreSQL
+        env:
+          QUEUE_TEST_DATABASE_URL: postgresql://postgres:queue_test_only@127.0.0.1:${{ job.services.queue_postgres.ports[5432] }}/postgres
+        run: node --experimental-transform-types --test scripts/ci/durable-queue-dependencies.test.mjs
       - name: Run AEF benchmark report contract
         run: node --test scripts/aef/benchmark-report.test.ts
       - name: Run test suite
