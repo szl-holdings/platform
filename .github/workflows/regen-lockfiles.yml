@@ -4,22 +4,21 @@ name: Regenerate lockfiles (temporary Phase B remediation)
 # workorder (platform PRs #1178/#1179; advisories GHSA-p4f5-76q4-ffq7,
 # GHSA-wp8c-jm64-5g84, GHSA-p9cj-vqc4-6qf6). All lockfile regeneration runs
 # on GitHub-hosted runners (off-laptop policy, laptop rules v1 amendment v2);
-# the regenerated lockfiles are committed back to this branch.
-# Keep-or-remove decision: Stephen P. Lutar.
+# regenerated lockfiles and tracked SBOM artifacts are committed back to
+# this branch.
+# Keep-or-remove decision: Stephen P. Lutar (Phase B agent recommendation:
+# KEEP as the lockfile-regen maintenance tool; recorded in the workorder).
 #
-# KNOWN BLOCK (2026-12-25, run 51840510349): transformers 5.25.x requires
-# huggingface-hub>=2.4.0,<3.0 (PyPI metadata), which is incompatible with the
-# substrate-py-workers graph constraint huggingface-hub>=0.34,<2. The workers
-# uv.lock step therefore runs AFTER the commit-back step and is expected to
-# fail until the hub-constraint decision is made; the pnpm lockfile and the
-# substrate-inference locks are committed first.
-#
-# v3: also refreshes the tracked security artifacts (security/sbom-latest.json,
-# security/vuln-report.md) with the repo's own documented scripts, because the
-# dependency-scan gate asserts the tracked SBOM exactly reflects the current
-# lockfile (run 51841402955, generate-sbom.test.mjs:740).
-# v4: commits the sbom-history snapshot the generator writes alongside the
-# tracked SBOM (generate-sbom.test.mjs:798 requires the matching history copy).
+# History: v1 initial regen; v2 moved the blocked workers step after the
+# commit-back; v3 refreshed tracked security artifacts; v4 committed the
+# sbom-history snapshot. v5 (post option-1 revert): the workers graph is back
+# at its pre-change pins (transformers==5.19.0, hub>=0.34,<2 — GHSA-p9cj
+# stays unmitigated there, BLOCKED_PENDING_OWNER_HUB2_MIGRATION in the
+# workorder), so the workers step is the plain documented regen + currency
+# check. security:vuln is dropped from the refresh (the tracked vuln report
+# has no drift gate — CI regenerates it in-workspace — and its per-run
+# timestamp would churn commits); generate-sbom.js is EEXIST-safe and
+# idempotent.
 
 on:
   workflow_dispatch:
@@ -96,15 +95,18 @@ jobs:
             requirements-gpu.lock > requirements-locks.sha256
           python scripts/verify_dependency_locks.py
 
+      - name: Regenerate substrate-py-workers uv.lock (documented regen + currency check)
+        run: |
+          uv lock --project services/substrate-py-workers
+          uv lock --check --project services/substrate-py-workers
+
       - name: Install dependencies (frozen, for security artifact generation)
         run: pnpm install --frozen-lockfile
         env:
           ONNXRUNTIME_NODE_INSTALL: skip
 
-      - name: Refresh tracked security artifacts (documented repo scripts)
-        run: |
-          NODE_ENV=production pnpm run security:sbom
-          pnpm run security:vuln
+      - name: Refresh tracked SBOM artifacts (documented repo script, idempotent)
+        run: NODE_ENV=production pnpm run security:sbom
 
       - name: Commit regenerated lockfiles and security artifacts back to this branch
         run: |
@@ -115,17 +117,12 @@ jobs:
             apps/substrate-inference/requirements-gpu.lock \
             apps/substrate-inference/requirements-flash-attn.lock \
             apps/substrate-inference/requirements-locks.sha256 \
+            services/substrate-py-workers/uv.lock \
             security/sbom-latest.json \
-            security/vuln-report.md \
             security/sbom-history
           if git diff --staged --quiet; then
-            echo "No lockfile or security artifact changes to commit."
+            echo "No lockfile or SBOM artifact changes to commit."
           else
-            git commit -m "chore(deps): refresh tracked security artifacts after lockfile regeneration"
+            git commit -m "chore(deps): regenerate lockfiles and refresh tracked SBOM artifacts"
             git push
           fi
-
-      - name: Regenerate substrate-py-workers uv.lock (BLOCKED - see workflow header)
-        run: |
-          uv lock --project services/substrate-py-workers --upgrade-package transformers==5.25.1
-          uv lock --check --project services/substrate-py-workers
