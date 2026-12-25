@@ -157,6 +157,51 @@ class CredentialScopeTest(unittest.TestCase):
                 self.assertIsNone(reliability._trusted_a11oy_token("a11oy", "https://a-11-oy.com"))
 
 
+class AmaruSpaceAccessTest(unittest.TestCase):
+    base = "https://szlholdings-amaru.hf.space"
+
+    def test_private_space_header_on_all_four_requests_only(self):
+        replies = [FakeResponse(), FakeResponse({"envelope": ENVELOPE}),
+                   FakeResponse({"verified": True}), FakeResponse()]
+        with patch.dict(os.environ, {"AMARU_SPACE_READ_TOKEN": "space-fixture"}, clear=True), \
+                patch.object(reliability.time, "time", side_effect=[0.0, 0.0, 1000.0]), \
+                patch.object(reliability.time, "sleep"), \
+                patch.object(reliability._OPENER, "open", side_effect=replies) as opened:
+            result = reliability.probe_flagship(self.base + "/", flagship="amaru")
+        requests = [call.args[0] for call in opened.call_args_list]
+        self.assertEqual([req.full_url for req in requests], [
+            self.base + path for path in ("/healthz", "/khipu/sign", "/khipu/verify", "/metrics")])
+        for req in requests:
+            self.assertEqual(req.get_header("X-hf-authorization"), "Bearer space-fixture")
+            self.assertNotIn("X-hf-authorization", req.headers)
+            self.assertIsNone(req.get_header("Authorization"))
+        self.assertNotIn("space-fixture", json.dumps(result))
+        self.assertEqual(result["khipu_verify"]["success_rate"], 1.0)
+
+    def test_untrusted_routes_and_missing_access_never_reuse_credentials(self):
+        cases = [("amaru", self.base + "/healthz", token)
+                 for token in ("", "bad token", "bad" + chr(10) + "header", "bad" + chr(127), "é")]
+        cases += [("amaru", url, "space-fixture") for url in (
+            "http://szlholdings-amaru.hf.space/healthz", self.base + ".example.com/healthz",
+            self.base + "/healthz?x=1", self.base + "/other", self.base + "/khipu/sign")]
+        cases.append(("sentra", self.base + "/healthz", "space-fixture"))
+        for name, url, token in cases:
+            env = {"AMARU_SPACE_READ_TOKEN": token, "HF_TOKEN": "publisher",
+                   "READINESS_OPERATOR_TOKEN": "operator"}
+            with self.subTest(name=name, url=url), patch.dict(os.environ, env, clear=True), \
+                    patch.object(reliability._OPENER, "open", return_value=FakeResponse(status=404)) as opened:
+                self.assertFalse(reliability._request(url, flagship=name)[0])
+                self.assertFalse(opened.call_args.args[0].header_items())
+
+    def test_redirect_cannot_forward_space_access(self):
+        with patch.dict(os.environ, {"AMARU_SPACE_READ_TOKEN": "space-fixture"}, clear=True), \
+                patch.object(reliability._OPENER, "open", return_value=FakeResponse(status=302)) as opened:
+            self.assertFalse(reliability._request(self.base + "/healthz", flagship="amaru")[0])
+        req = opened.call_args.args[0]
+        self.assertIsNone(reliability._NoRedirect().redirect_request(
+            req, None, 302, "moved", {}, "https://example.test/"))
+
+
 class SamplingTest(unittest.TestCase):
     def test_one_iteration_preserves_four_result_rows_and_fail_closed_verdict(self) -> None:
         get_samples = [(True, 10.0, b"ok"), (True, 20.0, b"metrics")]
@@ -242,7 +287,7 @@ class MissingOperatorAuthorizationTests(unittest.TestCase):
     def test_valid_allowed_a11oy_operator_still_signs_and_verifies(self) -> None:
         result, _, signer = self.one_iteration(
             "a11oy", "https://szlholdings-a11oy.hf.space", "fixture-token")
-        signer.assert_called_once_with("https://szlholdings-a11oy.hf.space", "fixture-token")
+        signer.assert_called_once_with("https://szlholdings-a11oy.hf.space", "fixture-token", flagship="a11oy")
         self.assertEqual(result["khipu_sign"]["attempts"], 1)
         self.assertEqual(result["khipu_verify"]["attempts"], 1)
         self.assertNotIn("state", result["khipu_sign"])
@@ -251,7 +296,7 @@ class MissingOperatorAuthorizationTests(unittest.TestCase):
     def test_other_flagship_still_probes_signing_without_operator_token(self) -> None:
         result, _, signer = self.one_iteration(
             "sentra", "https://szlholdings-sentra.hf.space")
-        signer.assert_called_once_with("https://szlholdings-sentra.hf.space", None)
+        signer.assert_called_once_with("https://szlholdings-sentra.hf.space", None, flagship="sentra")
         self.assertEqual(result["khipu_sign"]["attempts"], 1)
         self.assertEqual(result["khipu_verify"]["attempts"], 1)
         self.assertNotIn("state", result["khipu_sign"])
