@@ -204,16 +204,25 @@ class CollectionTest(unittest.TestCase):
             result = security.workflow_status(REPO, "main", HEAD)
         return result, calls
 
-    def test_ceiling_continues_through_disjoint_created_day_windows(self):
+    def collect_two_days(self, created_at):
         first_page = [run(i) for i in range(1, 101)]
         rows = [run(i) for i in range(1, 1000)]
-        fresh = run(1000, "sbom.yml", created_at="2026-11-11T08:00:00Z")
-        result, calls = self.collect_windowed(
+        fresh = run(1000, "sbom.yml", created_at=created_at)
+        return self.collect_windowed(
             [{"total_count": 1000, "workflow_runs": first_page}],
             "2026-11-10T06:00:00Z",
             {"2026-11-10": [{"total_count": 999, "workflow_runs": rows[i:i + 100]}
                             for i in range(0, 999, 100)],
              "2026-11-11": [{"total_count": 1, "workflow_runs": [fresh]}]})
+
+    def test_future_run_in_second_window_holds_control(self):
+        result, _ = self.collect_two_days("2026-11-11T08:00:00Z")
+        self.assertEqual(result["runs_status"], "OBSERVED")
+        self.assertEqual(result["controls"]["sbom"]["status"], "INVALID_RUN_TIMESTAMP")
+        self.assertIsNone(result["recent_success"]["sbom"])
+
+    def test_ceiling_continues_through_disjoint_created_day_windows(self):
+        result, calls = self.collect_two_days(NOW.isoformat())
         self.assertEqual(result["runs_status"], "OBSERVED")
         self.assertEqual(result["controls"]["sbom"]["status"], "SUCCESS")
         self.assertEqual(result["controls"]["sbom"]["run_id"], 1000)
@@ -231,7 +240,7 @@ class CollectionTest(unittest.TestCase):
 
     def test_day_window_ceiling_is_explicitly_held_not_assumed_complete(self):
         first_page = [run(i) for i in range(1, 101)]
-        fresh = run(1000, "sbom.yml", created_at="2026-11-11T08:00:00Z")
+        fresh = run(1000, "sbom.yml", created_at=NOW.isoformat())
         for count in (1000, 1001):
             with self.subTest(count=count):
                 result, _ = self.collect_windowed(
@@ -272,7 +281,7 @@ class CollectionTest(unittest.TestCase):
 
     def test_cross_window_duplicate_ids_hold(self):
         first_page = [run(i) for i in range(1, 101)]
-        same_id = run(1000, "sbom.yml", created_at="2026-11-11T08:00:00Z")
+        same_id = run(1000, "sbom.yml", created_at=NOW.isoformat())
         result, _ = self.collect_windowed(
             [{"total_count": 1000, "workflow_runs": first_page}],
             "2026-11-10T06:00:00Z",
