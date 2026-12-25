@@ -56,7 +56,7 @@ class FreshnessTests(unittest.TestCase):
         if args[0] == "head-object":
             self.assertEqual(args[args.index("--key")+1],self.a["Key"])
             return self.head
-        self.fail("non-read-only or unknown request")
+        raise AssertionError("non-read-only or unknown request")
 
     def check(self, run_at=None):
         return gate.check(bucket="fixture",endpoint="https://fixture.invalid",run_at=stamp(NOW-timedelta(hours=2)) if run_at is None else run_at,
