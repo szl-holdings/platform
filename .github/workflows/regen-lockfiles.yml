@@ -115,7 +115,7 @@ jobs:
       - name: Refresh tracked SBOM artifacts (documented repo script, idempotent)
         run: NODE_ENV=production pnpm run security:sbom
 
-      - name: Regenerate truth snapshot (one-time adoption step: ci_workflows=58)
+      - name: Regenerate truth snapshot (one-time adoption, ci_workflows=58)
         run: pnpm truth:generate
 
       - name: Validate source of truth (registry vs docs vs tree)
