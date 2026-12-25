@@ -16,10 +16,10 @@ name: Regenerate lockfiles (maintenance tool)
 # documented regen + currency check against the migrated constraints
 # (huggingface-hub>=2.4,<3, transformers==5.25.1, GHSA-p9cj-vqc4-6qf6),
 # a locked ovis-extra install + import smoke qualifies the workers graph,
-# and the one-time truth-regen step below registers ci_workflows=58 per
-# the SOURCE_OF_TRUTH.md update rule. The follow-up v6-final commit
-# removes the one-time truth-regen step so future truth refreshes stay
-# governed by the main-bound refresh-truth job. security:vuln stays
+# and the one-time truth-regen step registered ci_workflows=58 per the
+# SOURCE_OF_TRUTH.md update rule (runs 51862197658 and 51862219891)
+# before its removal in this v6-final shape, so future truth refreshes
+# stay governed by the main-bound refresh-truth job. security:vuln stays
 # dropped (no drift gate tracks it and its per-run timestamp would churn
 # commits); generate-sbom.js is EEXIST-safe and idempotent.
 
@@ -115,9 +115,6 @@ jobs:
       - name: Refresh tracked SBOM artifacts (documented repo script, idempotent)
         run: NODE_ENV=production pnpm run security:sbom
 
-      - name: Regenerate truth snapshot (one-time adoption, ci_workflows=58)
-        run: pnpm truth:generate
-
       - name: Validate source of truth (registry vs docs vs tree)
         run: node scripts/audit/validate-source-of-truth.js
 
@@ -132,11 +129,10 @@ jobs:
             apps/substrate-inference/requirements-locks.sha256 \
             services/substrate-py-workers/uv.lock \
             security/sbom-latest.json \
-            security/sbom-history \
-            artifacts/SOURCE_OF_TRUTH.json
+            security/sbom-history
           if git diff --staged --quiet; then
-            echo "No lockfile, SBOM, or truth snapshot changes to commit."
+            echo "No lockfile or SBOM artifact changes to commit."
           else
-            git commit -m "chore(deps): regenerate lockfiles, refresh tracked SBOM artifacts, register ci_workflows=58"
+            git commit -m "chore(deps): regenerate lockfiles and refresh tracked SBOM artifacts"
             git push
           fi
