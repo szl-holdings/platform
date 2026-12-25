@@ -6,7 +6,7 @@ import importlib.util
 import json
 import pathlib
 import unittest
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from unittest.mock import patch
 from urllib.parse import parse_qs, urlsplit
 
@@ -173,14 +173,117 @@ class CollectionTest(unittest.TestCase):
                 self.assertEqual(result["runs_status"], expected)
                 self.assertEqual(len(calls), 2)
 
-    def test_api_ceiling_is_explicitly_held_not_assumed_complete(self):
+    def collect_windowed(self, unwindowed, commit_date, windows,
+                         names=("sbom.yml",), commit_response=None):
+        """Serve the ceiling query, the head-commit read, then day windows.
+
+        `windows` maps an ISO day to that day's list of page payloads. A
+        `commit_response` overrides the head-commit read with a raw gh tuple.
+        """
+        calls = []
+
+        def read(endpoint):
+            calls.append(endpoint)
+            if "/contents/.github/workflows?" in endpoint:
+                return 0, json.dumps([{"name": name, "type": "file"} for name in names])
+            if f"/commits/{HEAD}" in endpoint:
+                if commit_response is not None:
+                    return commit_response
+                return 0, json.dumps({"commit": {"committer": {"date": commit_date}}})
+            query = parse_qs(urlsplit(endpoint).query)
+            if "created" not in query:
+                pages = unwindowed
+            else:
+                pages = windows.get(query["created"][0].split("..")[0], [])
+            page = int(query.get("page", ["1"])[0])
+            if page > len(pages):
+                raise AssertionError(f"unexpected page: {endpoint}")
+            return 0, json.dumps(pages[page - 1])
+
+        with patch.object(security, "gh", side_effect=read):
+            result = security.workflow_status(REPO, "main", HEAD)
+        return result, calls
+
+    def test_ceiling_continues_through_disjoint_created_day_windows(self):
+        first_page = [run(i) for i in range(1, 101)]
+        rows = [run(i) for i in range(1, 1000)]
+        rows[998] = run(999, "sbom.yml")
+        today = run(1000, created_at="2026-11-11T00:00:00Z")
+        result, calls = self.collect_windowed(
+            [{"total_count": 1000, "workflow_runs": first_page}],
+            "2026-11-10T06:00:00Z",
+            {"2026-11-10": [{"total_count": 999, "workflow_runs": rows[i:i + 100]}
+                            for i in range(0, 999, 100)],
+             "2026-11-11": [{"total_count": 1, "workflow_runs": [today]}]})
+        self.assertEqual(result["runs_status"], "OBSERVED")
+        self.assertEqual(result["controls"]["sbom"]["status"], "SUCCESS")
+        self.assertEqual(result["controls"]["sbom"]["run_id"], 999)
+        self.assertIn(f"repos/{REPO}/commits/{HEAD}", calls)
+        # The first day requires ten pages for 999 runs. Page numbering
+        # must restart for the single run on the following day.
+        pages = []
+        for endpoint in calls:
+            if "created=" in endpoint:
+                query = parse_qs(urlsplit(endpoint).query)
+                self.assertEqual(query["head_sha"], [HEAD])
+                self.assertEqual(query["branch"], ["main"])
+                self.assertEqual(query["per_page"], ["100"])
+                pages.append((query["created"][0], int(query.get("page", ["1"])[0])))
+        expected = [("2026-11-10..2026-11-10", page) for page in range(1, 11)]
+        self.assertEqual(pages, expected + [("2026-11-11..2026-11-11", 1)])
+
+    def test_day_window_ceiling_is_explicitly_held_not_assumed_complete(self):
+        first_page = [run(i) for i in range(1, 101)]
+        fresh = run(1000, "sbom.yml", created_at="2026-11-11T00:00:00Z")
         for count in (1000, 1001):
             with self.subTest(count=count):
-                result, calls = self.collect([
-                    {"total_count": count, "workflow_runs": [run(1, "sbom.yml")]}])
+                result, _ = self.collect_windowed(
+                    [{"total_count": count, "workflow_runs": first_page}],
+                    "2026-11-10T06:00:00Z",
+                    {"2026-11-10": [{"total_count": 1000,
+                                     "workflow_runs": first_page}],
+                     "2026-11-11": [{"total_count": 1, "workflow_runs": [fresh]}]})
                 self.assertEqual(result["runs_status"], "RUN_LIST_LIMIT_REACHED")
                 self.assertIsNone(result["recent_success"]["sbom"])
-                self.assertEqual(len(calls), 2)
+
+    def test_window_budget_exhaustion_keeps_the_ceiling_status(self):
+        first_page = [run(i) for i in range(1, 101)]
+        over_budget = (
+            NOW - timedelta(days=security.RUN_WINDOW_MAX_DAYS + 1)
+        ).date().isoformat() + "T06:00:00Z"
+        result, calls = self.collect_windowed(
+            [{"total_count": 1000, "workflow_runs": first_page}], over_budget, {})
+        self.assertEqual(result["runs_status"], "RUN_LIST_LIMIT_REACHED")
+        self.assertIsNone(result["recent_success"]["sbom"])
+        self.assertFalse([c for c in calls if "created=" in c])
+
+    def test_commit_read_for_windowing_is_fail_closed(self):
+        first_page = [run(i) for i in range(1, 101)]
+        for response, expected in (
+            ((1, "HTTP 500"), "READ_FAILED"),
+            ((1, "RATE_LIMITED"), "RATE_LIMITED"),
+            ((0, json.dumps({"commit": {"committer": {}}})), "INVALID_RESPONSE"),
+            ((0, json.dumps({"commit": {"committer": {"date": "2027-01-01T00:00:00Z"}}})),
+             "INVALID_RESPONSE"),
+        ):
+            with self.subTest(expected=expected):
+                result, _ = self.collect_windowed(
+                    [{"total_count": 1000, "workflow_runs": first_page}],
+                    None, {}, commit_response=response)
+                self.assertEqual(result["runs_status"], expected)
+                self.assertIsNone(result["recent_success"]["sbom"])
+
+    def test_cross_window_duplicate_ids_hold(self):
+        first_page = [run(i) for i in range(1, 101)]
+        same_id = run(1000, "sbom.yml", created_at="2026-11-11T00:00:00Z")
+        result, _ = self.collect_windowed(
+            [{"total_count": 1000, "workflow_runs": first_page}],
+            "2026-11-10T06:00:00Z",
+            {"2026-11-10": [{"total_count": 1,
+                             "workflow_runs": [run(1000, created_at="2026-11-10T12:00:00Z")]}],
+             "2026-11-11": [{"total_count": 1, "workflow_runs": [same_id]}]})
+        self.assertEqual(result["runs_status"], "RUN_LIST_DUPLICATE")
+        self.assertIsNone(result["recent_success"]["sbom"])
 
     def test_last_page_before_ceiling_and_exact_page_boundary_complete(self):
         for count in (100, 101, 999):
