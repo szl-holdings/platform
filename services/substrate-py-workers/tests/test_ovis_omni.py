@@ -231,6 +231,7 @@ def test_dependency_version_drift_fails_closed(monkeypatch: pytest.MonkeyPatch) 
         "accelerate": ovis_omni.ACCELERATE_VERSION,
         "transformers": ovis_omni.TRANSFORMERS_VERSION,
         "torch": ovis_omni.TORCH_VERSION,
+        "torchvision": ovis_omni.TORCHVISION_VERSION,
         "qwen-omni-utils": ovis_omni.QWEN_OMNI_UTILS_VERSION,
     }
 
@@ -255,6 +256,7 @@ def test_health_fails_closed_on_dependency_drift(
         "accelerate": ovis_omni.ACCELERATE_VERSION,
         "transformers": ovis_omni.TRANSFORMERS_VERSION,
         "torch": ovis_omni.TORCH_VERSION,
+        "torchvision": ovis_omni.TORCHVISION_VERSION,
         "qwen-omni-utils": ovis_omni.QWEN_OMNI_UTILS_VERSION,
     }
     monkeypatch.setattr(
