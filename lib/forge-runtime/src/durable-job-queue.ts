@@ -171,11 +171,14 @@ export class DurableJobQueue {
       ],
     );
 
-    const job = this.rawRowToJob<T>(result.rows[0]!);
+    // A prerequisite may have finished before this insert committed. Recheck
+    // this child after the insert so that its last wake-up cannot be missed.
+    const resolved = status === 'waiting' ? await this.resolveWaitingJobs(jobId) : undefined;
+    const job = this.rawRowToJob<T>({ ...result.rows[0]!, ...resolved });
 
     logger.debug({ jobId, type, queue, priority: priorityStr }, 'DurableJobQueue: job enqueued');
 
-    this.publishFn?.('job-queue', 'enqueued', { id: jobId, type, queue, status });
+    this.publishFn?.('job-queue', 'enqueued', { id: jobId, type, queue, status: job.status });
 
     if (this.isRunning) {
       setImmediate(() => this.pollQueue(queue));
@@ -234,34 +237,44 @@ export class DurableJobQueue {
     }
   }
 
-  private async resolveWaitingJobs(): Promise<void> {
+  private async resolveWaitingJobs(jobId?: string): Promise<Record<string, unknown> | undefined> {
     try {
       const pool = await this.getPool();
 
-      await pool.query(
-        `UPDATE durable_jobs SET status = 'pending', updated_at = NOW()
-         WHERE status = 'waiting'
-           AND NOT EXISTS (
-             SELECT 1 FROM jsonb_array_elements_text(depends_on) dep_id
-             JOIN durable_jobs dep ON dep.job_id = dep_id
-             WHERE dep.status NOT IN ('completed')
-           )`,
+      // A missing reference must block admission. A terminal failure takes
+      // precedence, even if another dependency is still missing or active.
+      const result = await pool.query(
+        `WITH decisions AS (
+           SELECT waiting.job_id, deps.failed
+           FROM durable_jobs AS waiting
+           CROSS JOIN LATERAL (
+             SELECT bool_or(dep.status IS DISTINCT FROM 'completed') AS blocked,
+                    bool_or(dep.status IN ('dead_letter', 'failed', 'cancelled')) AS failed
+             FROM jsonb_array_elements_text(waiting.depends_on) AS needed(id)
+             LEFT JOIN durable_jobs AS dep ON dep.job_id = needed.id
+           ) AS deps
+           WHERE waiting.status = 'waiting'
+             AND ($1::text IS NULL OR waiting.job_id = $1)
+             AND (deps.failed OR deps.blocked IS NOT TRUE)
+         ), resolved AS (
+           UPDATE durable_jobs AS job
+           SET status = CASE WHEN decisions.failed THEN 'cancelled' ELSE 'pending' END,
+               error = CASE WHEN decisions.failed THEN 'dependency failed or dead-lettered'
+                            ELSE job.error END,
+               updated_at = NOW()
+           FROM decisions
+           WHERE job.job_id = decisions.job_id AND job.status = 'waiting'
+           RETURNING job.job_id, job.status, job.error
+         )
+         SELECT status, error FROM resolved WHERE job_id = $1
+         UNION ALL
+         SELECT status, error FROM durable_jobs WHERE job_id = $1 AND status <> 'waiting'`,
+        [jobId ?? null],
       );
-
-      await pool.query(
-        `UPDATE durable_jobs
-         SET status = 'cancelled',
-             error = 'dependency failed or dead-lettered',
-             updated_at = NOW()
-         WHERE status = 'waiting'
-           AND EXISTS (
-             SELECT 1 FROM jsonb_array_elements_text(depends_on) dep_id
-             JOIN durable_jobs dep ON dep.job_id = dep_id
-             WHERE dep.status IN ('dead_letter', 'failed', 'cancelled')
-           )`,
-      );
+      return result.rows[0];
     } catch (err) {
       logger.warn({ err }, 'DurableJobQueue: waiting job resolution failed (non-fatal)');
+      return undefined;
     }
   }
 
