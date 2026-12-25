@@ -10,16 +10,17 @@
       "workspace": "./src/index.ts",
       "types": "./dist/index.d.ts",
       "import": "./dist/index.js",
-      "require": "./index.cjs"
+      "require": "./dist/index.js"
     }
   },
   "scripts": {
     "build": "tsc --build",
-    "test": "node --test test/commonjs.test.cjs",
+    "test": "node --test test/commonjs.test.cjs && node --conditions=workspace --test test/commonjs.test.cjs",
     "typecheck": "tsc --noEmit",
     "lint": "biome lint ./src",
     "lint:ci": "biome lint ./src",
-    "format": "biome format --write ./src"
+    "format": "biome format --write ./src",
+    "prepare": "node scripts/prepare.mjs"
   },
   "dependencies": {
     "zod": "catalog:"
