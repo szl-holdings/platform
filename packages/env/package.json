@@ -9,11 +9,13 @@
       "development": "./src/index.ts",
       "workspace": "./src/index.ts",
       "types": "./dist/index.d.ts",
-      "import": "./dist/index.js"
+      "import": "./dist/index.js",
+      "require": "./index.cjs"
     }
   },
   "scripts": {
     "build": "tsc --build",
+    "test": "node --test test/commonjs.test.cjs",
     "typecheck": "tsc --noEmit",
     "lint": "biome lint ./src",
     "lint:ci": "biome lint ./src",
