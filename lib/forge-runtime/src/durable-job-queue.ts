@@ -104,12 +104,12 @@ const DEPENDENCIES_COMPLETE = `jsonb_typeof(child.depends_on) = 'array'
     SELECT 1 FROM ${DEPENDENCY_ROWS}
     LEFT JOIN durable_jobs AS parent ON parent.job_id = (requirement.value #>> '{}')
     WHERE jsonb_typeof(requirement.value) <> 'string'
-       OR btrim(requirement.value #>> '{}') = ''
+       OR (requirement.value #>> '{}') ~ '^[[:space:]]*$'
        OR parent.status IS DISTINCT FROM 'completed'
   )`;
 
 function validateDependencies(value: unknown): asserts value is string[] {
-  if (!Array.isArray(value) || value.some((id) => typeof id !== 'string' || !id.trim())) {
+  if (!Array.isArray(value) || Array.from(value).some((id) => typeof id !== 'string' || !id.trim())) {
     throw new TypeError('Job dependencies must be an array of nonempty job IDs');
   }
 }

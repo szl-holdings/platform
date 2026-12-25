@@ -171,7 +171,8 @@ test('malformed JSON dependencies cannot run or stall unrelated valid jobs', asy
   const calls = [];
   queue.register('fixture', async (job) => { calls.push(job.id); });
   await seed(client, '7', 'completed');
-  const malformed = [null, 'not-an-array', {}, [7], [null], ['']];
+  await seed(client, '\t', 'completed');
+  const malformed = [null, 'not-an-array', {}, [7], [null], [''], ['\t']];
   for (const [i, value] of malformed.entries()) {
     await seed(client, 'bad-wait-' + i, 'waiting', value);
     await seed(client, 'bad-pending-' + i, 'pending', value);
@@ -185,7 +186,7 @@ test('malformed JSON dependencies cannot run or stall unrelated valid jobs', asy
 
 test('enqueue rejects malformed dependency input before persisting a job', async (t) => {
   const { client, queue } = await fixture(t);
-  for (const dependsOn of [null, 'not-an-array', {}, [7], [''], ['   ']]) {
+  for (const dependsOn of [null, 'not-an-array', {}, Array(1), [7], [''], ['   '], ['\t']]) {
     await assert.rejects(() => queue.enqueue('fixture', {}, { dependsOn }));
   }
   const jobs = await client.query('SELECT count(*)::int AS count FROM durable_jobs');
