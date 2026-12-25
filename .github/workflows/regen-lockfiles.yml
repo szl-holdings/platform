@@ -13,6 +13,11 @@ name: Regenerate lockfiles (temporary Phase B remediation)
 # uv.lock step therefore runs AFTER the commit-back step and is expected to
 # fail until the hub-constraint decision is made; the pnpm lockfile and the
 # substrate-inference locks are committed first.
+#
+# v3: also refreshes the tracked security artifacts (security/sbom-latest.json,
+# security/vuln-report.md) with the repo's own documented scripts, because the
+# dependency-scan gate asserts the tracked SBOM exactly reflects the current
+# lockfile (run 51841402955, generate-sbom.test.mjs:740).
 
 on:
   workflow_dispatch:
@@ -89,7 +94,17 @@ jobs:
             requirements-gpu.lock > requirements-locks.sha256
           python scripts/verify_dependency_locks.py
 
-      - name: Commit regenerated lockfiles back to this branch
+      - name: Install dependencies (frozen, for security artifact generation)
+        run: pnpm install --frozen-lockfile
+        env:
+          ONNXRUNTIME_NODE_INSTALL: skip
+
+      - name: Refresh tracked security artifacts (documented repo scripts)
+        run: |
+          NODE_ENV=production pnpm run security:sbom
+          pnpm run security:vuln
+
+      - name: Commit regenerated lockfiles and security artifacts back to this branch
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
@@ -97,11 +112,13 @@ jobs:
             apps/substrate-inference/requirements-base.lock \
             apps/substrate-inference/requirements-gpu.lock \
             apps/substrate-inference/requirements-flash-attn.lock \
-            apps/substrate-inference/requirements-locks.sha256
+            apps/substrate-inference/requirements-locks.sha256 \
+            security/sbom-latest.json \
+            security/vuln-report.md
           if git diff --staged --quiet; then
-            echo "No lockfile changes to commit."
+            echo "No lockfile or security artifact changes to commit."
           else
-            git commit -m "chore(deps): regenerate lockfiles for vite 8.1.7, parse5 8.1.1, transformers 5.25.1"
+            git commit -m "chore(deps): refresh tracked security artifacts after lockfile regeneration"
             git push
           fi
 
