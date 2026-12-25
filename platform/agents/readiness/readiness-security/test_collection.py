@@ -207,16 +207,17 @@ class CollectionTest(unittest.TestCase):
     def test_ceiling_continues_through_disjoint_created_day_windows(self):
         first_page = [run(i) for i in range(1, 101)]
         rows = [run(i) for i in range(1, 1000)]
-        fresh = run(1000, "sbom.yml", created_at="2026-11-11T08:00:00Z")
+        rows[998] = run(999, "sbom.yml")
+        today = run(1000, created_at="2026-11-11T00:00:00Z")
         result, calls = self.collect_windowed(
             [{"total_count": 1000, "workflow_runs": first_page}],
             "2026-11-10T06:00:00Z",
             {"2026-11-10": [{"total_count": 999, "workflow_runs": rows[i:i + 100]}
                             for i in range(0, 999, 100)],
-             "2026-11-11": [{"total_count": 1, "workflow_runs": [fresh]}]})
+             "2026-11-11": [{"total_count": 1, "workflow_runs": [today]}]})
         self.assertEqual(result["runs_status"], "OBSERVED")
         self.assertEqual(result["controls"]["sbom"]["status"], "SUCCESS")
-        self.assertEqual(result["controls"]["sbom"]["run_id"], 1000)
+        self.assertEqual(result["controls"]["sbom"]["run_id"], 999)
         self.assertIn(f"repos/{REPO}/commits/{HEAD}", calls)
         created = [parse_qs(urlsplit(c).query)["created"][0]
                    for c in calls if "created=" in c]
@@ -231,7 +232,7 @@ class CollectionTest(unittest.TestCase):
 
     def test_day_window_ceiling_is_explicitly_held_not_assumed_complete(self):
         first_page = [run(i) for i in range(1, 101)]
-        fresh = run(1000, "sbom.yml", created_at="2026-11-11T08:00:00Z")
+        fresh = run(1000, "sbom.yml", created_at="2026-11-11T00:00:00Z")
         for count in (1000, 1001):
             with self.subTest(count=count):
                 result, _ = self.collect_windowed(
@@ -272,7 +273,7 @@ class CollectionTest(unittest.TestCase):
 
     def test_cross_window_duplicate_ids_hold(self):
         first_page = [run(i) for i in range(1, 101)]
-        same_id = run(1000, "sbom.yml", created_at="2026-11-11T08:00:00Z")
+        same_id = run(1000, "sbom.yml", created_at="2026-11-11T00:00:00Z")
         result, _ = self.collect_windowed(
             [{"total_count": 1000, "workflow_runs": first_page}],
             "2026-11-10T06:00:00Z",
