@@ -1,6 +1,6 @@
 # Dependency Vulnerability Report
 
-**Generated:** 2026-12-15T05:22:16.674Z
+**Generated:** 2026-12-25T20:16:42.714Z
 **Policy:** unmitigated High/Critical advisories block; exact local patches must be registered, digest-bound, behavior-tested, and unexpired; Moderate/Low remain reported
 **Command:** `pnpm audit --json --audit-level=high`
 **Expected package manager:** `pnpm@10.26.1`
@@ -23,15 +23,18 @@ PASS — no parsed High/Critical advisory.
 |---|---:|
 | Critical | 0 |
 | High | 0 |
-| Moderate | 2 |
-| Low | 0 |
+| Moderate | 5 |
+| Low | 1 |
 
 ## Reported Moderate / Low findings
 
 | Package | Advisory | Severity | Vulnerable range |
 |---|---|---|---|
 | `fast-xml-parser` | [GHSA-7cfw-w2rf-f3jc](https://github.com/advisories/GHSA-7cfw-w2rf-f3jc) | MODERATE | `<=5.12.0` |
-| `glob` | [GHSA-c6wh-w8c3-cv3g](https://github.com/advisories/GHSA-c6wh-w8c3-cv3g) | MODERATE | `<=14.0.5` |
+| `hono` | [GHSA-fchq-xxfc-3c5m](https://github.com/advisories/GHSA-fchq-xxfc-3c5m) | LOW | `<4.13.26` |
+| `postcss-selector-parser` | [GHSA-67xj-gfww-g738](https://github.com/advisories/GHSA-67xj-gfww-g738) | MODERATE | `>=7.0.0 <7.1.8` |
+| `semver` | [GHSA-rfgr-cjwv-66j6](https://github.com/advisories/GHSA-rfgr-cjwv-66j6) | MODERATE | `>=7.0.0 <7.8.6` |
+| `semver` | [GHSA-rfgr-cjwv-66j6](https://github.com/advisories/GHSA-rfgr-cjwv-66j6) | MODERATE | `>=6.0.0 <6.3.2` |
 
 ## Workspace overrides
 
@@ -54,7 +57,7 @@ PASS — no parsed High/Critical advisory.
 | `terser@>=5.0.0 <5.51.3` | `5.51.3` |
 | `braces` | `link:packages/braces-safe` |
 | `fflate` | `0.8.3` |
-| `vite` | `8.1.6` |
+| `vite` | `8.1.7` |
 | `form-data@2` | `2.5.6` |
 | `form-data@4` | `4.0.6` |
 | `lodash` | `4.18.1` |
