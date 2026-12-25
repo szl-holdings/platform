@@ -50,17 +50,18 @@
   },
   "runtime": {
     "owner": "services/substrate-py-workers/src/worker/ovis_omni.py",
-    "runtimeVersion": "1.0.2",
+    "runtimeVersion": "1.0.3",
     "internalEndpoint": "/aef/ovis/embed",
     "publicGateway": "/v1/multimodal/embed",
     "accelerate": "1.15.0",
-    "transformers": "5.19.0",
+    "transformers": "5.25.1",
     "torch": "2.14.0",
+    "torchvision": "0.29.2",
     "qwenOmniUtils": "0.0.9",
     "dependencyLock": {
       "format": "uv",
       "path": "services/substrate-py-workers/uv.lock",
-      "sha256": "bcb9f6bd2ddc005d55d9c3461dcfcc27f0546ffc81b8c60b602984bce4b9b7e2"
+      "sha256": "61457c2fcfb72bc475e8e610e8c641891351926dce6d3149fcef1181facc88d9"
     },
     "remoteMediaAllowed": false,
     "inputTransport": "cas://sha256/<digest>",
