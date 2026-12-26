@@ -1,4 +1,3 @@
-import { useQuery } from '@tanstack/react-query';
 import {
   AlertCircle,
   ArrowRight,
@@ -9,9 +8,17 @@ import {
   Zap,
 } from 'lucide-react';
 import * as React from 'react';
-import { apiFetch } from '../api-fetch';
+import { ApiError, apiFetch, onAuthCleared } from '../api-fetch';
 import { cn } from '../utils';
-import { subscriptionReadback, invoiceReadback, checkoutPollInterval, CHECKOUT_WINDOW_MS } from './billing-readback';
+import { SESSION_REVOCATION_EVENT } from '../session-revocation';
+import {
+  accountView,
+  checkoutPollInterval,
+  checkoutReturn,
+  CHECKOUT_WINDOW_MS,
+  readError,
+  SNAPSHOT_TTL_MS,
+} from './billing-readback';
 
 function isBillingDemoMode(): boolean {
   try {
@@ -22,39 +29,97 @@ function isBillingDemoMode(): boolean {
   }
 }
 
-interface SubscriptionData {
-  subscribed: boolean;
-  subscription: {
-    id: string;
-    status: string;
-    currentPeriodEnd?: number;
-    cancelAtPeriodEnd?: boolean;
-    items?: { data: Array<{ price: { nickname?: string; unit_amount?: number; currency?: string; recurring?: { interval: string } } }> };
-  } | null;
-  allSubscriptions: Array<{
-    id: string;
-    status: string;
-    currentPeriodEnd?: number;
-  }>;
-}
+type Snapshot = NonNullable<ReturnType<typeof accountView>>;
+type Readback = { state: 'pending' | 'demo' }
+  | { state: 'unavailable'; reason: string; retry: boolean }
+  | { state: 'reported'; value: Snapshot };
 
-interface StripeInvoice {
-  id: string;
-  amount_paid: number;
-  currency: string;
-  status: string;
-  created: number;
-  hosted_invoice_url?: string;
-  invoice_pdf?: string;
-  description?: string;
-}
+// Billing snapshots stay local to this mount. Never retain a complete account
+// projection, session data, or a previous customer's invoices in a shared cache.
+function useBillingReadback(demo: boolean) {
+  const [result, setResult] = React.useState<Readback>({ state: demo ? 'demo' : 'pending' });
+  const [checkout, setCheckout] = React.useState<ReturnType<typeof checkoutReturn> | null>(null);
+  const [refresh, retry] = React.useReducer((n: number) => n + 1, 0);
+  const deadline = React.useRef<number | null>(null);
+  const revoked = React.useRef(false);
 
-function formatCurrency(amount: number, currency = 'usd'): string {
-  return new Intl.NumberFormat('en-US', {
-    style: 'currency',
-    currency: currency.toUpperCase(),
-    minimumFractionDigits: 2,
-  }).format(amount / 100);
+  React.useEffect(() => {
+    const url = new URL(window.location.href);
+    const info = checkoutReturn(url);
+    if (info.received) {
+      url.searchParams.delete('checkout');
+      url.searchParams.delete('checkout_attempt_id');
+      window.history.replaceState(window.history.state, '', url.href);
+      if (info.attemptId) deadline.current = performance.now() + CHECKOUT_WINDOW_MS;
+    }
+    // StrictMode can replay this effect after the return URL was cleaned.
+    setCheckout(previous => previous ?? info);
+  }, []);
+
+  React.useEffect(() => {
+    if (demo || !checkout || revoked.current) return;
+    let disposed = false;
+    let request: AbortController | undefined;
+    let poll: number | undefined;
+    let expiry: number | undefined;
+    let timeout: number | undefined;
+    const stop = () => {
+      disposed = true;
+      request?.abort();
+      window.clearTimeout(poll);
+      window.clearTimeout(expiry);
+      window.clearTimeout(timeout);
+    };
+    const revoke = () => {
+      revoked.current = true;
+      stop();
+      setResult({ state: 'unavailable', reason: readError(401), retry: false });
+    };
+    const unsubscribe = onAuthCleared(revoke);
+    window.addEventListener(SESSION_REVOCATION_EVENT, revoke);
+    const attempt = checkout.attemptId;
+    const path = attempt ? '/billing/account?checkout_attempt_id=' + encodeURIComponent(attempt) : '/billing/account';
+    const unavailable = (reason: string) => {
+      window.clearTimeout(expiry);
+      window.clearTimeout(poll);
+      if (!disposed) setResult({ state: 'unavailable', reason, retry: true });
+    };
+    async function read(automatic = false) {
+      if (disposed || (automatic && performance.now() >= (deadline.current ?? 0))) return;
+      const controller = new AbortController();
+      request = controller;
+      timeout = window.setTimeout(() => {
+        controller.abort();
+        unavailable('The billing request timed out.');
+      }, 10_000);
+      try {
+        const data = await apiFetch<unknown>(path, { signal: controller.signal, retries: 0, cache: 'no-store' });
+        if (disposed || controller.signal.aborted) return;
+        const value = accountView(data, attempt, Date.now());
+        if (!value) return unavailable(readError());
+        window.clearTimeout(expiry);
+        setResult({ state: 'reported', value });
+        const delay = checkoutPollInterval(deadline.current, performance.now(), value.attempt);
+        if (delay !== false) poll = window.setTimeout(() => void read(true), delay);
+        expiry = window.setTimeout(() => {
+          unavailable('This account snapshot has expired.');
+        }, value.asOf + SNAPSHOT_TTL_MS - Date.now());
+      } catch (error) {
+        if (!controller.signal.aborted) unavailable(readError(error instanceof ApiError ? error.status : undefined));
+      } finally {
+        if (!disposed) window.clearTimeout(timeout);
+      }
+    }
+    setResult({ state: 'pending' });
+    void read();
+    return () => {
+      stop();
+      unsubscribe();
+      window.removeEventListener(SESSION_REVOCATION_EVENT, revoke);
+    };
+  }, [checkout, demo, refresh]);
+
+  return { result, received: checkout?.received, retry };
 }
 
 function formatDate(ts: number): string {
@@ -82,56 +147,22 @@ export interface BillingAccountProps {
   onNavigate?: (href: string) => void;
 }
 
-export function BillingAccount({
+export function BillingAccount({ customerEmail, ...props }: BillingAccountProps) {
+  // A changed customer hint only resets local state. The server selects the account.
+  return <AccountPanel key={customerEmail} {...props} />;
+}
+
+function AccountPanel({
   accentColor = '#6366f1',
   pricingUrl = '/pricing',
-  customerEmail,
   productName = 'Platform',
   className,
   onNavigate,
 }: BillingAccountProps) {
   const [portalLoading, setPortalLoading] = React.useState(false);
   const [portalError, setPortalError] = React.useState<string | null>(null);
-  const [checkoutReturn, setCheckoutReturn] = React.useState(false);
-  const [pollDeadline, setPollDeadline] = React.useState<number | null>(null);
   const demoMode = isBillingDemoMode();
-
-  React.useEffect(() => {
-    if (typeof window !== 'undefined') {
-      const params = new URLSearchParams(window.location.search);
-      if (params.get('checkout') === 'success') {
-        setCheckoutReturn(true);
-        setPollDeadline(performance.now() + CHECKOUT_WINDOW_MS);
-        const url = new URL(window.location.href);
-        url.searchParams.delete('checkout');
-        window.history.replaceState(window.history.state, '', url.pathname + url.search + url.hash);
-      }
-    }
-  }, []);
-
-  const subsQuery = useQuery({
-    queryKey: ['billing-subscription-status', customerEmail],
-    queryFn: async ({ signal }) => {
-      // apiFetch already prefixes /api; identity must come from the server session.
-      const res = await apiFetch<SubscriptionData>('/billing/subscription-status', { signal, retries: 0 });
-      return res;
-    },
-    staleTime: 30_000,
-    enabled: !demoMode,
-    refetchInterval: () => checkoutPollInterval(pollDeadline, performance.now()),
-    retry: false,
-  });
-
-  const invoicesQuery = useQuery({
-    queryKey: ['billing-stripe-invoices', customerEmail],
-    queryFn: async ({ signal }) => {
-      const invoices = await apiFetch<StripeInvoice[]>('/billing/stripe-invoices', { signal, retries: 0 });
-      return invoices;
-    },
-    staleTime: 60_000,
-    enabled: !demoMode,
-    retry: false,
-  });
+  const { result, received, retry } = useBillingReadback(demoMode);
 
   async function openPortal() {
     setPortalLoading(true);
@@ -152,23 +183,15 @@ export function BillingAccount({
     }
   }
 
-  const subState = subscriptionReadback(subsQuery.data, subsQuery.isLoading, subsQuery.isError, demoMode);
-  const invoiceState = invoiceReadback(invoicesQuery.data, invoicesQuery.isLoading, invoicesQuery.isError, demoMode);
-  const sub = subState === 'reported' ? subsQuery.data?.subscription ?? null : null;
-  const isSubscribed = subState === 'reported';
-  const invoices = invoiceState === 'reported' ? invoicesQuery.data ?? [] : [];
-
-  const planName =
-    sub?.items?.data?.[0]?.price?.nickname ??
-    (isSubscribed ? `${productName} Plan` : subState === 'free' ? 'Free (reported)' : 'Unknown');
-
-  const nextRenewal = sub?.currentPeriodEnd
-    ? formatDate(sub.currentPeriodEnd)
-    : null;
-
-  const monthlyAmount = sub?.items?.data?.[0]?.price?.unit_amount;
-  const currency = sub?.items?.data?.[0]?.price?.currency ?? 'usd';
-  const interval = sub?.items?.data?.[0]?.price?.recurring?.interval;
+  const snapshot = result.state === 'reported' ? result.value : null;
+  const sub = snapshot?.subscription;
+  const invoices = snapshot?.invoices;
+  const isSubscribed = sub?.state === 'current';
+  const planName = isSubscribed ? 'Subscription reported'
+    : sub?.state === 'empty' ? 'No subscription reported' : 'No active plan reported';
+  const retryButton = (
+    <button type="button" className="ml-2 underline" onClick={retry}>Retry billing read</button>
+  );
 
   return (
     <div className={cn('space-y-6', className)}>
@@ -191,7 +214,7 @@ export function BillingAccount({
           </div>
         </div>
       )}
-      {checkoutReturn && (
+      {received && (
         <div
           className="flex items-center gap-3 px-4 py-3.5 rounded-xl border"
           style={{
@@ -203,10 +226,24 @@ export function BillingAccount({
           <div>
             <div className="text-sm font-semibold text-white">Checkout return received</div>
             <div className="text-xs" style={{ color: 'rgba(255,255,255,0.5)' }}>
-              This redirect does not confirm payment. Check the current account status below.
+              This redirect does not confirm payment.{' '}
+              {snapshot?.attempt
+                ? 'Attempt status reported by the service: ' + snapshot.attempt + '. Settlement is unverified.'
+                : 'No matching attempt has been confirmed.'}
             </div>
           </div>
         </div>
+      )}
+
+      {result.state === 'unavailable' && (
+        <div role="status" className="text-sm text-white">
+          {result.reason}{result.retry && retryButton}
+        </div>
+      )}
+      {snapshot && (
+        <p className="text-sm text-white">
+          Account reported at <time dateTime={new Date(snapshot.asOf).toISOString()}>{new Date(snapshot.asOf).toUTCString()}</time>
+        </p>
       )}
 
       <div
@@ -225,8 +262,10 @@ export function BillingAccount({
           </div>
           {isSubscribed && (
             <button
+              type="button"
               onClick={openPortal}
-              disabled={portalLoading}
+              disabled
+              title="The billing portal is unavailable until its connection is verified."
               className="flex items-center gap-1.5 text-[12px] font-medium px-3 py-1.5 rounded-lg transition-all disabled:opacity-60"
               style={{
                 background: `${accentColor}18`,
@@ -240,14 +279,14 @@ export function BillingAccount({
           )}
         </div>
 
-        {subState === 'unavailable' || subState === 'demo' ? (
+        {!sub && result.state !== 'pending' ? (
           <div role="status" className="py-4 text-sm text-white">
-            Subscription status {subState === 'demo' ? 'not available in demo mode' : 'unavailable'}.
-            {subState !== 'demo' && <button type="button" className="ml-2 underline" onClick={() => void subsQuery.refetch()}>Retry</button>}
+            Subscription status unavailable.
+            {snapshot && retryButton}
           </div>
-        ) : subState === 'pending' ? (
+        ) : result.state === 'pending' ? (
           <div className="flex items-center gap-2 py-4">
-            <RefreshCw className="w-4 h-4 animate-spin" style={{ color: 'rgba(255,255,255,0.3)' }} />
+            <RefreshCw className="w-4 h-4 motion-safe:animate-spin" style={{ color: 'rgba(255,255,255,0.3)' }} />
             <span className="text-sm" style={{ color: 'rgba(255,255,255,0.4)' }}>
               Loading subscription…
             </span>
@@ -262,43 +301,25 @@ export function BillingAccount({
               <div className="text-[11px] uppercase tracking-wider mb-1" style={{ color: 'rgba(255,255,255,0.35)' }}>Status</div>
               <div
                 className="text-sm font-semibold flex items-center gap-1.5"
-                style={{ color: statusColor(sub?.status ?? 'free') }}
+                style={{ color: statusColor(sub?.status ?? 'unknown') }}
               >
                 <span
                   className="w-1.5 h-1.5 rounded-full inline-block"
-                  style={{ background: statusColor(sub?.status ?? 'free') }}
+                  style={{ background: statusColor(sub?.status ?? 'unknown') }}
                 />
-                {subState === 'reported' ? `${sub?.status} (reported)` : 'Free (reported)'}
+                {sub?.status} (reported)
               </div>
             </div>
-            {monthlyAmount != null && (
-              <div>
-                <div className="text-[11px] uppercase tracking-wider mb-1" style={{ color: 'rgba(255,255,255,0.35)' }}>Amount</div>
-                <div className="text-sm font-semibold text-white">
-                  {formatCurrency(monthlyAmount, currency)}
-                  {interval && (
-                    <span style={{ color: 'rgba(255,255,255,0.4)' }}>/{interval}</span>
-                  )}
-                </div>
-              </div>
-            )}
-            {nextRenewal && (
-              <div>
-                <div className="text-[11px] uppercase tracking-wider mb-1" style={{ color: 'rgba(255,255,255,0.35)' }}>
-                  {sub?.cancelAtPeriodEnd ? 'Cancels' : 'Renews'}
-                </div>
-                <div className="text-sm font-semibold text-white">{nextRenewal}</div>
-              </div>
-            )}
           </div>
         )}
 
-        {subState === 'free' && (
+        {sub?.state === 'empty' && (
           <div className="mt-5 pt-5 border-t" style={{ borderColor: 'rgba(255,255,255,0.06)' }}>
             <p className="text-[13px] mb-3" style={{ color: 'rgba(255,255,255,0.5)' }}>
-              The current account readback reports the Free plan.
+              There are no subscriptions in this account snapshot.
             </p>
             <button
+              type="button"
               onClick={() => {
                 if (onNavigate) {
                   onNavigate(pricingUrl);
@@ -336,27 +357,27 @@ export function BillingAccount({
       >
         <h2 className="text-base font-semibold text-white mb-4">Invoice History</h2>
 
-        {invoiceState === 'unavailable' || invoiceState === 'demo' ? (
+        {!invoices && result.state !== 'pending' ? (
           <div role="status" className="py-4 text-sm text-white">
-            Invoice history {invoiceState === 'demo' ? 'not available in demo mode' : 'unavailable'}.
-            {invoiceState !== 'demo' && <button type="button" className="ml-2 underline" onClick={() => void invoicesQuery.refetch()}>Retry</button>}
+            Invoice history unavailable.
+            {snapshot && retryButton}
           </div>
-        ) : invoiceState === 'pending' ? (
+        ) : result.state === 'pending' ? (
           <div className="flex items-center gap-2 py-4">
-            <RefreshCw className="w-4 h-4 animate-spin" style={{ color: 'rgba(255,255,255,0.3)' }} />
+            <RefreshCw className="w-4 h-4 motion-safe:animate-spin" style={{ color: 'rgba(255,255,255,0.3)' }} />
             <span className="text-sm" style={{ color: 'rgba(255,255,255,0.4)' }}>
               Loading invoices…
             </span>
           </div>
-        ) : invoices.length === 0 ? (
+        ) : invoices?.length === 0 ? (
           <p className="text-[13px]" style={{ color: 'rgba(255,255,255,0.35)' }}>
-            No invoices yet.
+            No invoices reported.
           </p>
         ) : (
           <div className="space-y-2">
-            {invoices.slice(0, 10).map((inv) => (
+            {invoices?.map((inv, index) => (
               <div
-                key={inv.id}
+                key={index}
                 className="flex items-center justify-between py-2.5 px-3 rounded-xl"
                 style={{ background: 'rgba(255,255,255,0.03)' }}
               >
@@ -364,10 +385,10 @@ export function BillingAccount({
                   <FileText className="w-4 h-4" style={{ color: 'rgba(255,255,255,0.35)' }} />
                   <div>
                     <div className="text-[13px] font-medium text-white">
-                      {formatCurrency(inv.amount_paid, inv.currency)}
+                      {inv.amount}
                     </div>
                     <div className="text-[11px]" style={{ color: 'rgba(255,255,255,0.35)' }}>
-                      {formatDate(inv.created)}
+                      Received {formatDate(inv.created)}
                     </div>
                   </div>
                 </div>
@@ -379,19 +400,8 @@ export function BillingAccount({
                       color: statusColor(inv.status),
                     }}
                   >
-                    {inv.status}
+                    {inv.status} (reported)
                   </span>
-                  {inv.hosted_invoice_url && (
-                    <a
-                      href={inv.hosted_invoice_url}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="text-[12px] font-medium transition-opacity hover:opacity-70"
-                      style={{ color: accentColor }}
-                    >
-                      View
-                    </a>
-                  )}
                 </div>
               </div>
             ))}

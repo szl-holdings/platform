@@ -8,7 +8,7 @@
  * (schema billing-account-readback/v1).
  *
  * This module is the platform side of that contract:
- *   GET /api/billing/account              -> canonical projection, unchanged
+ *   GET /api/billing/account              -> canonical projection, scoped attempt status on selection
  *   GET /api/billing/subscription-status  -> BillingAccount subscription shape
  *   GET /api/billing/stripe-invoices      -> BillingAccount invoice array
  *   GET /api/billing/invoices             -> alias of stripe-invoices
@@ -16,8 +16,8 @@
  * Rules:
  *   - Identity is only a forwarded "Authorization: Bearer szl_sess_..." session.
  *     Cookies, platform tokens, and query email are never identity.
- *   - Query strings are not forwarded, except nothing: the proxy drops them and
- *     rejects ?email= with 400 email_query_not_identity.
+ *   - Only GET /api/billing/account can forward one bounded checkout_attempt_id.
+ *     Reject ?email= and discard all other query data. A selector is never identity.
  *   - Upstream 401/403/404/405 are preserved. Anything else that is not a valid
  *     200 projection is 503. A failure is never turned into an empty account,
  *     "Free", or an empty invoice list.
@@ -259,6 +259,37 @@ async function readUpstreamJson(response: Response): Promise<unknown> {
   return JSON.parse(text);
 }
 
+const ATTEMPT_STATES = new Set(['created', 'pending', 'paid', 'failed', 'canceled', 'expired']);
+
+/** The upstream session is authoritative. Do not search or expose the entire
+ * history, provider IDs or event metadata to answer a selected status read. */
+function selectedAccountView(projection: Json, requested: string): Json {
+  const selected = projection.checkout_attempt;
+  const view = { ...projection };
+  delete view.checkout;
+  view.checkout_attempt = {
+    requested_id: requested,
+    state: 'unavailable',
+    redirect_proves_payment: false,
+  };
+  if (!isRecord(selected) || selected.requested_id !== requested ||
+      selected.redirect_proves_payment !== false || typeof selected.state !== 'string' ||
+      !ATTEMPT_STATES.has(selected.state)) return view;
+  const row = selected.attempt;
+  if (!isRecord(row) || row.state !== selected.state || row.redirect_proves_payment !== false)
+    return view;
+  const match = row.id === requested ? 'id'
+    : row.stripe_checkout_session_id === requested ? 'stripe_checkout_session_id' : null;
+  if (!match) return view;
+  view.checkout_attempt = {
+    requested_id: requested,
+    state: selected.state,
+    redirect_proves_payment: false,
+    attempt: { [match]: requested, state: selected.state, redirect_proves_payment: false },
+  };
+  return view;
+}
+
 export async function handleBillingRequest(
   input: { method: string; url: string; authorization?: string; body?: unknown },
   config: BillingProxyConfig,
@@ -293,6 +324,12 @@ export async function handleBillingRequest(
   const session = sessionHeader(input.authorization);
   if (session === null) return jsonResult(401, { error: 'invalid_session' });
 
+  const selectors = url.searchParams.getAll('checkout_attempt_id');
+  if (selectors.length && (view !== 'account' || selectors.length !== 1 ||
+      !/^[A-Za-z0-9_-]{1,128}$/.test(selectors[0]))) {
+    return jsonResult(400, { error: 'invalid_checkout_attempt_id' });
+  }
+  const selector = selectors[0];
   const origin = resolveBillingOrigin(config.billingOrigin);
   if (origin === null) {
     return jsonResult(503, {
@@ -304,7 +341,9 @@ export async function handleBillingRequest(
   const doFetch = config.fetchImpl ?? fetch;
   let response: Response;
   try {
-    response = await doFetch(origin + '/billing/account', {
+    const endpoint = new URL('/billing/account', origin);
+    if (selector) endpoint.searchParams.set('checkout_attempt_id', selector);
+    response = await doFetch(endpoint.href, {
       method: 'GET',
       headers: { authorization: session, accept: 'application/json' },
       redirect: 'error',
@@ -353,7 +392,9 @@ export async function handleBillingRequest(
     });
   }
 
-  if (view === 'account') return jsonResult(200, projection);
+  if (view === 'account') {
+    return jsonResult(200, selector ? selectedAccountView(projection, selector) : projection);
+  }
   if (view === 'subscription') return jsonResult(200, subscriptionView(projection));
   const invoices = invoiceView(projection);
   if (invoices === null) {

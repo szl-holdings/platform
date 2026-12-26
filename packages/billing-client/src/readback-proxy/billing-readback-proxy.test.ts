@@ -328,3 +328,79 @@ test('checkout and portal redirects are validated before any upstream call', asy
   assert.equal(unconfigured.body.error, 'redirect_allowlist_unconfigured');
   assert.equal(calls.length, 1);
 });
+
+const selected = {
+  requested_id: 'req_1', state: 'pending', redirect_proves_payment: false,
+  attempt: {
+    id: 'req_1', stripe_checkout_session_id: 'other_private_id', last_event_id: 'hidden_event',
+    state: 'pending', redirect_proves_payment: false,
+  },
+};
+
+async function attemptRead(value, url = '/api/billing/account?checkout_attempt_id=req_1', auth = SESSION) {
+  const calls = [];
+  const result = await handleBillingRequest(
+    { method: 'GET', url, authorization: auth },
+    config(upstream(200, projection({
+      checkout_attempt: value,
+      checkout: { attempts: [selected.attempt] },
+    }), calls)),
+  );
+  return { result, calls };
+}
+
+test('forward only the exact account selector with the authenticated session', async () => {
+  const { result, calls } = await attemptRead(selected,
+    '/api/billing/account?account_id=other&checkout_attempt_id=req_1&extra=drop');
+  assert.equal(calls.length, 1);
+  assert.equal(calls[0].url, ORIGIN + '/billing/account?checkout_attempt_id=req_1');
+  assert.equal(calls[0].init.headers.authorization, SESSION);
+  assert.equal(calls[0].init.redirect, 'error');
+  assert.equal(result.status, 200);
+  assert.equal(result.headers['cache-control'], 'no-store');
+  assert.deepEqual(result.body.checkout_attempt.attempt, {
+    id: 'req_1', state: 'pending', redirect_proves_payment: false,
+  });
+  assert.equal('checkout' in result.body, false);
+  assert.doesNotMatch(JSON.stringify(result.body), /other_private_id|hidden_event/);
+});
+
+test('a provider session selector exposes only the previously supplied identifier', async () => {
+  const { result } = await attemptRead({
+    ...selected, attempt: { ...selected.attempt, id: 'private_id', stripe_checkout_session_id: 'req_1' },
+  });
+  assert.deepEqual(result.body.checkout_attempt.attempt, {
+    stripe_checkout_session_id: 'req_1', state: 'pending', redirect_proves_payment: false,
+  });
+  assert.doesNotMatch(JSON.stringify(result.body), /private_id|hidden_event/);
+});
+
+test('no session or invalid selector never calls the upstream', async () => {
+  for (const auth of ['', 'Bearer platform_token']) {
+    const { result, calls } = await attemptRead(selected, undefined, auth);
+    assert.equal(result.status, 401);
+    assert.equal(calls.length, 0);
+  }
+  for (const url of ['/api/billing/invoices?checkout_attempt_id=req_1',
+    '/api/billing/subscription-status?checkout_attempt_id=req_1',
+    ...['', '%2F', 'x%20y', 'x%0A', 'x'.repeat(129), 'a&checkout_attempt_id=b', 'req_1&email=x']
+      .map(value => '/api/billing/account?checkout_attempt_id=' + value)]) {
+    const { result, calls } = await attemptRead(selected, url);
+    assert.equal(result.status, 400);
+    assert.equal(calls.length, 0);
+  }
+});
+
+test('missing, unbound and contradictory attempts never reveal a status or fallback history', async () => {
+  for (const value of [undefined, null, {...selected, requested_id: 'different'},
+    {...selected, state: 'paid'}, {...selected, redirect_proves_payment: true},
+    {...selected, attempt: {...selected.attempt, id:'different'}},
+    {...selected, attempt: {...selected.attempt, redirect_proves_payment:true}},
+    {...selected, state:'unavailable', reason:'other_account'}]) {
+    const { result } = await attemptRead(value);
+    assert.deepEqual(result.body.checkout_attempt, {
+      requested_id: 'req_1', state: 'unavailable', redirect_proves_payment: false,
+    });
+    assert.doesNotMatch(JSON.stringify(result.body), /other_private_id|hidden_event|other_account/);
+  }
+});

@@ -1,36 +1,119 @@
-/** UI evidence only: no redirect or cached error grants entitlement. */
-export type Readback = 'demo' | 'pending' | 'unavailable' | 'free' | 'reported';
-const records = (value: unknown): value is Record<string, unknown> =>
-  value !== null && typeof value === 'object' && !Array.isArray(value);
-const statuses = new Set(['active', 'trialing', 'past_due', 'canceled', 'incomplete', 'incomplete_expired', 'unpaid', 'paused']);
-function subscription(value: unknown): boolean {
-  return records(value) && typeof value.id === 'string' && value.id.length > 0 &&
-    typeof value.status === 'string' && statuses.has(value.status);
+/** Display evidence only. A reported status never grants access or verifies settlement. */
+export const CHECKOUT_WINDOW_MS = 60_000;
+export const SNAPSHOT_TTL_MS = 60_000;
+const SUB_STATUSES = new Set([
+  'active', 'trialing', 'past_due', 'canceled', 'incomplete', 'incomplete_expired', 'unpaid', 'paused',
+]);
+const INVOICE_STATUSES = new Set(['draft', 'open', 'paid', 'uncollectible', 'void']);
+const ATTEMPT_STATES = new Set(['created', 'pending', 'paid', 'failed', 'canceled', 'expired']);
+const record = (v: unknown): v is Record<string, unknown> =>
+  v !== null && typeof v === 'object' && !Array.isArray(v);
+const identifier = (v: unknown): v is string =>
+  typeof v === 'string' && /^[A-Za-z0-9_-]{1,256}$/.test(v);
+const nonnegative = (v: unknown): v is number =>
+  typeof v === 'number' && Number.isSafeInteger(v) && v >= 0;
+
+export function checkoutReturn(url: URL) {
+  const returns = url.searchParams.getAll('checkout');
+  const ids = url.searchParams.getAll('checkout_attempt_id');
+  const received = returns.length > 0;
+  const attemptId = returns.length === 1 && returns[0] === 'success' &&
+    ids.length === 1 && /^[A-Za-z0-9_-]{1,128}$/.test(ids[0]) ? ids[0] : null;
+  return { received, attemptId };
 }
-export function subscriptionReadback(data: unknown, pending: boolean, failed: boolean, demo: boolean): Readback {
-  if (demo) return 'demo';
-  if (failed) return 'unavailable';
-  if (pending) return 'pending';
-  if (!records(data) || !Array.isArray(data.allSubscriptions) ||
-      !data.allSubscriptions.every(subscription)) return 'unavailable';
-  if (data.subscribed === false && data.subscription === null &&
-      data.allSubscriptions.length === 0) return 'free';
-  if (data.subscribed === true && subscription(data.subscription)) return 'reported';
-  return 'unavailable';
+
+function checkoutState(value: unknown, expected: string | null) {
+  if (!expected || !record(value) || value.requested_id !== expected ||
+      value.redirect_proves_payment !== false || typeof value.state !== 'string' ||
+      !ATTEMPT_STATES.has(value.state)) return null;
+  const a = value.attempt;
+  if (!record(a) || a.state !== value.state || a.redirect_proves_payment !== false ||
+      (a.id !== expected && a.stripe_checkout_session_id !== expected)) return null;
+  return value.state;
 }
-export function invoiceReadback(data: unknown, pending: boolean, failed: boolean, demo: boolean): 'demo' | 'pending' | 'unavailable' | 'reported' {
-  if (demo) return 'demo';
-  if (failed) return 'unavailable';
-  if (pending) return 'pending';
-  if (!Array.isArray(data) || !data.every(v => records(v) &&
-      typeof v.id === 'string' && typeof v.status === 'string' &&
-      Number.isSafeInteger(v.amount_paid) && typeof v.currency === 'string' &&
-      /^[a-zA-Z]{3}$/.test(v.currency) && typeof v.created === 'number' &&
-      Number.isSafeInteger(v.created) && v.created >= 0 && v.created <= 8640000000000)) return 'unavailable';
-  return 'reported';
+
+export function checkoutPollInterval(deadline: number | null, now: number, state: string | null) {
+  if (state !== 'created' && state !== 'pending') return false;
+  return deadline !== null && deadline - now > 5000 ? 5000 : false;
 }
-export const CHECKOUT_POLL_MS = 5000;
-export const CHECKOUT_WINDOW_MS = 60000;
-export function checkoutPollInterval(deadline: number | null, now: number): number | false {
-  return deadline !== null && now < deadline ? Math.min(CHECKOUT_POLL_MS, deadline - now) : false;
+
+function subscriptionView(value: unknown) {
+  if (!record(value) || !Array.isArray(value.all)) return null;
+  const current = value.current;
+  if (value.all.length === 0) {
+    return value.state === 'empty' && current === null ? { state: 'empty' as const, status: 'None' } : null;
+  }
+  if (value.state !== 'reported') return null;
+  const rows = new Map<string, string>();
+  let hasActive = false;
+  for (const row of value.all) {
+    if (!record(row) || !identifier(row.id) || rows.has(row.id) ||
+        typeof row.status !== 'string' || !SUB_STATUSES.has(row.status)) return null;
+    rows.set(row.id, row.status);
+    if (row.status === 'active' || row.status === 'trialing') hasActive = true;
+  }
+  if (current === null) {
+    // The service returns no current row when there is only inactive history.
+    if (hasActive || [...rows.values()].some(s => s === 'past_due' || s === 'unpaid')) return null;
+    return { state: 'history' as const, status: 'No current subscription' };
+  }
+  if (!record(current) || !identifier(current.id) || typeof current.status !== 'string' ||
+      rows.get(current.id) !== current.status) return null;
+  const active = current.status === 'active' || current.status === 'trialing';
+  if (active !== hasActive || (!active && current.status !== 'past_due' && current.status !== 'unpaid')) return null;
+  return { state: active ? 'current' as const : 'delinquent' as const, status: current.status };
+}
+
+function invoiceView(value: unknown, asOf: number) {
+  if (!record(value) || !Array.isArray(value.items) || value.items.length > 100 ||
+      value.state !== (value.items.length === 0 ? 'empty' : 'reported')) return null;
+  const ids = new Set<string>();
+  const invoices: { amount: string; created: number; status: string }[] = [];
+  for (const row of value.items) {
+    if (!record(row) || !identifier(row.id) || ids.has(row.id) ||
+        typeof row.status !== 'string' || !INVOICE_STATUSES.has(row.status) ||
+        typeof row.currency !== 'string' || !/^[a-zA-Z]{3}$/.test(row.currency) ||
+        !nonnegative(row.amount_paid_micros) || !nonnegative(row.amount_refunded_micros) ||
+        row.amount_refunded_micros > row.amount_paid_micros ||
+        !nonnegative(row.received_at) || row.received_at > asOf) return null;
+    ids.add(row.id);
+    // Preserve exact units and distinguish historical amount from refunds.
+    const amount = (micros: number) => {
+      const digits = String(micros).padStart(7, '0');
+      const fraction = digits.slice(-6).replace(/0+$/, '').padEnd(2, '0');
+      return digits.slice(0, -6) + '.' + fraction + ' ' + String(row.currency).toUpperCase();
+    };
+    const refund = row.amount_refunded_micros > 0 ? ' · Refunded ' + amount(row.amount_refunded_micros) : '';
+    invoices.push({
+      amount: 'Paid ' + amount(row.amount_paid_micros) + refund,
+      created: row.received_at,
+      status: row.status,
+    });
+  }
+  return invoices.slice(0, 10);
+}
+
+export function accountView(value: unknown, expectedAttempt: string | null, now: number) {
+  if (!record(value) || value.schema_version !== 'billing-account-readback/v1' ||
+      !record(value.account) || !identifier(value.account.id) || value.account.state !== 'reported' ||
+      !nonnegative(value.as_of) || !Number.isFinite(now)) return null;
+  const asOf = value.as_of * 1000;
+  if (asOf > now + 5_000 || now - asOf >= SNAPSHOT_TTL_MS) return null;
+  return {
+    asOf,
+    subscription: subscriptionView(value.subscription),
+    invoices: invoiceView(value.invoices, value.as_of),
+    attempt: checkoutState(value.checkout_attempt, expectedAttempt),
+  };
+}
+
+export function readError(status?: number) {
+  switch (status) {
+    case 401: return 'Sign in again to read billing information.';
+    case 403: return 'Access to this billing account was denied.';
+    case 404: return 'The billing account or read route could not be found.';
+    case 429: return 'The billing service is rate limited. Try again later.';
+    case 503: return 'The billing service is temporarily unavailable.';
+    default: return 'No current billing information could be confirmed.';
+  }
 }
