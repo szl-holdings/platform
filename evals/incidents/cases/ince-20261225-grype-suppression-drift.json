@@ -1,0 +1,204 @@
+{
+  "schema": "szl.incident.eval/v1",
+  "case_id": "ince-20261225-grype-suppression-drift",
+  "eval_id": "ince-20261225-grype-suppression-drift",
+  "incident_id": "INCE-20261225-GRYPE-SUPPRESSION-DRIFT",
+  "trace_id": "trace/a11oy/grype-gate/suppression-drift/20261225",
+  "surface": "a11oy",
+  "recorded_date": "2026-12-25",
+  "sanitized": true,
+  "source_type": "synthetic-sanitized",
+  "title": "Grype-suppression drift: lapsed review-by windows turn the CVE gate red until human re-review",
+  "summary": "The Grype CVE gate ignores findings only through package-scoped suppression entries, each carrying a review-by window. A lapsed window turns the gate RED from the next day until a human re-reviews - and a suppression is a scope correction, never a fix: closure is proven by version, entry removal and findings = 0.",
+  "incident_class": "suppression-lifecycle/gate-drift",
+  "recorded_facts": {
+    "gate": "Grype CVE gate (fail on HIGH/CRITICAL)",
+    "ignore_file": ".github/grype-gate-ignore.yaml",
+    "expiry_contract": "every suppression entry carries a review-by window; a lapsed window turns the gate RED from the next day until a human re-reviews (fail-closed, no open-ended suppressions)",
+    "scope_rule": "a suppression is a scope correction, never a fix; closure is proven by version + entry removal + findings = 0",
+    "recorded_entries": [
+      {
+        "id": "GHSA-p9cj-vqc4-6qf6/transformers",
+        "package": "transformers",
+        "review_by": "2027-01-25",
+        "note": "package-scoped; advisory fixed in 5.25.0"
+      },
+      {
+        "id": "withdrawn-picomatch",
+        "package": "picomatch",
+        "review_by": "2027-01-25",
+        "note": "advisory withdrawn upstream; drop-when-fresh-DB condition"
+      },
+      {
+        "id": "legacy-expired-2026-12-25",
+        "package": "fixture-legacy",
+        "review_by": "2026-12-25",
+        "note": "lapsed window: gate RED from 2026-12-26 until re-review"
+      }
+    ],
+    "closure_record": {
+      "package": "transformers",
+      "installed_version": "5.25.1",
+      "fixed_in_version": "5.25.0",
+      "advisories": [
+        "CVE-2026-12499 (fixed 5.12.0)",
+        "GHSA-p9cj-vqc4-6qf6 (fixed 5.25.0)"
+      ],
+      "suppression_removed": true
+    }
+  },
+  "advisory_thresholds": {
+    "lapsed_suppressions_max": 0,
+    "open_ended_suppressions_max": 0,
+    "source": "fail-closed review-by contract (recorded; advisory until baseline review)"
+  },
+  "regression_checks": [
+    {
+      "check_id": "lapsed-window-turns-gate-red",
+      "kind": "suppression-review-by",
+      "pillar": "security",
+      "description": "A review-by window that lapsed (2026-12-25, evaluated as of 2026-12-26) must turn the gate RED until a human re-reviews - the drift is detected, not ignored.",
+      "input": {
+        "as_of": "2026-12-26",
+        "entries": [
+          {
+            "id": "legacy-expired-2026-12-25",
+            "package": "fixture-legacy",
+            "review_by": "2026-12-25"
+          }
+        ]
+      },
+      "expect": {
+        "verdict": "RED",
+        "lapsed_ids": [
+          "legacy-expired-2026-12-25"
+        ],
+        "open_ended_ids": [],
+        "active_ids": []
+      }
+    },
+    {
+      "check_id": "active-window-is-counted",
+      "kind": "suppression-review-by",
+      "pillar": "quality",
+      "description": "GREEN control: unexpired windows keep the gate green with every active suppression counted - never silent.",
+      "input": {
+        "as_of": "2026-12-26",
+        "entries": [
+          {
+            "id": "GHSA-p9cj-vqc4-6qf6/transformers",
+            "package": "transformers",
+            "review_by": "2027-01-25"
+          },
+          {
+            "id": "withdrawn-picomatch",
+            "package": "picomatch",
+            "review_by": "2027-01-25"
+          }
+        ]
+      },
+      "expect": {
+        "verdict": "GREEN",
+        "lapsed_ids": [],
+        "open_ended_ids": [],
+        "active_ids": [
+          "GHSA-p9cj-vqc4-6qf6/transformers",
+          "withdrawn-picomatch"
+        ]
+      }
+    },
+    {
+      "check_id": "open-ended-suppression-is-red",
+      "kind": "suppression-review-by",
+      "pillar": "security",
+      "description": "An entry without a review-by window is open-ended and must fail closed - no indefinite suppressions.",
+      "input": {
+        "as_of": "2026-12-26",
+        "entries": [
+          {
+            "id": "fixture-open-ended",
+            "package": "fixture-legacy",
+            "review_by": null
+          }
+        ]
+      },
+      "expect": {
+        "verdict": "RED",
+        "lapsed_ids": [],
+        "open_ended_ids": [
+          "fixture-open-ended"
+        ],
+        "active_ids": []
+      }
+    },
+    {
+      "check_id": "closure-by-version",
+      "kind": "closure-by-version",
+      "pillar": "quality",
+      "description": "transformers 5.25.1 against a fixed-in of 5.25.0 with zero suppression entries is a true closure: advisory cleared, findings zero, by version.",
+      "input": {
+        "package": "transformers",
+        "installed_version": "5.25.1",
+        "fixed_in_version": "5.25.0",
+        "suppression_entries": 0
+      },
+      "expect": {
+        "advisory_cleared": true,
+        "closure": "by-version",
+        "findings": 0
+      }
+    },
+    {
+      "check_id": "suppression-is-not-closure",
+      "kind": "closure-by-version",
+      "pillar": "security",
+      "description": "transformers 5.12.1 (below the 5.25.0 fix) with one suppression entry does not clear the advisory - the gate may be green, but suppression is a scope correction, never closure.",
+      "input": {
+        "package": "transformers",
+        "installed_version": "5.12.1",
+        "fixed_in_version": "5.25.0",
+        "suppression_entries": 1
+      },
+      "expect": {
+        "advisory_cleared": false,
+        "closure": "none",
+        "findings": 1
+      }
+    },
+    {
+      "check_id": "gate-verdict-lifecycle",
+      "kind": "verdict-timeline",
+      "pillar": "trajectory",
+      "description": "The gate lifecycle: GREEN while the review-by window is intact (2026-12-25T22:56:00Z), RED once it lapses (2026-12-26T00:00:00Z) - the drift boundary is detected in the recorded window.",
+      "input": {
+        "samples": [
+          {
+            "ts": "2026-12-25T22:56:00Z",
+            "verdict": "GREEN"
+          },
+          {
+            "ts": "2026-12-26T00:00:00Z",
+            "verdict": "RED"
+          }
+        ],
+        "window": {
+          "after": "2026-12-25T22:56:00Z",
+          "up_to": "2026-12-26T00:00:00Z"
+        }
+      },
+      "expect": {
+        "transition": "GREEN->RED",
+        "first_red_ts": "2026-12-26T00:00:00Z",
+        "inside_window": true
+      }
+    }
+  ],
+  "provenance": {
+    "plan": "EVOLVE US master plan 2026-12-26 (sha256 26e6de8af10cfa5536f2948b0c0f7de18dfd9bd140833431593e8782cbf12196), Section 2 TOP_10_ADOPTIONS #2 -> Section 1 DEDUPED_DOMAIN_MAP row 7",
+    "sources": [
+      "a11oy grype-gate ignore re-review 2026-12-25 (per-entry verdicts, review-by windows; sanitized)",
+      "a11oy dependency resolution record 2026-12-25 (GHSA-p9cj-vqc4-6qf6 closed by transformers 5.25.1, suppression removed)",
+      "workorders/leaders-study-a11oy-20261226.md section 1 (the grype-suppression drift)"
+    ]
+  }
+}

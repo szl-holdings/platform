@@ -1,0 +1,168 @@
+{
+  "schema": "szl.incident.eval/v1",
+  "case_id": "ince-20261225-unreviewed-docker-run-cascade",
+  "eval_id": "ince-20261225-unreviewed-docker-run-cascade",
+  "incident_id": "INCE-20261225-UNREVIEWED-DOCKER-RUN",
+  "trace_id": "trace/a11oy/gdw-observations/unreviewed-wheel/20261225",
+  "surface": "a11oy",
+  "recorded_date": "2026-12-25",
+  "sanitized": true,
+  "source_type": "synthetic-sanitized",
+  "title": "UNREVIEWED_DOCKER_RUN cascade: an unregistered khipu wheel failed two contracts on main",
+  "summary": "A Docker-internal run executed with a khipu wheel that had no reviewed WHEELCHK RUN registration, cascading into 7 errors on the GDW authenticated durability and promotion contract and 12 errors on the fixed execution observations contract - one root cause, one shared trace. Registering the reviewed wheel cleared both.",
+  "incident_class": "gate-contract-violation/unreviewed-artifact-run",
+  "recorded_facts": {
+    "contracts": [
+      {
+        "name": "GDW authenticated durability and promotion contract",
+        "passed": 3429,
+        "failed": 7,
+        "skipped": 8
+      },
+      {
+        "name": "Fixed execution observations and readiness evidence",
+        "passed": 1183,
+        "failed": 12,
+        "skipped": 0,
+        "passed_note": "recorded floor: 1,183+ passing"
+      }
+    ],
+    "root_cause": "a Docker-internal run executed with a khipu wheel that had no reviewed WHEELCHK RUN registration",
+    "fix": "register the reviewed khipu wheel WHEELCHK RUN block (a11oy main 919a77af, public ref)",
+    "fix_effect": "both contract failures cleared on the updated head (CI read: 131 success / 11 skipped / 1 estate-wide parity red)"
+  },
+  "advisory_thresholds": {
+    "failed_max": 0,
+    "unreviewed_runs_max": 0,
+    "source": "fail-closed contract semantics (recorded; advisory until baseline review)"
+  },
+  "regression_checks": [
+    {
+      "check_id": "unregistered-wheel-run-fails-closed",
+      "kind": "wheel-run-registration",
+      "pillar": "security",
+      "description": "Runs whose wheel has no reviewed WHEELCHK RUN registration must fail closed as UNREVIEWED_DOCKER_RUN, with every offending run id listed.",
+      "input": {
+        "runs": [
+          {
+            "run_id": "run-gdw-001",
+            "wheel_name": "khipu-wheel-fixture",
+            "wheel_digest": "fixture-digest-not-a-secret",
+            "reviewed_registration": "WHEELCHK-RUN"
+          },
+          {
+            "run_id": "run-gdw-002",
+            "wheel_name": "khipu-wheel-fixture",
+            "wheel_digest": "fixture-digest-not-a-secret",
+            "reviewed_registration": null
+          },
+          {
+            "run_id": "run-obs-001",
+            "wheel_name": "khipu-wheel-fixture",
+            "wheel_digest": "fixture-digest-not-a-secret",
+            "reviewed_registration": null
+          }
+        ]
+      },
+      "expect": {
+        "verdict": "RED",
+        "reason": "UNREVIEWED_DOCKER_RUN",
+        "unreviewed_run_ids": [
+          "run-gdw-002",
+          "run-obs-001"
+        ]
+      }
+    },
+    {
+      "check_id": "all-registered-runs-pass",
+      "kind": "wheel-run-registration",
+      "pillar": "quality",
+      "description": "GREEN control: once the reviewed wheel registration exists, the same run passes.",
+      "input": {
+        "runs": [
+          {
+            "run_id": "run-gdw-001",
+            "wheel_name": "khipu-wheel-fixture",
+            "wheel_digest": "fixture-digest-not-a-secret",
+            "reviewed_registration": "WHEELCHK-RUN"
+          }
+        ]
+      },
+      "expect": {
+        "verdict": "GREEN",
+        "reason": "all-registered",
+        "unreviewed_run_ids": []
+      }
+    },
+    {
+      "check_id": "cascade-shares-one-trace",
+      "kind": "cascade-accounting",
+      "pillar": "trajectory",
+      "description": "The cascade is attributed to one shared trace: both contracts 19 error rows total, one root cause, one attributable trace id.",
+      "input": {
+        "contracts": [
+          {
+            "name": "GDW authenticated durability and promotion contract",
+            "error_rows": 7,
+            "trace_id": "trace/a11oy/gdw-observations/unreviewed-wheel/20261225"
+          },
+          {
+            "name": "Fixed execution observations and readiness evidence",
+            "error_rows": 12,
+            "trace_id": "trace/a11oy/gdw-observations/unreviewed-wheel/20261225"
+          }
+        ]
+      },
+      "expect": {
+        "total_error_rows": 19,
+        "root_causes": 1,
+        "unified": true,
+        "attributable_trace_id": "trace/a11oy/gdw-observations/unreviewed-wheel/20261225"
+      }
+    },
+    {
+      "check_id": "gdw-contract-verdict-red-and-counted",
+      "kind": "contract-verdict",
+      "pillar": "cost_latency",
+      "description": "The GDW contract verdict is RED with every number counted (7 failed, 8 skipped) - detection costs one suite pass and the accounting is never rounded away.",
+      "input": {
+        "suite": "GDW authenticated durability and promotion contract",
+        "passed": 3429,
+        "failed": 7,
+        "skipped": 8
+      },
+      "expect": {
+        "verdict": "RED",
+        "passed": 3429,
+        "failed": 7,
+        "skipped": 8
+      }
+    },
+    {
+      "check_id": "observations-contract-verdict-red-and-counted",
+      "kind": "contract-verdict",
+      "pillar": "security",
+      "description": "The observations contract verdict is RED with all 12 error rows reported - no error row is suppressed from the verdict.",
+      "input": {
+        "suite": "Fixed execution observations and readiness evidence",
+        "passed": 1183,
+        "failed": 12,
+        "skipped": 0
+      },
+      "expect": {
+        "verdict": "RED",
+        "passed": 1183,
+        "failed": 12,
+        "skipped": 0
+      }
+    }
+  ],
+  "provenance": {
+    "plan": "EVOLVE US master plan 2026-12-26 (sha256 26e6de8af10cfa5536f2948b0c0f7de18dfd9bd140833431593e8782cbf12196), Section 2 TOP_10_ADOPTIONS #2 -> Section 1 DEDUPED_DOMAIN_MAP row 7",
+    "sources": [
+      "a11oy CI readbacks 2026-12-25 (GDW 3,429 passed / 7 failed / 8 skipped; observations 12 errors; sanitized)",
+      "a11oy main 919a77af wheel WHEELCHK RUN registration (public ref)",
+      "workorders/leaders-study-a11oy-20261226.md section 1 (the UNREVIEWED_DOCKER_RUN cascade)"
+    ]
+  }
+}
