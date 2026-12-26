@@ -61,7 +61,8 @@ function useBillingReadback(demo: boolean, session: BillingReadSession | undefin
   React.useEffect(() => {
     if (demo || !checkout || revoked.current === session) return;
     if (!session) {
-      setResult({ state: 'unavailable', reason: readError(401), retry: false });
+      // The host has not provided a billing session. No server rejected a credential.
+      setResult({ state: 'unavailable', reason: readError('unconfigured'), retry: false });
       return;
     }
     let disposed = false;

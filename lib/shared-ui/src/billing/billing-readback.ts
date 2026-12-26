@@ -123,8 +123,9 @@ export function accountView(
   };
 }
 
-export function readError(status?: number) {
+export function readError(status?: number | 'unconfigured') {
   switch (status) {
+    case 'unconfigured': return 'Billing information is unavailable in this app.';
     case 401: return 'Sign in again to read billing information.';
     case 403: return 'Access to this billing account was denied.';
     case 404: return 'The billing account or read route could not be found.';
