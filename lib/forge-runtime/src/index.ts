@@ -27,6 +27,13 @@ export {
   durableJobQueue,
   JobChain,
 } from './durable-job-queue.js';
+export { publishJobOutbox } from './durable-job-queue.js';
+export type {
+  JobOutboxEvent,
+  JobOutboxSink,
+  PublishOutboxOptions,
+  PublishOutboxResult,
+} from './durable-job-queue.js';
 export type { ScheduleDefinition } from './durable-scheduler.js';
 export {
   DurableScheduler,
