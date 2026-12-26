@@ -497,3 +497,25 @@ test('the browser session contract reaches the proxy over loopback without shari
     assert.equal(init.redirect, 'error');
   }
 });
+
+test('invoice identity and refund consistency match the signed-in ledger projection', async () => {
+  const paid = projection().invoices.items[0];
+  const failed = { ...paid, status: 'payment_failed', amount_paid_micros: 0, paid_at: null, webhook_event_id: 'evt_2' };
+  const read = (...items) => handleBillingRequest(
+    { method: 'GET', url: '/api/billing/account', authorization: SESSION },
+    config(upstream(200, projection({ invoices: { state: 'reported', items } }))),
+  );
+  for (const event of [
+    paid,
+    { ...paid, status: 'partially_refunded', amount_refunded_micros: 1 },
+    { ...paid, status: 'refunded', amount_refunded_micros: paid.amount_paid_micros },
+  ]) {
+    const res = await read(event, failed);
+    assert.equal(res.status, 200);
+    assert.equal(res.body.invoices.items.length, 2);
+  }
+  assert.equal((await read(failed, failed)).status, 503);
+  assert.equal((await read({ ...failed, amount_paid_micros: 1 })).status, 503);
+  assert.equal((await read({ ...paid, status: 'refunded' })).status, 503);
+  assert.equal((await read({ ...paid, status: 'partially_refunded' })).status, 503);
+});

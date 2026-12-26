@@ -4,7 +4,9 @@ export const SNAPSHOT_TTL_MS = 60_000;
 const SUB_STATUSES = new Set([
   'active', 'trialing', 'past_due', 'canceled', 'incomplete', 'incomplete_expired', 'unpaid', 'paused',
 ]);
-const INVOICE_STATUSES = new Set(['draft', 'open', 'paid', 'uncollectible', 'void']);
+// Local billing-account-readback/v1 rows use the ledger states from
+// szl-billing migration 0004. They are not raw Stripe Invoice objects.
+const INVOICE_STATUSES = new Set(['paid', 'payment_failed', 'partially_refunded', 'refunded']);
 const ATTEMPT_STATES = new Set(['created', 'pending', 'paid', 'failed', 'canceled', 'expired']);
 const record = (v: unknown): v is Record<string, unknown> =>
   v !== null && typeof v === 'object' && !Array.isArray(v);
@@ -70,16 +72,24 @@ function subscriptionView(value: unknown) {
 function invoiceView(value: unknown, asOf: number) {
   if (!record(value) || !Array.isArray(value.items) || value.items.length > 100 ||
       value.state !== (value.items.length === 0 ? 'empty' : 'reported')) return null;
-  const ids = new Set<string>();
+  const events = new Set<string>();
   const invoices: { amount: string; created: number; status: string }[] = [];
   for (const row of value.items) {
-    if (!record(row) || !identifier(row.id) || ids.has(row.id) ||
+    if (!record(row) || !identifier(row.id) ||
         typeof row.status !== 'string' || !INVOICE_STATUSES.has(row.status) ||
         typeof row.currency !== 'string' || !/^[a-zA-Z]{3}$/.test(row.currency) ||
         !nonnegative(row.amount_paid_micros) || !nonnegative(row.amount_refunded_micros) ||
         row.amount_refunded_micros > row.amount_paid_micros ||
         !nonnegative(row.received_at) || row.received_at > asOf) return null;
-    ids.add(row.id);
+    // A failed attempt followed by payment has two rows under one invoice id.
+    const event = row.id + ':' + row.status;
+    if (events.has(event)) return null;
+    events.add(event);
+    if (row.status === 'payment_failed' && row.amount_paid_micros !== 0) return null;
+    if (row.status === 'refunded' && (row.amount_refunded_micros === 0 ||
+        row.amount_refunded_micros !== row.amount_paid_micros)) return null;
+    if (row.status === 'partially_refunded' && (row.amount_refunded_micros === 0 ||
+        row.amount_refunded_micros >= row.amount_paid_micros)) return null;
     // Preserve exact units and distinguish historical amount from refunds.
     const amount = (micros: number) => {
       const digits = String(micros).padStart(7, '0');
@@ -88,7 +98,7 @@ function invoiceView(value: unknown, asOf: number) {
     };
     const refund = row.amount_refunded_micros > 0 ? ' · Refunded ' + amount(row.amount_refunded_micros) : '';
     invoices.push({
-      amount: 'Paid ' + amount(row.amount_paid_micros) + refund,
+      amount: row.status === 'payment_failed' ? 'Payment failed' : 'Paid ' + amount(row.amount_paid_micros) + refund,
       created: row.received_at,
       status: row.status,
     });

@@ -202,15 +202,24 @@ export function validateAccountProjection(value: unknown): Json | null {
   if (!Array.isArray(inv.items) || inv.items.length > 100) return null;
   if (inv.state === 'empty' && inv.items.length !== 0) return null;
   if (inv.state === 'reported' && inv.items.length === 0) return null;
-  const invoiceIds = new Set<string>();
+  // The billing ledger has a unique index on (stripe_invoice_id, status).
+  // One payment failure and a later successful collection may share an id.
+  const invoiceEvents = new Set<string>();
   for (const item of inv.items) {
     if (!isRecord(item) || typeof item.id !== 'string' || item.id.length === 0) return null;
-    if (invoiceIds.has(item.id)) return null;
-    invoiceIds.add(item.id);
-    if (typeof item.status !== 'string' || item.status.length === 0) return null;
+    if (typeof item.status !== 'string' || !['paid', 'payment_failed', 'refunded', 'partially_refunded'].includes(item.status)) return null;
+    const event = JSON.stringify([item.id, item.status]);
+    if (invoiceEvents.has(event)) return null;
+    invoiceEvents.add(event);
     if (typeof item.currency !== 'string' || !/^[a-zA-Z]{3}$/.test(item.currency)) return null;
     if (!Number.isSafeInteger(item.amount_paid_micros) || (item.amount_paid_micros as number) < 0)
       return null;
+    const paid = item.amount_paid_micros as number;
+    const refund = item.amount_refunded_micros;
+    if (typeof refund !== 'number' || !Number.isSafeInteger(refund) || refund < 0 || refund > paid) return null;
+    if (item.status === 'payment_failed' && paid !== 0) return null;
+    if (item.status === 'refunded' && (refund === 0 || refund !== paid)) return null;
+    if (item.status === 'partially_refunded' && (refund === 0 || refund >= paid)) return null;
     if (item.paid_at != null && (!Number.isSafeInteger(item.paid_at) || (item.paid_at as number) < 0)) return null;
     if (!Number.isSafeInteger(item.received_at) || (item.received_at as number) < 0) return null;
   }
