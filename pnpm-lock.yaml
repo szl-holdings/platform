@@ -516,6 +516,9 @@ importers:
       express-rate-limit:
         specifier: ^8.5.2
         version: 8.5.2(express@5.2.1)
+      pg:
+        specifier: ^8.20.0
+        version: 8.21.0
       zod:
         specifier: 4.6.6
         version: 4.6.6
@@ -526,6 +529,9 @@ importers:
       '@types/node':
         specifier: 'catalog:'
         version: 25.3.5
+      '@types/pg':
+        specifier: ^8.20.0
+        version: 8.20.0
       tsx:
         specifier: 'catalog:'
         version: 4.22.4
