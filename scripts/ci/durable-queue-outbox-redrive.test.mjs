@@ -276,7 +276,7 @@ test('without a sink nothing is claimed or marked published', async (t) => {
 });
 
 test('concurrent publishers claim disjoint batches', async (t) => {
-  const { client, schema, peer } = await fixture(t);
+  const { client, peer } = await fixture(t);
   const other = await peer();
   for (let i = 0; i < 20; i++) {
     await client.query(
@@ -311,7 +311,7 @@ test('concurrent publishers claim disjoint batches', async (t) => {
 });
 
 test('an abandoned claim is redelivered only after the claim timeout', async (t) => {
-  const { client, schema } = await fixture(t);
+  const { client } = await fixture(t);
   await client.query(`INSERT INTO job_outbox (job_id, lease_epoch, event_type, publish_claim, publish_claimed_at)
     VALUES ('abandoned', 1, 'completed', 'dead-publisher', NOW()),
            ('stale-claim', 1, 'completed', 'dead-publisher', NOW() - INTERVAL '5 minutes')`);
