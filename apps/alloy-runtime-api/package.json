@@ -26,11 +26,13 @@
     "@workspace/aef-contracts": "workspace:*",
     "express": "^5",
     "express-rate-limit": "^8.5.2",
+    "pg": "^8.20.0",
     "zod": "catalog:"
   },
   "devDependencies": {
     "@types/express": "^5.0.6",
     "@types/node": "catalog:",
+    "@types/pg": "^8.20.0",
     "tsx": "catalog:",
     "typescript": "catalog:",
     "vitest": "catalog:"
