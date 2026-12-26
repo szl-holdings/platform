@@ -1825,3 +1825,9 @@ and identify the corrected source. See the
 and [CI proof successor](../../audit/A11OY_DASHBOARD_EVIDENCE_STATES_20261117.md#ci-correction-and-current-proof-successor).
 These local UI and keyboard checks do not close the live integration or admission
 gaps above. Public-candidate exclusion and operational deployment BLOCKED remain.
+
+### PAYLOAD04-FOUNDATION-20261226 - section-2 backend foundation surface completed (source level)
+
+- Status: source-level completion in `apps/alloy-runtime-api`: `GET /api/v1/version`, `GET /api/v1/capabilities`, `GET /api/v1/jobs/:id`, and `GET /api/v1/evidence/:id` now exist with RFC 9457 problem+json errors, fail-closed 503 whenever a required dependency is unavailable, checked-only capabilities reporting, a read-only durable-queue reader (SELECTs against `durable_jobs` / `job_runs` / `dead_letter_queue` on a `default_transaction_read_only=on` pool), and an exact evidence-ledger by-id lookup (`getById` added to every evidence-ledger store backend).
+- `GET /healthz` and `GET /readyz` already existed on this app and are unchanged.
+- Remaining boundary: durable job reads require `DATABASE_URL` wired to the platform PostgreSQL (an unconfigured process answers the honest 503 problem+json, never placeholder job state); the evidence ledger's default backend remains volatile in-memory until the production Postgres swap is wired; the entire v1 surface remains on the production runtime hold; and no deployment, live-database readback, or receipt publication is proven by this change.
