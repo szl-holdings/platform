@@ -1,0 +1,27 @@
+SZL readiness receipt digest (szl.readiness.receipt-digest/v1)
+Read-only rendering of the envelope's own claims; this digest verifies nothing.
+
+identity
+  agent:          readiness-security
+  receipt schema: szl.readiness.receipt/v1
+  doctrine:       v11 (749/14/163)
+
+timestamps
+  emitted_at_utc: 2026-12-25T22:38:11Z
+
+verification references (claims as recorded; UNVERIFIED here)
+  payloadType:    application/vnd.szl.khipu+json
+  payloadSha256:  b9a05dd8ed20aea760c7c796526cee9b3141c7077d11a4aeed2e1a7a299758b0 (recomputed over payload bytes: match)
+  signed:         false  (honest unsigned envelope)
+  fleet key pin:  platform/agents/readiness/_lib/fleet_signer.json
+  verify via:     readiness-audit-rift (peer verification); the readiness-pr-admission gate
+
+subject and decision (as claimed by the receipt payload)
+  overall_verdict: AMBER
+  meta_verdict: RED
+  repos observed: 4 (AMBER 2, GREEN 2)
+  repo szl-holdings/platform: AMBER [evidence_state HOLD] missing: workflow:sbom:RUN_LIST_LIMIT_REACHED, workflow:trivy:RUN_LIST_LIMIT_REACHED, workflow:gitleaks:RUN_LIST_LIMIT_REACHED
+  repo szl-holdings/.github: AMBER [evidence_state HOLD] missing: workflow:trivy:NO_CURRENT_HEAD_RUN
+  archived_excluded: 2 entries
+  inventory: status=OBSERVED
+  repo_count: 4
