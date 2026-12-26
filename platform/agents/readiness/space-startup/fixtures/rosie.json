@@ -1,0 +1,84 @@
+{
+  "schema": "szl.space-startup.fixture/v1",
+  "space": "rosie",
+  "synthetic": true,
+  "scenarios": [
+    {
+      "scenario": "cold_start",
+      "t0_utc": "2026-12-26T18:00:00Z",
+      "startup_seconds": 31.0,
+      "dependencies": {
+        "governed_model": "READY",
+        "healthz_route": "READY"
+      },
+      "health": {
+        "claims_ready": true
+      },
+      "logs": [
+        {
+          "ts": "2026-12-26T18:00:00Z",
+          "event": "container_start"
+        },
+        {
+          "ts": "2026-12-26T18:00:02Z",
+          "event": "required_assets_load_begin"
+        },
+        {
+          "ts": "2026-12-26T18:00:31Z",
+          "event": "readyz_all_ready"
+        }
+      ],
+      "expected_phase": "READY"
+    },
+    {
+      "scenario": "loading",
+      "t0_utc": "2026-12-26T18:10:00Z",
+      "startup_seconds": 13.5,
+      "dependencies": {
+        "governed_model": "LOADING",
+        "healthz_route": "READY"
+      },
+      "health": {
+        "claims_ready": false
+      },
+      "logs": [
+        {
+          "ts": "2026-12-26T18:10:00Z",
+          "event": "container_start"
+        },
+        {
+          "ts": "2026-12-26T18:10:01Z",
+          "event": "required_assets_load_begin"
+        }
+      ],
+      "expected_phase": "LOADING"
+    },
+    {
+      "scenario": "failed_load",
+      "t0_utc": "2026-12-26T18:20:00Z",
+      "startup_seconds": 72.5,
+      "dependencies": {
+        "governed_model": "READY",
+        "healthz_route": "FAILED"
+      },
+      "health": {
+        "claims_ready": false
+      },
+      "logs": [
+        {
+          "ts": "2026-12-26T18:20:00Z",
+          "event": "container_start"
+        },
+        {
+          "ts": "2026-12-26T18:20:02Z",
+          "event": "required_assets_load_begin"
+        },
+        {
+          "ts": "2026-12-26T18:21:02Z",
+          "event": "required_assets_load_failed"
+        }
+      ],
+      "expected_phase": "FAILED_LOAD"
+    }
+  ]
+}

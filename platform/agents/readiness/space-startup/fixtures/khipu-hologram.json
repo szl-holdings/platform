@@ -1,0 +1,81 @@
+{
+  "schema": "szl.space-startup.fixture/v1",
+  "space": "khipu-hologram",
+  "synthetic": true,
+  "scenarios": [
+    {
+      "scenario": "cold_start",
+      "t0_utc": "2026-12-26T18:00:00Z",
+      "startup_seconds": 9.0,
+      "dependencies": {
+        "static_assets": "READY"
+      },
+      "health": {
+        "claims_ready": true
+      },
+      "logs": [
+        {
+          "ts": "2026-12-26T18:00:00Z",
+          "event": "container_start"
+        },
+        {
+          "ts": "2026-12-26T18:00:02Z",
+          "event": "required_assets_load_begin"
+        },
+        {
+          "ts": "2026-12-26T18:00:09Z",
+          "event": "readyz_all_ready"
+        }
+      ],
+      "expected_phase": "READY"
+    },
+    {
+      "scenario": "loading",
+      "t0_utc": "2026-12-26T18:10:00Z",
+      "startup_seconds": 3.0,
+      "dependencies": {
+        "static_assets": "LOADING"
+      },
+      "health": {
+        "claims_ready": false
+      },
+      "logs": [
+        {
+          "ts": "2026-12-26T18:10:00Z",
+          "event": "container_start"
+        },
+        {
+          "ts": "2026-12-26T18:10:01Z",
+          "event": "required_assets_load_begin"
+        }
+      ],
+      "expected_phase": "LOADING"
+    },
+    {
+      "scenario": "failed_load",
+      "t0_utc": "2026-12-26T18:20:00Z",
+      "startup_seconds": 61.0,
+      "dependencies": {
+        "static_assets": "LOADING"
+      },
+      "health": {
+        "claims_ready": false
+      },
+      "logs": [
+        {
+          "ts": "2026-12-26T18:20:00Z",
+          "event": "container_start"
+        },
+        {
+          "ts": "2026-12-26T18:20:02Z",
+          "event": "static_assets_load_begin"
+        },
+        {
+          "ts": "2026-12-26T18:21:01Z",
+          "event": "startup_deadline_exceeded"
+        }
+      ],
+      "expected_phase": "FAILED_LOAD"
+    }
+  ]
+}
