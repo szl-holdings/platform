@@ -19,6 +19,10 @@ When A11oy lacks a trusted operator token, the collector still samples
 healthz/metrics but records a RED signing hold with zero signing attempts;
 it does not send repeated unauthenticated signing POSTs.
 
+amaru and rosie are Private/Protected Spaces: when the org HF_TOKEN is set,
+their probes carry it as a Bearer so the requests reach the origin; without
+it they fail closed exactly as before.
+
 Honest behaviour: if a flagship URL is not configured (no *_URL env), the
 flagship is reported as SKIPPED (not GREEN). No fabricated metrics.
 
@@ -161,6 +165,26 @@ def _trusted_a11oy_token(flagship: str, base: str) -> str | None:
     return token
 
 
+_PRIVATE_PROTECTED_FLAGSHIPS = frozenset({"amaru", "rosie"})
+
+
+def _fleet_probe_token(flagship: str) -> str | None:
+    """Org token for Private/Protected flagship Spaces.
+
+    The amaru and rosie Spaces are Private/Protected on the Hub: anonymous
+    requests receive the platform's concealment 404 and never reach the
+    origin. HF_TOKEN is the same org secret the fleet already uses for Hub
+    receipt publication; it is sent as a Bearer for their healthz, metrics
+    and signing probes. Never fabricated: absent or malformed means None.
+    """
+    if flagship not in _PRIVATE_PROTECTED_FLAGSHIPS:
+        return None
+    token = os.environ.get("HF_TOKEN", "").strip()
+    if not token or any(char.isspace() or ord(char) < 33 or ord(char) == 127 for char in token):
+        return None
+    return token
+
+
 def _probe_sign_verify(base: str, token: str | None = None) -> dict[str, tuple[bool, float | None, bool]]:
     sign_headers = {"Accept": "application/json", "Content-Type": "application/json"}
     if token:
@@ -214,9 +238,11 @@ def probe_flagship(base: str, flagship: str = "") -> dict:
     endpoints = ("healthz", "khipu_sign", "khipu_verify", "metrics")
     counts = {name: [0, 0, 0, []] for name in endpoints}  # ok, samples, attempts, latencies
     token = _trusted_a11oy_token(flagship, base)
+    fleet_token = _fleet_probe_token(flagship)
+    probe_headers = {"Authorization": f"Bearer {fleet_token}"} if fleet_token else None
     deadline = time.time() + WINDOW_SECONDS
     while time.time() < deadline:
-        health_ok, health_ms, _ = _request(f"{base}/healthz")
+        health_ok, health_ms, _ = _request(f"{base}/healthz", headers=probe_headers)
         _record(counts, "healthz", health_ok, health_ms, True)
         # An authenticated A11oy signing operation cannot succeed without a
         # token bound to its exact allowlisted HTTPS origin. Keep recording
@@ -227,10 +253,10 @@ def probe_flagship(base: str, flagship: str = "") -> dict:
                 "khipu_verify": (False, None, False),
             }
         else:
-            signing = _probe_sign_verify(base, token)
+            signing = _probe_sign_verify(base, token if flagship == "a11oy" else fleet_token)
         for name, sample in signing.items():
             _record(counts, name, *sample)
-        metrics_ok, metrics_ms, _ = _request(f"{base}/metrics")
+        metrics_ok, metrics_ms, _ = _request(f"{base}/metrics", headers=probe_headers)
         _record(counts, "metrics", metrics_ok, metrics_ms, True)
         time.sleep(0.5)
     results: dict[str, dict] = {}

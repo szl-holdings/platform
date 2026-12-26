@@ -5,6 +5,11 @@ HEALTHY requires repeated HTTP 200 evidence and a final 200. UNHEALTHY requires
 repeated real non-200 HTTP responses with no 200. DNS/TLS/timeout/connection
 failures remain UNKNOWN. Pull-request runs are read-only; protected runs may
 reconcile only the matching GitHub availability incident.
+
+GET probes send the org HF_TOKEN as an Authorization Bearer when it is set:
+the Private/Protected flagship Spaces conceal themselves (HTTP 404) to
+anonymous requests. The script stays probe-only - GET requests and GitHub
+issues; never a Space restart or any other mutation.
 """
 from __future__ import annotations
 
@@ -35,6 +40,8 @@ ISSUE_MAX_PAGES = 10
 # The roster records product-plane health without recreating retired origins.
 ROSTER: dict[str, str] = {
     "a11oy": "https://szlholdings-a11oy.hf.space/healthz",
+    "amaru": "https://szlholdings-amaru.hf.space/healthz",
+    "rosie": "https://szlholdings-rosie.hf.space/healthz",
     "killinchu": "https://szlholdings-killinchu.hf.space/healthz",
     "terra": "https://szlholdings-terra.hf.space/healthz",
     "sentra": "https://szlholdings-sentra.hf.space/healthz",
@@ -76,10 +83,17 @@ def _safe_text(value: object, *, limit: int = 400) -> str:
 
 def probe_once(url: str, *, number: int, timeout: float) -> Attempt:
     started = time.monotonic()
+    probe_headers = {"Accept": "application/json,text/plain,*/*", "User-Agent": USER_AGENT}
+    fleet_token = os.environ.get("HF_TOKEN", "").strip()
+    if fleet_token:
+        # Private/Protected flagship Spaces conceal themselves (HTTP 404) to
+        # anonymous requests. This is the same org token the fleet already
+        # uses for Hub receipt publication; probes stay read-only GETs.
+        probe_headers["Authorization"] = f"Bearer {fleet_token}"
     request = urllib.request.Request(
         url,
         method="GET",
-        headers={"Accept": "application/json,text/plain,*/*", "User-Agent": USER_AGENT},
+        headers=probe_headers,
     )
     try:
         with urllib.request.urlopen(request, timeout=timeout) as response:

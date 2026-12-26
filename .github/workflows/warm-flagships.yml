@@ -54,6 +54,8 @@ jobs:
         with:
           python-version: "3.12"
       - name: Compile and test the complete incident lifecycle
+        env:
+          HF_TOKEN: ${{ secrets.HF_TOKEN }}
         run: |
           set -euo pipefail
           python -m py_compile \
@@ -79,6 +81,10 @@ jobs:
         include:
           - organ: a11oy
             probe: https://szlholdings-a11oy.hf.space/healthz
+          - organ: amaru
+            probe: https://szlholdings-amaru.hf.space/healthz
+          - organ: rosie
+            probe: https://szlholdings-rosie.hf.space/healthz
           - organ: killinchu
             probe: https://szlholdings-killinchu.hf.space/healthz
           - organ: terra
@@ -106,6 +112,8 @@ jobs:
         with:
           python-version: "3.12"
       - name: Collect live evidence without issue or Space mutation
+        env:
+          HF_TOKEN: ${{ secrets.HF_TOKEN }}
         run: |
           python .github/scripts/warm_flagships.py \
             --organ "${{ matrix.organ }}" \
@@ -139,6 +147,10 @@ jobs:
         include:
           - organ: a11oy
             probe: https://szlholdings-a11oy.hf.space/healthz
+          - organ: amaru
+            probe: https://szlholdings-amaru.hf.space/healthz
+          - organ: rosie
+            probe: https://szlholdings-rosie.hf.space/healthz
           - organ: killinchu
             probe: https://szlholdings-killinchu.hf.space/healthz
           - organ: terra
@@ -168,6 +180,8 @@ jobs:
       - name: Probe and reconcile the exact incident lifecycle
         env:
           GITHUB_TOKEN: ${{ github.token }}
+        env:
+          HF_TOKEN: ${{ secrets.HF_TOKEN }}
         run: |
           python .github/scripts/warm_flagships.py \
             --organ "${{ matrix.organ }}" \

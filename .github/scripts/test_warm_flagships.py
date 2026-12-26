@@ -301,8 +301,8 @@ class EvidenceRetentionTests(unittest.TestCase):
 
 
 class ReportBoundaryTests(unittest.TestCase):
-    def test_roster_is_exact_canonical_nine_and_uses_health_routes(self) -> None:
-        expected = {"a11oy", "killinchu", "terra", "sentra", "counsel", "finance", "vessels", "lyte", "david-leads"}
+    def test_roster_is_exact_canonical_set_and_uses_health_routes(self) -> None:
+        expected = {"a11oy", "amaru", "rosie", "killinchu", "terra", "sentra", "counsel", "finance", "vessels", "lyte", "david-leads"}
         self.assertEqual(set(warm.ROSTER), expected)
         for retired in {"anatomy", "immune", "szl-real-estate", "szl-atelier", "yarqa", "hatun-mcp"}:
             self.assertNotIn(retired, warm.ROSTER)
