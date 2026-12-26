@@ -243,7 +243,7 @@ export function BillingAccount({
         {subState === 'unavailable' || subState === 'demo' ? (
           <div role="status" className="py-4 text-sm text-white">
             Subscription status {subState === 'demo' ? 'not available in demo mode' : 'unavailable'}.
-            {subState !== 'demo' && <button className="ml-2 underline" onClick={() => void subsQuery.refetch()}>Retry</button>}
+            {subState !== 'demo' && <button type="button" className="ml-2 underline" onClick={() => void subsQuery.refetch()}>Retry</button>}
           </div>
         ) : subState === 'pending' ? (
           <div className="flex items-center gap-2 py-4">
@@ -339,7 +339,7 @@ export function BillingAccount({
         {invoiceState === 'unavailable' || invoiceState === 'demo' ? (
           <div role="status" className="py-4 text-sm text-white">
             Invoice history {invoiceState === 'demo' ? 'not available in demo mode' : 'unavailable'}.
-            {invoiceState !== 'demo' && <button className="ml-2 underline" onClick={() => void invoicesQuery.refetch()}>Retry</button>}
+            {invoiceState !== 'demo' && <button type="button" className="ml-2 underline" onClick={() => void invoicesQuery.refetch()}>Retry</button>}
           </div>
         ) : invoiceState === 'pending' ? (
           <div className="flex items-center gap-2 py-4">
