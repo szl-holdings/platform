@@ -22,7 +22,7 @@ import re
 import subprocess
 import sys
 import tempfile
-from datetime import datetime, timedelta, timezone
+from datetime import date, datetime, timedelta, timezone
 from urllib.parse import quote
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "_lib"))
@@ -36,6 +36,12 @@ REQUIRED_WORKFLOWS = {"sbom": ["sbom"], "trivy": ["trivy"], "gitleaks": ["gitlea
 SECRET_SCANNER_NAME = re.compile(r"(?:^|[-_.])(?:gitleaks|secrets?[-_]scan(?:ning)?)(?:[-_.]|$)")
 API_PAGE_SIZE = 100
 API_LIST_LIMIT = 1000
+# GitHub caps filtered Actions run queries at 1,000 results. When the
+# whole head-bound run query reaches that ceiling, collection continues
+# as disjoint single-day `created` windows bounded by this budget; a day
+# window at the ceiling or budget exhaustion keeps the fail-closed
+# RUN_LIST_LIMIT_REACHED/HOLD instead of passing partial evidence.
+RUN_WINDOW_MAX_DAYS = 45
 PLATFORM_REPO = "szl-holdings/platform"
 PLATFORM_SECRET_WORKFLOW = "security.yml"
 PLATFORM_SECRET_JOB = "Secret Scan (Gitleaks)"
@@ -225,8 +231,10 @@ def _platform_secret_workflow_status(repo: str, head_sha: str, names: list[str])
     return "SUCCESS"
 
 
-def _paged_github_list(endpoint: str, key: str, prefix: str) -> tuple[str, list[dict]]:
+def _paged_github_list(endpoint: str, key: str, prefix: str) -> tuple[str, list[dict], int]:
     """Read a bounded, complete list; never return affirmative partial evidence.
+    Returns the last observed total_count as the third element (-1 when
+    no count was observed).
 
     Actions filtered run queries expose at most 1,000 results. Reaching that
     ceiling is ambiguous, even if total_count is exactly the ceiling. Stable
@@ -239,7 +247,7 @@ def _paged_github_list(endpoint: str, key: str, prefix: str) -> tuple[str, list[
         url = endpoint if page == 1 else f"{endpoint}&page={page}"
         rc, out = gh(url)
         if rc != 0:
-            return ("RATE_LIMITED" if out == "RATE_LIMITED" else "READ_FAILED"), []
+            return ("RATE_LIMITED" if out == "RATE_LIMITED" else "READ_FAILED"), [], -1
         try:
             response = json.loads(out)
             batch = response[key]
@@ -250,29 +258,29 @@ def _paged_github_list(endpoint: str, key: str, prefix: str) -> tuple[str, list[
                            or row["id"] <= 0 for row in batch)):
                 raise ValueError("invalid page")
             if expected is not None and count != expected:
-                return f"{prefix}_CHANGED", []
+                return f"{prefix}_CHANGED", [], -1
             expected = count
             if count >= API_LIST_LIMIT:
-                return f"{prefix}_LIMIT_REACHED", []
+                return f"{prefix}_LIMIT_REACHED", [], count
             for row in batch:
                 if row["id"] in seen:
-                    return f"{prefix}_DUPLICATE", []
+                    return f"{prefix}_DUPLICATE", [], -1
                 seen.add(row["id"])
             rows.extend(batch)
             if len(rows) > count:
                 raise ValueError("page exceeds total count")
             if len(rows) == count:
-                return "OBSERVED", rows
+                return "OBSERVED", rows, count
             if len(batch) != API_PAGE_SIZE:
-                return f"{prefix}_INCOMPLETE", []
+                return f"{prefix}_INCOMPLETE", [], -1
         except (KeyError, TypeError, ValueError):
-            return "INVALID_RESPONSE", []
-    return f"{prefix}_LIMIT_REACHED", []
+            return "INVALID_RESPONSE", [], -1
+    return f"{prefix}_LIMIT_REACHED", [], -1
 
 
 def _platform_secret_job_status(repo: str, run_id: int) -> tuple[str, dict]:
     """Require the named Gitleaks job and its scan step to finish successfully."""
-    status, jobs = _paged_github_list(
+    status, jobs, _ = _paged_github_list(
         f"repos/{repo}/actions/runs/{run_id}/jobs?per_page={API_PAGE_SIZE}",
         "jobs", "JOB_LIST")
     if status != "OBSERVED":
@@ -296,6 +304,78 @@ def _platform_secret_job_status(repo: str, run_id: int) -> tuple[str, dict]:
                            "scan_step": PLATFORM_SECRET_STEP}
     except (KeyError, TypeError, ValueError):
         return "INVALID_RESPONSE", {}
+
+
+def _head_commit_day(repo: str, head_sha: str, now: datetime) -> tuple[str, date | None]:
+    """Provable lower bound for head-bound runs: the head commit's own day.
+
+    A workflow run bound to this head SHA cannot predate the commit, so day
+    windows from the commit's day to the observation day cover every
+    head-bound run. The committer date is read through the same gh() helper;
+    any read failure, rate limit or malformed timestamp is fail-closed.
+    """
+    rc, out = gh(f"repos/{repo}/commits/{head_sha}")
+    if rc != 0:
+        return ("RATE_LIMITED" if out == "RATE_LIMITED" else "READ_FAILED"), None
+    try:
+        committed = json.loads(out)["commit"]["committer"]["date"]
+    except (KeyError, TypeError, ValueError):
+        return "INVALID_RESPONSE", None
+    created = _run_created_at(committed, now)
+    if created is None:
+        return "INVALID_RESPONSE", None
+    return "OBSERVED", created.date()
+
+
+def _head_bound_runs(repo: str, branch: str, head_sha: str) -> tuple[str, list[dict]]:
+    """Collect the complete head-bound run list, windowed at the API ceiling.
+
+    The whole-query read stays exactly as before: branch and observed head
+    SHA, pages of 100, stable counts, unique IDs. Only when its total_count
+    reaches API_LIST_LIMIT -- where GitHub's filtered Actions queries cannot
+    prove completeness -- collection continues as disjoint single-day
+    `created` windows from the head commit's own day to the observation day.
+    Each window must independently pass the same page/count/ID checks; the
+    union is OBSERVED only when every window is complete, no run ID repeats
+    across the disjoint windows, and the collected size is not below the
+    whole-query count. A day window at the ceiling, a window-budget
+    exhaustion, a commit-read failure, or any count drift returns the same
+    fail-closed status as before; partial evidence is never observed.
+    """
+    endpoint = (f"repos/{repo}/actions/runs?branch={quote(branch, safe='')}"
+                f"&head_sha={head_sha}&per_page={API_PAGE_SIZE}")
+    status, runs, unwindowed_count = _paged_github_list(
+        endpoint, "workflow_runs", "RUN_LIST")
+    if status != "RUN_LIST_LIMIT_REACHED":
+        return status, runs
+    now = _utcnow()
+    commit_status, first_day = _head_commit_day(repo, head_sha, now)
+    if commit_status != "OBSERVED":
+        return commit_status, []
+    last_day = now.date()
+    if last_day < first_day:
+        return "INVALID_RESPONSE", []
+    if (last_day - first_day).days + 1 > RUN_WINDOW_MAX_DAYS:
+        return "RUN_LIST_LIMIT_REACHED", []
+    collected: list[dict] = []
+    seen: set[int] = set()
+    day = first_day
+    while day <= last_day:
+        window = (f"repos/{repo}/actions/runs?branch={quote(branch, safe='')}"
+                  f"&head_sha={head_sha}&created={day.isoformat()}..{day.isoformat()}"
+                  f"&per_page={API_PAGE_SIZE}")
+        status, batch, _ = _paged_github_list(window, "workflow_runs", "RUN_LIST")
+        if status != "OBSERVED":
+            return status, []
+        for row in batch:
+            if row["id"] in seen:
+                return "RUN_LIST_DUPLICATE", []
+            seen.add(row["id"])
+        collected.extend(batch)
+        day += timedelta(days=1)
+    if unwindowed_count >= 0 and len(collected) < unwindowed_count:
+        return "RUN_LIST_CHANGED", []
+    return "OBSERVED", collected
 
 
 def workflow_status(repo: str, branch: str, head_sha: str) -> dict:
@@ -324,9 +404,7 @@ def workflow_status(repo: str, branch: str, head_sha: str) -> dict:
     present = {ctrl: (True if discovery_status[ctrl] == "SUCCESS" else
                       False if discovery_status[ctrl] == "MISSING_WORKFLOW" else None)
                for ctrl in REQUIRED_WORKFLOWS}
-    read_status, runs = _paged_github_list(
-        f"repos/{repo}/actions/runs?branch={quote(branch, safe='')}&head_sha={head_sha}"
-        f"&per_page={API_PAGE_SIZE}", "workflow_runs", "RUN_LIST")
+    read_status, runs = _head_bound_runs(repo, branch, head_sha)
     if read_status != "OBSERVED":
         return {
             "listing_status": "OBSERVED", "runs_status": read_status, "present": present,
