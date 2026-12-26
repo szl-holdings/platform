@@ -116,9 +116,113 @@ const DEPENDENCY_FAILED = `EXISTS (
 )`;
 
 function validateDependencies(value: unknown): asserts value is string[] {
-  if (!Array.isArray(value) || Array.from(value).some((id) => typeof id !== 'string' || !id.trim())) {
+  if (
+    !Array.isArray(value) ||
+    Array.from(value).some((id) => typeof id !== 'string' || !id.trim())
+  ) {
     throw new TypeError('Job dependencies must be an array of nonempty job IDs');
   }
+}
+
+export interface JobOutboxEvent {
+  id: number;
+  jobId: string;
+  leaseEpoch: number;
+  eventType: string;
+  payload: Record<string, unknown>;
+  createdAt: Date;
+  publishAttempts: number;
+}
+
+/** Delivers one outbox event. Throwing (or rejecting) leaves the event unpublished for retry. */
+export type JobOutboxSink = (event: JobOutboxEvent) => Promise<void> | void;
+
+export interface PublishOutboxOptions {
+  /** Maximum rows claimed per pass. Default 50. */
+  batchSize?: number;
+  /** Seconds before an unfinished claim can be taken by another publisher. Default 60. */
+  claimTimeoutSeconds?: number;
+}
+
+export interface PublishOutboxResult {
+  claimed: number;
+  published: number;
+  failed: number;
+}
+
+/**
+ * Drain unpublished job_outbox rows to a sink, at least once.
+ *
+ * One statement claims a batch: unpublished rows whose claim is absent or older
+ * than the claim timeout, locked with FOR UPDATE SKIP LOCKED so concurrent
+ * publishers take disjoint batches. Each delivered event is marked published
+ * only while this publisher still holds its claim. A sink failure releases the
+ * claim immediately so the next pass retries it. A crash after delivery but
+ * before the mark causes redelivery after the claim expires, so sinks must be
+ * idempotent on (jobId, leaseEpoch, eventType).
+ */
+export async function publishJobOutbox(
+  pool: AnyPool,
+  sink: JobOutboxSink,
+  options: PublishOutboxOptions = {},
+): Promise<PublishOutboxResult> {
+  const batchSize = Math.max(1, Math.min(Math.floor(options.batchSize ?? 50), 1000));
+  const claimTimeout = Math.max(1, Math.floor(options.claimTimeoutSeconds ?? 60));
+  const claim = randomUUID();
+
+  const claimed = await pool.query(
+    'WITH candidate AS (' +
+      ' SELECT id FROM job_outbox' +
+      ' WHERE published_at IS NULL' +
+      " AND (publish_claimed_at IS NULL OR publish_claimed_at <= NOW() - ($3::int * INTERVAL '1 second'))" +
+      ' ORDER BY id' +
+      ' LIMIT $2' +
+      ' FOR UPDATE SKIP LOCKED' +
+      ' )' +
+      ' UPDATE job_outbox AS o' +
+      ' SET publish_claim = $1, publish_claimed_at = NOW(), publish_attempts = o.publish_attempts + 1' +
+      ' FROM candidate WHERE o.id = candidate.id' +
+      ' RETURNING o.id, o.job_id, o.lease_epoch, o.event_type, o.payload, o.created_at, o.publish_attempts',
+    [claim, batchSize, claimTimeout],
+  );
+
+  const rows = [...claimed.rows].sort((a, b) => Number(a.id) - Number(b.id));
+  let published = 0;
+  let failed = 0;
+  for (const row of rows) {
+    const payloadRaw = row.payload;
+    const payload =
+      typeof payloadRaw === 'string'
+        ? (JSON.parse(payloadRaw) as Record<string, unknown>)
+        : ((payloadRaw ?? {}) as Record<string, unknown>);
+    const event: JobOutboxEvent = {
+      id: Number(row.id),
+      jobId: String(row.job_id),
+      leaseEpoch: Number(row.lease_epoch),
+      eventType: String(row.event_type),
+      payload,
+      createdAt: row.created_at instanceof Date ? row.created_at : new Date(String(row.created_at)),
+      publishAttempts: Number(row.publish_attempts),
+    };
+    try {
+      await sink(event);
+    } catch {
+      failed += 1;
+      await pool.query(
+        'UPDATE job_outbox SET publish_claim = NULL, publish_claimed_at = NULL' +
+          ' WHERE id = $1 AND publish_claim = $2 AND published_at IS NULL',
+        [event.id, claim],
+      );
+      continue;
+    }
+    const marked = await pool.query(
+      'UPDATE job_outbox SET published_at = NOW(), publish_claim = NULL, publish_claimed_at = NULL' +
+        ' WHERE id = $1 AND publish_claim = $2 AND published_at IS NULL RETURNING id',
+      [event.id, claim],
+    );
+    if (marked.rows.length > 0) published += 1;
+  }
+  return { claimed: rows.length, published, failed };
 }
 
 export class DurableJobQueue {
@@ -133,6 +237,10 @@ export class DurableJobQueue {
   private publishFn?: WsPublishFn;
   private queueConfigs: Map<string, QueueConfig>;
   private queueConcurrency = new Map<string, number>();
+  private leaseEpochs = new Map<string, number>();
+  private pollingQueues = new Set<string>();
+  private outboxSink?: JobOutboxSink;
+  private outboxPublishing = false;
 
   constructor() {
     this.workerId = `worker-${randomUUID().slice(0, 8)}`;
@@ -248,6 +356,14 @@ export class DurableJobQueue {
       this.updateHeartbeats().catch((err) => {
         logger.warn({ err }, 'DurableJobQueue: heartbeat update failed');
       });
+      // A worker that died without a restart of this process still loses its
+      // lease; reclaim only expired leases, never a live one.
+      this.recoverStaleJobs().catch((err) => {
+        logger.warn({ err }, 'DurableJobQueue: periodic lease recovery failed');
+      });
+      this.drainOutbox().catch((err) => {
+        logger.warn({ err }, 'DurableJobQueue: outbox publish failed');
+      });
     }, 15_000);
 
     logger.info(
@@ -260,13 +376,30 @@ export class DurableJobQueue {
     try {
       const pool = await this.getPool();
 
+      // Recover only leases that have expired. A live worker keeps its lease
+      // by heartbeat; reclaiming every running row would steal in-flight work.
       const result = await pool.query(
-        `UPDATE durable_jobs
-         SET status = 'pending', worker_id = NULL, started_at = NULL, updated_at = NOW()
-         WHERE status = 'running'`,
+        `WITH expired AS (
+           UPDATE durable_jobs
+           SET status = 'pending', worker_id = NULL, started_at = NULL,
+               lease_expires_at = NULL, updated_at = NOW()
+           WHERE status = 'running'
+             AND (lease_expires_at IS NULL OR lease_expires_at <= NOW())
+           RETURNING job_id, lease_epoch
+         ), closed AS (
+           UPDATE job_runs AS run
+           SET status = 'failed', completed_at = NOW(),
+               error = COALESCE(run.error, 'lease expired before the attempt finished')
+           FROM expired
+           WHERE run.job_id = expired.job_id
+             AND run.status = 'running'
+             AND (run.lease_epoch IS NULL OR run.lease_epoch = expired.lease_epoch)
+           RETURNING run.id
+         )
+         SELECT job_id FROM expired`,
       );
 
-      const recovered = result.rowCount ?? 0;
+      const recovered = result.rows.length;
       if (recovered > 0) {
         logger.info({ recovered }, 'DurableJobQueue: recovered orphaned running jobs on startup');
       }
@@ -299,7 +432,7 @@ export class DurableJobQueue {
   }
 
   private async pollQueue(queueName: string): Promise<void> {
-    if (this.isShuttingDown) return;
+    if (this.isShuttingDown || this.pollingQueues.has(queueName)) return;
 
     const config = this.queueConfigs.get(queueName) ?? DEFAULT_QUEUE_CONFIGS.default!;
     const currentConcurrency = this.queueConcurrency.get(queueName) ?? 0;
@@ -308,6 +441,9 @@ export class DurableJobQueue {
 
     const slots = config.concurrency - currentConcurrency;
 
+    // Reserve the poll lane before awaiting the database (#1179). Interval ticks and
+    // enqueue/completion callbacks must not claim the same local capacity.
+    this.pollingQueues.add(queueName);
     try {
       const pool = await this.getPool();
 
@@ -329,13 +465,15 @@ export class DurableJobQueue {
                  started_at = NOW(),
                  worker_id = $3,
                  last_heartbeat_at = NOW(),
+                 lease_epoch = job.lease_epoch + 1,
+                 lease_expires_at = NOW() + INTERVAL '60 seconds',
                  updated_at = NOW()
            FROM claimed
            WHERE job.job_id = claimed.job_id
            RETURNING job.*
          ), attempts AS (
-           INSERT INTO job_runs (job_id, attempt_number, worker_id, started_at, status)
-           SELECT job_id, retry_count + 1, worker_id, started_at, 'running' FROM started
+           INSERT INTO job_runs (job_id, attempt_number, worker_id, started_at, status, lease_epoch)
+           SELECT job_id, retry_count + 1, worker_id, started_at, 'running', lease_epoch FROM started
            RETURNING job_id, id
          )
          SELECT started.*, attempts.id AS run_id
@@ -347,6 +485,7 @@ export class DurableJobQueue {
       for (const row of result.rows) {
         const job = this.rawRowToJob(row);
         const runId = row.run_id as number;
+        this.leaseEpochs.set(job.id, Number(row.lease_epoch));
 
         this.queueConcurrency.set(queueName, (this.queueConcurrency.get(queueName) ?? 0) + 1);
 
@@ -356,6 +495,7 @@ export class DurableJobQueue {
             Math.max(0, (this.queueConcurrency.get(queueName) ?? 1) - 1),
           );
           this.activeJobs.delete(job.id);
+          this.leaseEpochs.delete(job.id);
           if (!this.isShuttingDown) {
             setImmediate(() => this.pollQueue(queueName));
           }
@@ -365,6 +505,8 @@ export class DurableJobQueue {
       }
     } catch (err) {
       logger.warn({ err, queue: queueName }, 'DurableJobQueue: poll failed');
+    } finally {
+      this.pollingQueues.delete(queueName);
     }
   }
 
@@ -391,9 +533,19 @@ export class DurableJobQueue {
         logger.info({ jobId: job.id, jobType: job.type, ...data }, `[job] ${msg}`);
       },
       heartbeat: async () => {
-        await pool.query(`UPDATE durable_jobs SET last_heartbeat_at = NOW() WHERE job_id = $1`, [
-          job.id,
-        ]);
+        const epoch = this.leaseEpochs.get(job.id);
+        if (epoch === undefined) return;
+        await pool.query(
+          `UPDATE durable_jobs
+           SET last_heartbeat_at = NOW(),
+               lease_expires_at = NOW() + INTERVAL '60 seconds'
+           WHERE job_id = $1
+             AND status = 'running'
+             AND worker_id = $2
+             AND lease_epoch = $3
+             AND lease_expires_at > NOW()`,
+          [job.id, this.workerId, epoch],
+        );
       },
     };
 
@@ -402,15 +554,40 @@ export class DurableJobQueue {
 
       const durationMs = Date.now() - start;
 
-      await pool.query(
-        `UPDATE durable_jobs SET status = 'completed', completed_at = NOW(), updated_at = NOW() WHERE job_id = $1`,
-        [job.id],
+      const epoch = this.leaseEpochs.get(job.id);
+      const completed = await pool.query(
+        `WITH owned AS (
+           UPDATE durable_jobs
+           SET status = 'completed', completed_at = NOW(), updated_at = NOW(), lease_expires_at = NULL
+           WHERE job_id = $1
+             AND status = 'running'
+             AND worker_id = $2
+             AND lease_epoch = $3
+             AND lease_expires_at > NOW()
+           RETURNING job_id, lease_epoch
+         ), finished AS (
+           UPDATE job_runs
+           SET status = 'completed', completed_at = NOW(), duration_ms = $4
+           WHERE id = $5 AND EXISTS (SELECT 1 FROM owned)
+           RETURNING id
+         ),
+         queued AS (
+         INSERT INTO job_outbox (job_id, lease_epoch, event_type, payload)
+         SELECT job_id, lease_epoch, 'completed', jsonb_build_object('run_id', $5::bigint)
+         FROM owned
+         ON CONFLICT (job_id, lease_epoch, event_type) DO NOTHING
+         RETURNING id
+       )
+       SELECT job_id FROM owned`,
+        [job.id, this.workerId, epoch ?? -1, durationMs, runId],
       );
-
-      await pool.query(
-        `UPDATE job_runs SET status = 'completed', completed_at = NOW(), duration_ms = $1 WHERE id = $2`,
-        [durationMs, runId],
-      );
+      if (completed.rows.length === 0) {
+        logger.warn(
+          { jobId: job.id, workerId: this.workerId, epoch },
+          'DurableJobQueue: stale completion rejected by lease fence',
+        );
+        return;
+      }
 
       logger.debug({ jobId: job.id, type: job.type, durationMs }, 'DurableJobQueue: job completed');
 
@@ -441,22 +618,46 @@ export class DurableJobQueue {
     const errorMsg = err instanceof Error ? err.message : String(err);
     const newRetryCount = job.retryCount + 1;
 
-    await pool.query(
-      `UPDATE job_runs SET status = 'failed', completed_at = NOW(), duration_ms = $1, error = $2 WHERE id = $3`,
-      [durationMs, errorMsg, runId],
-    );
+    const epoch = this.leaseEpochs.get(job.id);
 
     if (newRetryCount <= job.maxRetries) {
       const backoffMs = Math.min(job.retryDelayMs * 2 ** (newRetryCount - 1), 300_000);
       const retryAt = new Date(Date.now() + backoffMs);
 
-      await pool.query(
-        `UPDATE durable_jobs
-         SET status = 'pending', retry_count = $1, scheduled_at = $2, error = $3,
-             started_at = NULL, worker_id = NULL, updated_at = NOW()
-         WHERE job_id = $4`,
-        [newRetryCount, retryAt, errorMsg, job.id],
+      const retried = await pool.query(
+        `WITH owned AS (
+           UPDATE durable_jobs
+           SET status = 'pending', retry_count = $1, scheduled_at = $2, error = $3,
+               started_at = NULL, worker_id = NULL, lease_expires_at = NULL, updated_at = NOW()
+           WHERE job_id = $4
+             AND status = 'running'
+             AND worker_id = $5
+             AND lease_epoch = $6
+             AND lease_expires_at > NOW()
+           RETURNING job_id, lease_epoch
+         ), finished AS (
+           UPDATE job_runs
+           SET status = 'failed', completed_at = NOW(), duration_ms = $7, error = $3
+           WHERE id = $8 AND EXISTS (SELECT 1 FROM owned)
+           RETURNING id
+         ),
+         queued AS (
+         INSERT INTO job_outbox (job_id, lease_epoch, event_type, payload)
+         SELECT job_id, lease_epoch, 'retry', jsonb_build_object('run_id', $8::bigint)
+         FROM owned
+         ON CONFLICT (job_id, lease_epoch, event_type) DO NOTHING
+         RETURNING id
+       )
+       SELECT job_id FROM owned`,
+        [newRetryCount, retryAt, errorMsg, job.id, this.workerId, epoch ?? -1, durationMs, runId],
       );
+      if (retried.rows.length === 0) {
+        logger.warn(
+          { jobId: job.id, workerId: this.workerId, epoch },
+          'DurableJobQueue: stale failure rejected by lease fence',
+        );
+        return;
+      }
 
       logger.warn(
         { jobId: job.id, type: job.type, attempt: newRetryCount, backoffMs, err },
@@ -470,25 +671,57 @@ export class DurableJobQueue {
         metadata: { jobId: job.id, attempt: newRetryCount, error: errorMsg },
       });
     } else {
-      await pool.query(
-        `UPDATE durable_jobs SET status = 'dead_letter', completed_at = NOW(), error = $1, updated_at = NOW() WHERE job_id = $2`,
-        [errorMsg, job.id],
-      );
-
-      await pool.query(
-        `INSERT INTO dead_letter_queue
-           (original_job_id, type, queue, payload, error, retry_count, max_retries, failed_at, first_failed_at)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, NOW(), NOW())`,
+      const dead = await pool.query(
+        `WITH owned AS (
+           UPDATE durable_jobs
+           SET status = 'dead_letter', completed_at = NOW(), error = $1, lease_expires_at = NULL, updated_at = NOW()
+           WHERE job_id = $2
+             AND status = 'running'
+             AND worker_id = $3
+             AND lease_epoch = $4
+             AND lease_expires_at > NOW()
+           RETURNING job_id, lease_epoch
+         ), finished AS (
+           UPDATE job_runs
+           SET status = 'failed', completed_at = NOW(), duration_ms = $5, error = $1
+           WHERE id = $6 AND EXISTS (SELECT 1 FROM owned)
+           RETURNING id
+         ), buried AS (
+           INSERT INTO dead_letter_queue
+             (original_job_id, type, queue, payload, error, retry_count, max_retries, failed_at, first_failed_at)
+           SELECT $2, $7, $8, $9::jsonb, $1, $10, $11, NOW(), NOW()
+           FROM owned
+           RETURNING id
+         ),
+         queued AS (
+         INSERT INTO job_outbox (job_id, lease_epoch, event_type, payload)
+         SELECT job_id, lease_epoch, 'dead_letter', jsonb_build_object('run_id', $6::bigint)
+         FROM owned
+         ON CONFLICT (job_id, lease_epoch, event_type) DO NOTHING
+         RETURNING id
+       )
+       SELECT job_id FROM owned`,
         [
+          errorMsg,
           job.id,
+          this.workerId,
+          epoch ?? -1,
+          durationMs,
+          runId,
           job.type,
           job.queue,
           JSON.stringify(job.payload),
-          errorMsg,
           newRetryCount - 1,
           job.maxRetries,
         ],
       );
+      if (dead.rows.length === 0) {
+        logger.warn(
+          { jobId: job.id, workerId: this.workerId, epoch },
+          'DurableJobQueue: stale dead-letter rejected by lease fence',
+        );
+        return;
+      }
 
       logger.error(
         { jobId: job.id, type: job.type, err },
@@ -520,9 +753,16 @@ export class DurableJobQueue {
     if (activeIds.length === 0) return;
 
     await pool.query(
-      `UPDATE durable_jobs SET last_heartbeat_at = NOW()
-       WHERE job_id = ANY($1::text[]) AND status = 'running'`,
-      [activeIds],
+      `UPDATE durable_jobs AS job
+       SET last_heartbeat_at = NOW(),
+           lease_expires_at = NOW() + INTERVAL '60 seconds'
+       FROM unnest($1::text[], $2::int[]) AS lease(job_id, lease_epoch)
+       WHERE job.job_id = lease.job_id
+         AND job.status = 'running'
+         AND job.worker_id = $3
+         AND job.lease_epoch = lease.lease_epoch
+         AND job.lease_expires_at > NOW()`,
+      [activeIds, activeIds.map((id) => this.leaseEpochs.get(id) ?? -1), this.workerId],
     );
   }
 
@@ -652,13 +892,19 @@ export class DurableJobQueue {
     return result.rows;
   }
 
+  /**
+   * Idempotent redrive. The replay job ID is derived from the dead-letter row, so
+   * repeated or concurrent redrives of the same entry converge on one job. The
+   * insert, its dependency state and the dead-letter resolution commit together.
+   */
   async replayDeadLetterJob(originalJobId: string): Promise<DurableJob> {
     const pool = await this.getPool();
     const result = await pool.query(
-      `SELECT dlq.*, original.depends_on AS original_dependencies
+      `SELECT dlq.id AS dlq_id, dlq.*, original.depends_on AS original_dependencies
        FROM dead_letter_queue AS dlq
        LEFT JOIN durable_jobs AS original ON original.job_id = dlq.original_job_id
-       WHERE dlq.original_job_id = $1 LIMIT 1`,
+       WHERE dlq.original_job_id = $1
+       ORDER BY dlq.id DESC LIMIT 1`,
       [originalJobId],
     );
     if (result.rows.length === 0) {
@@ -667,19 +913,69 @@ export class DurableJobQueue {
     const dlq = result.rows[0]!;
     const dependencies = dlq.original_dependencies;
     validateDependencies(dependencies);
+    const replayJobId = `redrive-${dlq.dlq_id}-${originalJobId}`;
 
-    const newJob = await this.enqueue(dlq.type as string, dlq.payload, {
-      queue: dlq.queue as string,
-      maxRetries: dlq.max_retries as number,
-      dependsOn: dependencies,
-      metadata: { replayedFrom: originalJobId },
-    });
-
-    await pool.query(
-      `UPDATE dead_letter_queue SET resolved_at = NOW(), resolution = $1 WHERE original_job_id = $2`,
-      [`replayed as ${newJob.id}`, originalJobId],
+    const inserted = await pool.query(
+      `WITH initial AS (
+         SELECT CASE WHEN ${DEPENDENCY_FAILED} THEN 'cancelled'
+                     WHEN ${DEPENDENCIES_COMPLETE} THEN 'pending'
+                     ELSE 'waiting' END AS status
+         FROM (SELECT $9::jsonb AS depends_on) AS child
+       ), replay AS (
+         INSERT INTO durable_jobs
+           (job_id, type, queue, priority, payload, status, max_retries, retry_delay_ms,
+            scheduled_at, depends_on, metadata, error, created_at, updated_at)
+         SELECT $1, $2, $3, 50, $4::jsonb, initial.status, $5, 1000,
+                NOW(), $9::jsonb, $6::jsonb,
+                CASE WHEN initial.status = 'cancelled' THEN 'dependency failed or dead-lettered' END,
+                NOW(), NOW()
+         FROM initial
+         ON CONFLICT (job_id) DO NOTHING
+         RETURNING *
+       ), resolved AS (
+         UPDATE dead_letter_queue
+         SET resolved_at = COALESCE(resolved_at, NOW()),
+             resolution = COALESCE(resolution, $7)
+         WHERE id = $8
+         RETURNING id
+       )
+       SELECT * FROM replay`,
+      [
+        replayJobId,
+        dlq.type,
+        dlq.queue,
+        typeof dlq.payload === 'string' ? dlq.payload : JSON.stringify(dlq.payload ?? {}),
+        dlq.max_retries,
+        JSON.stringify({ replayedFrom: originalJobId, deadLetterId: dlq.dlq_id }),
+        `replayed as ${replayJobId}`,
+        dlq.dlq_id,
+        JSON.stringify(dependencies),
+      ],
     );
 
+    let row = inserted.rows[0];
+    if (!row) {
+      const existing = await pool.query(`SELECT * FROM durable_jobs WHERE job_id = $1`, [
+        replayJobId,
+      ]);
+      if (existing.rows.length === 0) {
+        throw new Error(`Dead letter redrive did not persist: ${originalJobId}`);
+      }
+      row = existing.rows[0]!;
+    }
+    const newJob = this.rawRowToJob(row);
+
+    if (inserted.rows.length > 0) {
+      this.publishFn?.('job-queue', 'enqueued', {
+        id: newJob.id,
+        type: newJob.type,
+        queue: newJob.queue,
+        status: newJob.status,
+      });
+    }
+    if (this.isRunning) {
+      setImmediate(() => this.pollQueue(newJob.queue));
+    }
     return newJob;
   }
 
@@ -702,6 +998,31 @@ export class DurableJobQueue {
     const result = await pool.query(`SELECT * FROM durable_jobs WHERE job_id = $1`, [jobId]);
     if (result.rows.length === 0) return null;
     return this.rawRowToJob(result.rows[0]!);
+  }
+
+  /**
+   * Register the durable outbox sink. When set, the heartbeat tick publishes
+   * unpublished job_outbox rows to it. Without a sink, rows stay unpublished.
+   */
+  setOutboxSink(sink: JobOutboxSink | undefined): void {
+    this.outboxSink = sink;
+  }
+
+  /** Publish one batch of unpublished outbox events. No sink means nothing is published. */
+  async publishOutbox(options: PublishOutboxOptions = {}): Promise<PublishOutboxResult> {
+    if (!this.outboxSink) return { claimed: 0, published: 0, failed: 0 };
+    const pool = await this.getPool();
+    return publishJobOutbox(pool, this.outboxSink, options);
+  }
+
+  private async drainOutbox(): Promise<void> {
+    if (!this.outboxSink || this.outboxPublishing || this.isShuttingDown) return;
+    this.outboxPublishing = true;
+    try {
+      await this.publishOutbox();
+    } finally {
+      this.outboxPublishing = false;
+    }
   }
 
   async shutdown(): Promise<void> {
@@ -760,10 +1081,8 @@ export class DurableJobQueue {
       priority: (row.priority as number | null) ?? 50,
       payload,
       status: row.status as JobStatus,
-      retryCount:
-        (row.retry_count as number | null) ?? (row.retryCount as number | null) ?? 0,
-      maxRetries:
-        (row.max_retries as number | null) ?? (row.maxRetries as number | null) ?? 3,
+      retryCount: (row.retry_count as number | null) ?? (row.retryCount as number | null) ?? 0,
+      maxRetries: (row.max_retries as number | null) ?? (row.maxRetries as number | null) ?? 3,
       retryDelayMs:
         (row.retry_delay_ms as number | null) ?? (row.retryDelayMs as number | null) ?? 1000,
       scheduledAt: new Date((row.scheduled_at ?? row.scheduledAt) as string),
@@ -771,9 +1090,7 @@ export class DurableJobQueue {
       completedAt: row.completed_at ? new Date(row.completed_at as string) : undefined,
       error: (row.error as string | null) ?? undefined,
       parentJobId:
-        (row.parent_job_id as string | null) ??
-        (row.parentJobId as string | null) ??
-        undefined,
+        (row.parent_job_id as string | null) ?? (row.parentJobId as string | null) ?? undefined,
       dependsOn,
       metadata,
       createdAt: new Date((row.created_at ?? row.createdAt) as string),
