@@ -81,7 +81,14 @@ const SEED_ENTRY: LedgerEntry = {
   timestamp: '2026-12-26T00:00:00.000Z',
 };
 
+const savedApiKey = process.env.ALLOY_API_KEY;
+const savedTenantId = process.env.ALLOY_API_TENANT_ID;
+
 beforeAll(async () => {
+  // apiKeyGuard fails closed with 401 while ALLOY_API_KEY is unset, so the
+  // authenticated contract cases need a configured key for this suite.
+  process.env.ALLOY_API_KEY = 'foundation-test-secret';
+  delete process.env.ALLOY_API_TENANT_ID;
   defaultEvidenceLedgerStore.setBackend(new InMemoryEvidenceLedgerStore());
   defaultEvidenceLedgerStore.save(SEED_ENTRY);
 
@@ -94,6 +101,10 @@ beforeAll(async () => {
 
 afterAll(async () => {
   server.close();
+  if (savedApiKey === undefined) delete process.env.ALLOY_API_KEY;
+  else process.env.ALLOY_API_KEY = savedApiKey;
+  if (savedTenantId === undefined) delete process.env.ALLOY_API_TENANT_ID;
+  else process.env.ALLOY_API_TENANT_ID = savedTenantId;
 });
 
 describe('GET /api/v1/version', () => {
@@ -234,13 +245,13 @@ describe('GET /api/v1/capabilities', () => {
 
   it('holds the foundation surface in production with the shared runtime hold', async () => {
     const saved: Record<string, string | undefined> = {};
-    for (const key of ['ALLOY_RUNTIME_ENV', 'ALLOY_API_KEY', 'ALLOY_TENANT_ID']) {
+    for (const key of ['ALLOY_RUNTIME_ENV', 'ALLOY_API_KEY', 'ALLOY_API_TENANT_ID']) {
       saved[key] = process.env[key];
     }
     try {
       process.env.ALLOY_RUNTIME_ENV = 'production';
       process.env.ALLOY_API_KEY = 'foundation-test-secret';
-      delete process.env.ALLOY_TENANT_ID;
+      delete process.env.ALLOY_API_TENANT_ID;
       const res = await httpJson('GET', '/api/v1/capabilities', {
         'x-api-key': 'foundation-test-secret',
       });
