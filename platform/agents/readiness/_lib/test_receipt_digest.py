@@ -58,7 +58,7 @@ def _body(payload: dict | None = None, **overrides) -> dict:
 def _signed_envelope(body: dict) -> dict:
     envelope = _envelope(body)
     envelope["signatures"] = [{
-        "keyid": "0123456789abcdef",
+        "keyid": "01234567",
         "sig": base64.b64encode(b"synthetic-signature-bytes").decode(),
         "alg": "ed25519",
     }]
@@ -150,7 +150,7 @@ class SignedClaimTests(unittest.TestCase):
     def test_signed_envelope_renders_claims_as_claims(self) -> None:
         digest = renderer.render_digest(_signed_envelope(_body()))
         self.assertIn("signed:         true  [claim only]", digest)
-        self.assertIn("signature:      alg=ed25519 keyid=0123456789abcdef  [claim only]", digest)
+        self.assertIn("signature:      alg=ed25519 keyid=01234567  [claim only]", digest)
         self.assertIn("(claimed signer key; untrusted)", digest)
         self.assertIn("UNVERIFIED here", digest)
         self.assertIn("this digest verifies nothing", digest)
