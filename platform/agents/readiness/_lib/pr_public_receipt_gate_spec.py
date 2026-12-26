@@ -137,7 +137,7 @@ class ReceiptAdmissionTest(unittest.TestCase):
                 return [{"type": "directory", "path": dated}]
             if url == gate.API + dated + "?recursive=false&limit=1000":
                 return [{"type": "file", "path": path}]
-            self.fail("unexpected listing fetch")
+            raise AssertionError("unexpected listing fetch")
 
         def fake_receipt(url):
             self.assertEqual(url, gate.RAW + path)
