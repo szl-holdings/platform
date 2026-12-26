@@ -108,6 +108,13 @@ const DEPENDENCIES_COMPLETE = `jsonb_typeof(child.depends_on) = 'array'
        OR parent.status IS DISTINCT FROM 'completed'
   )`;
 
+const DEPENDENCY_FAILED = `EXISTS (
+  SELECT 1 FROM ${DEPENDENCY_ROWS}
+  JOIN durable_jobs AS parent ON parent.job_id = (requirement.value #>> '{}')
+  WHERE jsonb_typeof(requirement.value) = 'string'
+    AND parent.status IN ('dead_letter', 'failed', 'cancelled')
+)`;
+
 function validateDependencies(value: unknown): asserts value is string[] {
   if (!Array.isArray(value) || Array.from(value).some((id) => typeof id !== 'string' || !id.trim())) {
     throw new TypeError('Job dependencies must be an array of nonempty job IDs');
@@ -169,13 +176,24 @@ export class DurableJobQueue {
     const scheduledAt = options.scheduledAt ?? new Date();
     const dependsOn = options.dependsOn === undefined ? [] : options.dependsOn;
     validateDependencies(dependsOn);
-    const status: JobStatus = dependsOn.length > 0 ? 'waiting' : 'pending';
+
+    // Return and publish the state visible at insertion, even when the
+    // parent finished before this child existed. Polls still recheck it.
 
     const result = await pool.query(
-      `INSERT INTO durable_jobs
+      `WITH initial AS (
+         SELECT CASE WHEN ${DEPENDENCY_FAILED} THEN 'cancelled'
+                     WHEN ${DEPENDENCIES_COMPLETE} THEN 'pending'
+                     ELSE 'waiting' END AS status
+         FROM (SELECT $10::jsonb AS depends_on) AS child
+       )
+       INSERT INTO durable_jobs
          (job_id, type, queue, priority, payload, status, max_retries, retry_delay_ms,
-          scheduled_at, parent_job_id, depends_on, metadata, created_at, updated_at)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, NOW(), NOW())
+          scheduled_at, parent_job_id, depends_on, metadata, error, created_at, updated_at)
+       SELECT $1, $2, $3, $4, $5, initial.status, $6, $7, $8, $9, $10, $11,
+              CASE WHEN initial.status = 'cancelled' THEN 'dependency failed or dead-lettered' END,
+              NOW(), NOW()
+       FROM initial
        RETURNING *`,
       [
         jobId,
@@ -183,7 +201,6 @@ export class DurableJobQueue {
         queue,
         priorityValue,
         JSON.stringify(payload),
-        status,
         maxRetries,
         retryDelayMs,
         scheduledAt,
@@ -197,7 +214,7 @@ export class DurableJobQueue {
 
     logger.debug({ jobId, type, queue, priority: priorityStr }, 'DurableJobQueue: job enqueued');
 
-    this.publishFn?.('job-queue', 'enqueued', { id: jobId, type, queue, status });
+    this.publishFn?.('job-queue', 'enqueued', { id: jobId, type, queue, status: job.status });
 
     if (this.isRunning) {
       setImmediate(() => this.pollQueue(queue));
@@ -274,12 +291,7 @@ export class DurableJobQueue {
              updated_at = NOW()
          WHERE child.status IN ('waiting', 'pending')
            AND child.depends_on <> '[]'::jsonb
-           AND EXISTS (
-             SELECT 1 FROM ${DEPENDENCY_ROWS}
-             JOIN durable_jobs AS parent ON parent.job_id = (requirement.value #>> '{}')
-             WHERE jsonb_typeof(requirement.value) = 'string'
-               AND parent.status IN ('dead_letter', 'failed', 'cancelled')
-           )`,
+           AND ${DEPENDENCY_FAILED}`,
       );
     } catch (err) {
       logger.warn({ err }, 'DurableJobQueue: waiting job resolution failed (non-fatal)');
@@ -299,6 +311,8 @@ export class DurableJobQueue {
     try {
       const pool = await this.getPool();
 
+      // One statement on one connection. A rejected attempt insert rolls back the whole
+      // claim, and the job_id join pairs each handler with its own returned attempt ID.
       const result = await pool.query(
         `WITH claimed AS (
            SELECT child.job_id FROM durable_jobs AS child
@@ -306,25 +320,33 @@ export class DurableJobQueue {
              AND child.status IN ('pending', 'waiting')
              AND child.scheduled_at <= NOW()
              AND ${DEPENDENCIES_COMPLETE}
-           ORDER BY priority ASC, scheduled_at ASC
+           ORDER BY child.priority, child.scheduled_at, child.job_id
            LIMIT $2
            FOR UPDATE SKIP LOCKED
+         ), started AS (
+           UPDATE durable_jobs AS job
+             SET status = 'running',
+                 started_at = NOW(),
+                 worker_id = $3,
+                 last_heartbeat_at = NOW(),
+                 updated_at = NOW()
+           FROM claimed
+           WHERE job.job_id = claimed.job_id
+           RETURNING job.*
+         ), attempts AS (
+           INSERT INTO job_runs (job_id, attempt_number, worker_id, started_at, status)
+           SELECT job_id, retry_count + 1, worker_id, started_at, 'running' FROM started
+           RETURNING job_id, id
          )
-         UPDATE durable_jobs
-           SET status = 'running',
-               started_at = NOW(),
-               worker_id = $3,
-               last_heartbeat_at = NOW(),
-               updated_at = NOW()
-         FROM claimed
-         WHERE durable_jobs.job_id = claimed.job_id
-         RETURNING durable_jobs.*`,
+         SELECT started.*, attempts.id AS run_id
+         FROM started JOIN attempts USING (job_id)
+         ORDER BY started.priority, started.scheduled_at, started.job_id`,
         [queueName, slots, this.workerId],
       );
 
       for (const row of result.rows) {
         const job = this.rawRowToJob(row);
-        const runId = await this.createJobRun(pool, job);
+        const runId = row.run_id as number;
 
         this.queueConcurrency.set(queueName, (this.queueConcurrency.get(queueName) ?? 0) + 1);
 
@@ -344,16 +366,6 @@ export class DurableJobQueue {
     } catch (err) {
       logger.warn({ err, queue: queueName }, 'DurableJobQueue: poll failed');
     }
-  }
-
-  private async createJobRun(pool: AnyPool, job: DurableJob): Promise<number> {
-    const result = await pool.query(
-      `INSERT INTO job_runs (job_id, attempt_number, worker_id, started_at, status)
-       VALUES ($1, $2, $3, NOW(), 'running')
-       RETURNING id`,
-      [job.id, job.retryCount + 1, this.workerId],
-    );
-    return result.rows[0]?.id as number;
   }
 
   private async executeJob(job: DurableJob, runId: number, pool: AnyPool): Promise<void> {
