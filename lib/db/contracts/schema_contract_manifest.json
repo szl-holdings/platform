@@ -1,0 +1,1603 @@
+{
+  "contract_id": "szl.platform.evidence-factory.schema/v1",
+  "target_repo": "szl-holdings/platform",
+  "base_main": "84f017042d24f8c680caf6a85d7f5f1e9c7e1788",
+  "assumes_pr_1195_migrations": false,
+  "allow_unknown_ahead": false,
+  "drizzle_dir": "lib/db/drizzle",
+  "manual_dir": "lib/db/migrations",
+  "drizzle_orphans_not_in_journal": [
+    "lib/db/drizzle/0146_eval_registry_foundation.sql"
+  ],
+  "drizzle": [
+    {
+      "path": "lib/db/drizzle/0000_wooden_proemial_gods.sql",
+      "filename": "0000_wooden_proemial_gods.sql",
+      "idx": 0,
+      "journal_when": 1774828392191,
+      "sha256": "8208d611b0f3372aa73313ecef59593acee19943c3352610b733356ef071e92f",
+      "source": "main@84f0170"
+    },
+    {
+      "path": "lib/db/drizzle/0001_exotic_tony_stark.sql",
+      "filename": "0001_exotic_tony_stark.sql",
+      "idx": 1,
+      "journal_when": 1774877701115,
+      "sha256": "7e2cb91ba279d8784b2c30ebdf64f6831f3b3ebadff01cdb4cee83f0f91e4ce2",
+      "source": "main@84f0170"
+    },
+    {
+      "path": "lib/db/drizzle/0002_cms_schema_and_product_tables.sql",
+      "filename": "0002_cms_schema_and_product_tables.sql",
+      "idx": 2,
+      "journal_when": 1774900000000,
+      "sha256": "38c256d42d860f06bbb6adf3a178577247b4d99c81ca7400289b5da3909c1383",
+      "source": "main@84f0170"
+    },
+    {
+      "path": "lib/db/drizzle/0003_terra_distress_pipeline.sql",
+      "filename": "0003_terra_distress_pipeline.sql",
+      "idx": 3,
+      "journal_when": 1774960000000,
+      "sha256": "cba3b4b3b819dc94e02d78839c0e2b90924980cbe480954a1d3c337953413a66",
+      "source": "main@84f0170"
+    },
+    {
+      "path": "lib/db/drizzle/0004_alloy_canonical_schema.sql",
+      "filename": "0004_alloy_canonical_schema.sql",
+      "idx": 4,
+      "journal_when": 1774965000000,
+      "sha256": "507663b5c9e6adf086865279c0a4c2df038494d9f1704a23c1b12a9d35a1185d",
+      "source": "main@84f0170"
+    },
+    {
+      "path": "lib/db/drizzle/0005_capital_certification_readiness.sql",
+      "filename": "0005_capital_certification_readiness.sql",
+      "idx": 5,
+      "journal_when": 1774970000000,
+      "sha256": "54e0120a7c4998696822cbdacf43f31b0a0a7514f53a90b978ff7cce3234adf8",
+      "source": "main@84f0170"
+    },
+    {
+      "path": "lib/db/drizzle/0006_platform_feature_flags_seed.sql",
+      "filename": "0006_platform_feature_flags_seed.sql",
+      "idx": 6,
+      "journal_when": 1774975000000,
+      "sha256": "80952784ddcb4086d34d3b54cd8512ec370cb4b7d365a63cc92e61f6e4e4cddd",
+      "source": "main@84f0170"
+    },
+    {
+      "path": "lib/db/drizzle/0007_terra_broker_schema.sql",
+      "filename": "0007_terra_broker_schema.sql",
+      "idx": 7,
+      "journal_when": 1774980000000,
+      "sha256": "1d4d1c2f5f30fef48c9196c36b59ef189720986dbb8cc288a8365f0a34b1be2d",
+      "source": "main@84f0170"
+    },
+    {
+      "path": "lib/db/drizzle/0008_platform_ops_tables.sql",
+      "filename": "0008_platform_ops_tables.sql",
+      "idx": 8,
+      "journal_when": 1774985000000,
+      "sha256": "80d53c85b433254cc1a1a0efd9f0f088cdd6cefb52aa23c127fc7c5f9cce430c",
+      "source": "main@84f0170"
+    },
+    {
+      "path": "lib/db/drizzle/0009_firestorm_hardening_platform.sql",
+      "filename": "0009_firestorm_hardening_platform.sql",
+      "idx": 9,
+      "journal_when": 1774990000000,
+      "sha256": "c1eeeb1d808ffb9424c46368492d0a03d4d0a783bf69c33210f6dd0db50b4273",
+      "source": "main@84f0170"
+    },
+    {
+      "path": "lib/db/drizzle/0010_azure_tenants_dataverse.sql",
+      "filename": "0010_azure_tenants_dataverse.sql",
+      "idx": 10,
+      "journal_when": 1774995000000,
+      "sha256": "1b134b8bce42087f1d17f6eec068cd5d48f5ee707bbfe04b55cd63e4b46f89a1",
+      "source": "main@84f0170"
+    },
+    {
+      "path": "lib/db/drizzle/0011_lyte_dashboards.sql",
+      "filename": "0011_lyte_dashboards.sql",
+      "idx": 11,
+      "journal_when": 1775000000000,
+      "sha256": "babc5aff73de1c71b5c0fde3317302dd7376b077a3a7876ba58cd858f9af82d4",
+      "source": "main@84f0170"
+    },
+    {
+      "path": "lib/db/drizzle/0012_export_jobs.sql",
+      "filename": "0012_export_jobs.sql",
+      "idx": 12,
+      "journal_when": 1775005000000,
+      "sha256": "89614890f4049d2c9ece580e68dea1074f8c15668841a2bb34ee8bb73ca0d264",
+      "source": "main@84f0170"
+    },
+    {
+      "path": "lib/db/drizzle/0013_feedback_tables.sql",
+      "filename": "0013_feedback_tables.sql",
+      "idx": 13,
+      "journal_when": 1775010000000,
+      "sha256": "ec9abcdbb47dce5a05f87144bf99ff9001e1208ae63e8128783d584decf18ab9",
+      "source": "main@84f0170"
+    },
+    {
+      "path": "lib/db/drizzle/0014_org_invitations.sql",
+      "filename": "0014_org_invitations.sql",
+      "idx": 14,
+      "journal_when": 1775020000000,
+      "sha256": "9574c49aa9c175f1a49d3c9c122ae514bad3aebf9c24d449f6c1d85ac41f565b",
+      "source": "main@84f0170"
+    },
+    {
+      "path": "lib/db/drizzle/0015_org_members_unique_constraint.sql",
+      "filename": "0015_org_members_unique_constraint.sql",
+      "idx": 15,
+      "journal_when": 1775030000000,
+      "sha256": "54a90a08661ddab7d98de6ff119f247337ea46d3093a09602f04d743b9caa62c",
+      "source": "main@84f0170"
+    },
+    {
+      "path": "lib/db/drizzle/0016_alloy_governance_policies.sql",
+      "filename": "0016_alloy_governance_policies.sql",
+      "idx": 16,
+      "journal_when": 1775035000000,
+      "sha256": "d91d5b910cabc3a6afdc3e85c97aee38eaaad6df936a5b4ab5d71811fb41730c",
+      "source": "main@84f0170"
+    },
+    {
+      "path": "lib/db/drizzle/0017_terra_action_items.sql",
+      "filename": "0017_terra_action_items.sql",
+      "idx": 17,
+      "journal_when": 1775040000000,
+      "sha256": "9bfa3400a4cb3fa5f222460441ab70be9d3e278a7c782792f9f81ea832dc2bf4",
+      "source": "main@84f0170"
+    },
+    {
+      "path": "lib/db/drizzle/0018_firestorm_tradecraft_tables.sql",
+      "filename": "0018_firestorm_tradecraft_tables.sql",
+      "idx": 18,
+      "journal_when": 1775045000000,
+      "sha256": "90d57aa2d714bb2fcba9f06f068a4308bf95992cdff6ba79b689762626b643f5",
+      "source": "main@84f0170"
+    },
+    {
+      "path": "lib/db/drizzle/0019_prism_counsel_ny.sql",
+      "filename": "0019_prism_counsel_ny.sql",
+      "idx": 19,
+      "journal_when": 1775050000000,
+      "sha256": "d850c46b99b03273f01d31e7d6d4b525b9c16b64f37c34293103ec99db576793",
+      "source": "main@84f0170"
+    },
+    {
+      "path": "lib/db/drizzle/0020_outcome_graph_atlas_artifacts.sql",
+      "filename": "0020_outcome_graph_atlas_artifacts.sql",
+      "idx": 20,
+      "journal_when": 1775055000000,
+      "sha256": "ed82033461de8cf753cf1d10ce69b3f69bed9cfe3ba5ba23805fdfac057605c5",
+      "source": "main@84f0170"
+    },
+    {
+      "path": "lib/db/drizzle/0021_simulation_persistence.sql",
+      "filename": "0021_simulation_persistence.sql",
+      "idx": 21,
+      "journal_when": 1775060000000,
+      "sha256": "89187356351adb1a1652e850b83b2ea940df5436ddda8c0cf5218a2894eab60b",
+      "source": "main@84f0170"
+    },
+    {
+      "path": "lib/db/drizzle/0022_consolidated_runtime_tables.sql",
+      "filename": "0022_consolidated_runtime_tables.sql",
+      "idx": 22,
+      "journal_when": 1775065000000,
+      "sha256": "c98761c9477e7a36f3ea2bde41071369c4ac26a2e13860236f7a0aed5b53caff",
+      "source": "main@84f0170"
+    },
+    {
+      "path": "lib/db/drizzle/0023_push_infra_hardening.sql",
+      "filename": "0023_push_infra_hardening.sql",
+      "idx": 23,
+      "journal_when": 1775070000000,
+      "sha256": "f902ad820038fd4ce6d1547202c2501739513cbd62c43fa17894a8b20a7fed6b",
+      "source": "main@84f0170"
+    },
+    {
+      "path": "lib/db/drizzle/0024_push_tokens_nullable_user.sql",
+      "filename": "0024_push_tokens_nullable_user.sql",
+      "idx": 24,
+      "journal_when": 1775075000000,
+      "sha256": "39f86f3f599fd2bbcc1046d2d2e96a190e57d865d4ed1ed1c93d700e8c67c992",
+      "source": "main@84f0170"
+    },
+    {
+      "path": "lib/db/drizzle/0025_simulation_persistence.sql",
+      "filename": "0025_simulation_persistence.sql",
+      "idx": 25,
+      "journal_when": 1775080000000,
+      "sha256": "6d0814cf282e56f4bcec7d795eff4af43b5c7ef75780723cb29a8ace2834b479",
+      "source": "main@84f0170"
+    },
+    {
+      "path": "lib/db/drizzle/0026_distribution_os_intelligence.sql",
+      "filename": "0026_distribution_os_intelligence.sql",
+      "idx": 26,
+      "journal_when": 1775082000000,
+      "sha256": "ce062fa94cb00344e55e34878d0c19a427de4169991deb1911561a3e8733f8b5",
+      "source": "main@84f0170"
+    },
+    {
+      "path": "lib/db/drizzle/0027_durable_job_queue.sql",
+      "filename": "0027_durable_job_queue.sql",
+      "idx": 27,
+      "journal_when": 1775085000000,
+      "sha256": "8cf9c3d78aacb031365ca0f455bcc1be92d1defc356b3c9c97bc80c54368989b",
+      "source": "main@84f0170"
+    },
+    {
+      "path": "lib/db/drizzle/0028_knowledge_graph_vector_embeddings.sql",
+      "filename": "0028_knowledge_graph_vector_embeddings.sql",
+      "idx": 28,
+      "journal_when": 1775090000000,
+      "sha256": "5d109dbb66bad9e8e03ef9965a5368a3ce8478a51b594f1b72ea86190a3127ad",
+      "source": "main@84f0170"
+    },
+    {
+      "path": "lib/db/drizzle/0029_align_embedding_dimensions.sql",
+      "filename": "0029_align_embedding_dimensions.sql",
+      "idx": 29,
+      "journal_when": 1775095000000,
+      "sha256": "38a899ca11db06934524084779e98b39258eecfba504193c1540cac6c8c47ee8",
+      "source": "main@84f0170"
+    },
+    {
+      "path": "lib/db/drizzle/0030_kg_tenant_scope_and_xdomain_constraint.sql",
+      "filename": "0030_kg_tenant_scope_and_xdomain_constraint.sql",
+      "idx": 30,
+      "journal_when": 1775100000000,
+      "sha256": "dfec1540f44fa5b74e2734e5a030f7bab7d63975b2658352aeee3b201f8402c1",
+      "source": "main@84f0170"
+    },
+    {
+      "path": "lib/db/drizzle/0031_kg_tenant_safe_unique_key.sql",
+      "filename": "0031_kg_tenant_safe_unique_key.sql",
+      "idx": 31,
+      "journal_when": 1775105000000,
+      "sha256": "92ef387dbbf1c8ffd56a0783b2f29a496ae429843b2325c7740a2bc17f4faf29",
+      "source": "main@84f0170"
+    },
+    {
+      "path": "lib/db/drizzle/0032_rag_chunk_embedding_provenance.sql",
+      "filename": "0032_rag_chunk_embedding_provenance.sql",
+      "idx": 32,
+      "journal_when": 1775110000000,
+      "sha256": "b42666a0d53461783c81b0259ebeec3d1d8d2e909a285b59fffe9f70aa20e7ca",
+      "source": "main@84f0170"
+    },
+    {
+      "path": "lib/db/drizzle/0033_analytics_engine.sql",
+      "filename": "0033_analytics_engine.sql",
+      "idx": 33,
+      "journal_when": 1775115000000,
+      "sha256": "a921572133ffab26b07b8fc1037d8670c2e02f50a07021c10f613bfe5c4cf04c",
+      "source": "main@84f0170"
+    },
+    {
+      "path": "lib/db/drizzle/0034_reports_pipeline.sql",
+      "filename": "0034_reports_pipeline.sql",
+      "idx": 34,
+      "journal_when": 1775120000000,
+      "sha256": "91c06d87c5ffbfc7c7b70b8b7a42fcd865dd1e32b57f25f0e290aace5e631023",
+      "source": "main@84f0170"
+    },
+    {
+      "path": "lib/db/drizzle/0035_stream_data_sources.sql",
+      "filename": "0035_stream_data_sources.sql",
+      "idx": 35,
+      "journal_when": 1775125000000,
+      "sha256": "e28eaf92946f5929b317cc7a1ae3c505636cc998f5eec8aebda7815a7dc651ad",
+      "source": "main@84f0170"
+    },
+    {
+      "path": "lib/db/drizzle/0036_gdpr_contact_email_hash.sql",
+      "filename": "0036_gdpr_contact_email_hash.sql",
+      "idx": 36,
+      "journal_when": 1775130000000,
+      "sha256": "89c23ef2b03ef35240d230bad4508de01bde07ede81f9ce8766291c3538c3f10",
+      "source": "main@84f0170"
+    },
+    {
+      "path": "lib/db/drizzle/0037_multi_tenancy_partner_portal.sql",
+      "filename": "0037_multi_tenancy_partner_portal.sql",
+      "idx": 37,
+      "journal_when": 1775135000000,
+      "sha256": "fc805dd62b03f6815055567996ddfa1dfbea640df8a9af56baa7a6557749251c",
+      "source": "main@84f0170"
+    },
+    {
+      "path": "lib/db/drizzle/0038_cortex_action_drafts.sql",
+      "filename": "0038_cortex_action_drafts.sql",
+      "idx": 38,
+      "journal_when": 1775140000000,
+      "sha256": "14fe837e73930260ced79abc7750d77ed8f3384490349d259daf30b2366c14ed",
+      "source": "main@84f0170"
+    },
+    {
+      "path": "lib/db/drizzle/0039_changelog_entries.sql",
+      "filename": "0039_changelog_entries.sql",
+      "idx": 39,
+      "journal_when": 1775145000000,
+      "sha256": "b8d138c549d8461c943d0fa2f215b2411ae61bfd9c329067f1bd90cddcd223b7",
+      "source": "main@84f0170"
+    },
+    {
+      "path": "lib/db/drizzle/0040_daily_briefings.sql",
+      "filename": "0040_daily_briefings.sql",
+      "idx": 40,
+      "journal_when": 1745808000000,
+      "sha256": "3863566b1be5bb331e0daeeb560c1f874ae571110a7bfc45396232cc81db83fc",
+      "source": "main@84f0170"
+    },
+    {
+      "path": "lib/db/drizzle/0041_entities_unique_index.sql",
+      "filename": "0041_entities_unique_index.sql",
+      "idx": 41,
+      "journal_when": 1776341774477,
+      "sha256": "4e074ea70bf7bc1bf764182dfe7a7e3880ceceeb588f1c64a4d6b4a23e92eefc",
+      "source": "main@84f0170"
+    },
+    {
+      "path": "lib/db/drizzle/0042_atlas_spatial_runtime.sql",
+      "filename": "0042_atlas_spatial_runtime.sql",
+      "idx": 42,
+      "journal_when": 1776400000000,
+      "sha256": "225954ed7e40200b1f9e9958f28474bcc8fa3ecd088606329a7958a5d06bbb6c",
+      "source": "main@84f0170"
+    },
+    {
+      "path": "lib/db/drizzle/0043_firestorm_tool_audit_log.sql",
+      "filename": "0043_firestorm_tool_audit_log.sql",
+      "idx": 43,
+      "journal_when": 1776400001000,
+      "sha256": "22ccd1b7ce0d4ab43415873836b47a9a75e0122cfb4a3cbc12108ef80d6bacd8",
+      "source": "main@84f0170"
+    },
+    {
+      "path": "lib/db/drizzle/0044_trace_graph.sql",
+      "filename": "0044_trace_graph.sql",
+      "idx": 44,
+      "journal_when": 1776500000000,
+      "sha256": "56f5df4f691ed67c8ebb5678f1f9726b97004c21ea4d756a062d83226be02a70",
+      "source": "main@84f0170"
+    },
+    {
+      "path": "lib/db/drizzle/0045_eager_bloodstorm.sql",
+      "filename": "0045_eager_bloodstorm.sql",
+      "idx": 45,
+      "journal_when": 1776393652063,
+      "sha256": "6e82c1fcb4168902a498fc24b0743d623ef83dbefc0e4292e17458431dda2f1d",
+      "source": "main@84f0170"
+    },
+    {
+      "path": "lib/db/drizzle/0046_cognitive_runtime_schema.sql",
+      "filename": "0046_cognitive_runtime_schema.sql",
+      "idx": 46,
+      "journal_when": 1776393726686,
+      "sha256": "304dd122e6496eb0771d3fee89979054c6efc4f20e5594b9c1850f1cb0d29245",
+      "source": "main@84f0170"
+    },
+    {
+      "path": "lib/db/drizzle/0047_guardian_autonomy_tiers.sql",
+      "filename": "0047_guardian_autonomy_tiers.sql",
+      "idx": 47,
+      "journal_when": 1776403000000,
+      "sha256": "9e7c9e8b35cc54cd590193330dde5c4e629b066d73fe0f1ed2648e7a9d0e9158",
+      "source": "main@84f0170"
+    },
+    {
+      "path": "lib/db/drizzle/0048_pulse_schema.sql",
+      "filename": "0048_pulse_schema.sql",
+      "idx": 48,
+      "journal_when": 1776413000000,
+      "sha256": "4c7ec9da27b126bb10edb47528ab64ff87bd621507679e8222762513a2543775",
+      "source": "main@84f0170"
+    },
+    {
+      "path": "lib/db/drizzle/0049_constellation_saved_views.sql",
+      "filename": "0049_constellation_saved_views.sql",
+      "idx": 49,
+      "journal_when": 1776422000000,
+      "sha256": "06599821edc75648eb0c15d6dccfabaed687f540be8bcbb88ed0593249a06e20",
+      "source": "main@84f0170"
+    },
+    {
+      "path": "lib/db/drizzle/0050_executive_briefing_engine.sql",
+      "filename": "0050_executive_briefing_engine.sql",
+      "idx": 50,
+      "journal_when": 1776432000000,
+      "sha256": "50023f4c5d429969a899fb23110a336c93f9827dc4d1273660bc30ce83374d74",
+      "source": "main@84f0170"
+    },
+    {
+      "path": "lib/db/drizzle/0051_terra_modules.sql",
+      "filename": "0051_terra_modules.sql",
+      "idx": 51,
+      "journal_when": 1776441000000,
+      "sha256": "c4a80c62dd4c178c8c9bc52e06a6a282e97b81fabda00a7e39ac8bdaec308b17",
+      "source": "main@84f0170"
+    },
+    {
+      "path": "lib/db/drizzle/0052_terra_covenants.sql",
+      "filename": "0052_terra_covenants.sql",
+      "idx": 52,
+      "journal_when": 1776451000000,
+      "sha256": "9ebf62903f64a30bdbca7024ebccba6f7bbf1040b43d0bd800fa987c34daa07c",
+      "source": "main@84f0170"
+    },
+    {
+      "path": "lib/db/drizzle/0053_fund_inbound_deals_attachments.sql",
+      "filename": "0053_fund_inbound_deals_attachments.sql",
+      "idx": 53,
+      "journal_when": 1776460000000,
+      "sha256": "6ec0c5f060fe594024d2cd0645a6c9023b21c8241903c668f9054d0e27f4ded2",
+      "source": "main@84f0170"
+    },
+    {
+      "path": "lib/db/drizzle/0054_fix_auth_timestamp_timezone.sql",
+      "filename": "0054_fix_auth_timestamp_timezone.sql",
+      "idx": 54,
+      "journal_when": 1776461300000,
+      "sha256": "8f11caeabf222a1fe4c92ac6ef0da31019f0ce5aa3101504dd09002830f57815",
+      "source": "main@84f0170"
+    },
+    {
+      "path": "lib/db/drizzle/0055_lp_portal_data_room.sql",
+      "filename": "0055_lp_portal_data_room.sql",
+      "idx": 55,
+      "journal_when": 1776462000000,
+      "sha256": "c2174814db7ad1f3decdceb9196afe93575e279aeb0a68ed3a289e2ea5bf4778",
+      "source": "main@84f0170"
+    },
+    {
+      "path": "lib/db/drizzle/0056_ot_ics_decoder.sql",
+      "filename": "0056_ot_ics_decoder.sql",
+      "idx": 56,
+      "journal_when": 1776463000000,
+      "sha256": "b3b210130e641870692dfcbffa7b3c4ea2312d67562004212c244a5670558ec1",
+      "source": "main@84f0170"
+    },
+    {
+      "path": "lib/db/drizzle/0057_password_reset_token.sql",
+      "filename": "0057_password_reset_token.sql",
+      "idx": 57,
+      "journal_when": 1776469100000,
+      "sha256": "e65d2f7d53b4371f3cba993225dda97171c15409471cb2707b05dccb327ccadc",
+      "source": "main@84f0170"
+    },
+    {
+      "path": "lib/db/drizzle/0058_holdings_inquiries_utm.sql",
+      "filename": "0058_holdings_inquiries_utm.sql",
+      "idx": 58,
+      "journal_when": 1776475200000,
+      "sha256": "cc39d761c496b8ee32d673c3cf8d1d17d7e1372e0f18abc64bf37338fc7a3459",
+      "source": "main@84f0170"
+    },
+    {
+      "path": "lib/db/drizzle/0059_ai_evals_tables.sql",
+      "filename": "0059_ai_evals_tables.sql",
+      "idx": 59,
+      "journal_when": 1776478969411,
+      "sha256": "27eaed6e1985a4f0f73ab32d5a4d710338b640b237c2b17c73a77bcf9eec29a4",
+      "source": "main@84f0170"
+    },
+    {
+      "path": "lib/db/drizzle/0060_business_events_composite_idx.sql",
+      "filename": "0060_business_events_composite_idx.sql",
+      "idx": 60,
+      "journal_when": 1776482738821,
+      "sha256": "03dc0801ebf4098e983edff239f8410cf3367c3eb801f41aacfd0ecf63473122",
+      "source": "main@84f0170"
+    },
+    {
+      "path": "lib/db/drizzle/0061_replay_and_eval_persistence.sql",
+      "filename": "0061_replay_and_eval_persistence.sql",
+      "idx": 61,
+      "journal_when": 1776488492547,
+      "sha256": "c01f694d082929cfa6f261f143ef762347e755adf3196cfb8b30c1ffbd2f531d",
+      "source": "main@84f0170"
+    },
+    {
+      "path": "lib/db/drizzle/0062_atlas_execution_runs.sql",
+      "filename": "0062_atlas_execution_runs.sql",
+      "idx": 62,
+      "journal_when": 1776494246274,
+      "sha256": "68433ae8ab492ee9e529bcae39379953731bd36f72b4dd0d6bd4d31d702e679a",
+      "source": "main@84f0170"
+    },
+    {
+      "path": "lib/db/drizzle/0063_carlota_advisory_tables.sql",
+      "filename": "0063_carlota_advisory_tables.sql",
+      "idx": 63,
+      "journal_when": 1776500000000,
+      "sha256": "f74b812eb2d2271dbc92b873a924ca71494a78c3c523fd651bba9197f61e1c5d",
+      "source": "main@84f0170"
+    },
+    {
+      "path": "lib/db/drizzle/0064_partner_pilots.sql",
+      "filename": "0064_partner_pilots.sql",
+      "idx": 64,
+      "journal_when": 1776545200000,
+      "sha256": "1db3a39fafef0b83bcc75007c6471479553a28ca13008cb813a1bd291c9c759b",
+      "source": "main@84f0170"
+    },
+    {
+      "path": "lib/db/drizzle/0065_signal_mesh_persistence.sql",
+      "filename": "0065_signal_mesh_persistence.sql",
+      "idx": 65,
+      "journal_when": 1776600000000,
+      "sha256": "63774387e74d62d61d8612659e2f2d7d9e9432ebd9387b4c7c44d53fa0b8545d",
+      "source": "main@84f0170"
+    },
+    {
+      "path": "lib/db/drizzle/0066_orchestration_checkpoints.sql",
+      "filename": "0066_orchestration_checkpoints.sql",
+      "idx": 66,
+      "journal_when": 1776614400000,
+      "sha256": "0a2a3bc6726d320c0b020edac8944c5edbd18adcf91d66e8bc74557400b1638b",
+      "source": "main@84f0170"
+    },
+    {
+      "path": "lib/db/drizzle/0067_governance_persistence.sql",
+      "filename": "0067_governance_persistence.sql",
+      "idx": 67,
+      "journal_when": 1776620000000,
+      "sha256": "de807282478d736967c8bddde0e230631596d1890535014a70ad5376ba0b43f2",
+      "source": "main@84f0170"
+    },
+    {
+      "path": "lib/db/drizzle/0068_atlas_tenant_isolation.sql",
+      "filename": "0068_atlas_tenant_isolation.sql",
+      "idx": 68,
+      "journal_when": 1776634400000,
+      "sha256": "8cc247f2686172189138d05747c21a0c3c6d8a60ebf22a52eadb5289c60721a5",
+      "source": "main@84f0170"
+    },
+    {
+      "path": "lib/db/drizzle/0069_fund_nav_lp_reports_and_portfolio.sql",
+      "filename": "0069_fund_nav_lp_reports_and_portfolio.sql",
+      "idx": 69,
+      "journal_when": 1776639060493,
+      "sha256": "72cd4f9eb1153764f80c8aac44a6f247b0aa67853a95fdd4468644b4d77dcd03",
+      "source": "main@84f0170"
+    },
+    {
+      "path": "lib/db/drizzle/0070_lyte_surfaces.sql",
+      "filename": "0070_lyte_surfaces.sql",
+      "idx": 70,
+      "journal_when": 1776643720986,
+      "sha256": "54ce4128731b7d73d0c0d86b1a3ced3577f3041dc6c634048ad27dc4d66a8457",
+      "source": "main@84f0170"
+    },
+    {
+      "path": "lib/db/drizzle/0071_ot_ics_conversation_payload_hex.sql",
+      "filename": "0071_ot_ics_conversation_payload_hex.sql",
+      "idx": 71,
+      "journal_when": 1776648381479,
+      "sha256": "1ba28896dd17af2581e539531a3f92566aa477c1687c56227b45b9795fa6b757",
+      "source": "main@84f0170"
+    },
+    {
+      "path": "lib/db/drizzle/0072_mfa_secrets.sql",
+      "filename": "0072_mfa_secrets.sql",
+      "idx": 72,
+      "journal_when": 1776653041972,
+      "sha256": "97cf0be5b4ec3c17675eae92da969a3dd5c0565a895d2a850ecc8b4c56edf8b8",
+      "source": "main@84f0170"
+    },
+    {
+      "path": "lib/db/drizzle/0073_alloy_autonomy_modes.sql",
+      "filename": "0073_alloy_autonomy_modes.sql",
+      "idx": 73,
+      "journal_when": 1776657702465,
+      "sha256": "c4293a8d96fc8e14cd922da2f7815002ac99111592d13bbe27ab2a7fb3de6190",
+      "source": "main@84f0170"
+    },
+    {
+      "path": "lib/db/drizzle/0074_organizations_mfa_required.sql",
+      "filename": "0074_organizations_mfa_required.sql",
+      "idx": 74,
+      "journal_when": 1776662362958,
+      "sha256": "e7c7f8418bd06ea26d7d0bcfc3a13dfeab02be0d0035932e9bf284acdf37db57",
+      "source": "main@84f0170"
+    },
+    {
+      "path": "lib/db/drizzle/0075_fund_lp_reports_preferred_return_accrued.sql",
+      "filename": "0075_fund_lp_reports_preferred_return_accrued.sql",
+      "idx": 75,
+      "journal_when": 1776667023451,
+      "sha256": "ca4e5f9f9610f01dd4f91b7c2e6cf5cb00bd0e026c5dc31c12d2962b368ecd6d",
+      "source": "main@84f0170"
+    },
+    {
+      "path": "lib/db/drizzle/0076_vessels_org_id.sql",
+      "filename": "0076_vessels_org_id.sql",
+      "idx": 76,
+      "journal_when": 1776671683944,
+      "sha256": "7bb4711f096b9e5b96aa857d105b91d9770318924dcd457f78b7da6331faa18c",
+      "source": "main@84f0170"
+    },
+    {
+      "path": "lib/db/drizzle/0077_carlota_advisory_data.sql",
+      "filename": "0077_carlota_advisory_data.sql",
+      "idx": 77,
+      "journal_when": 1776676344437,
+      "sha256": "26669cb4f2f56223ecab97f987325e601f3f4f2a7939b03cc4b4211c8fbc9be0",
+      "source": "main@84f0170"
+    },
+    {
+      "path": "lib/db/drizzle/0078_memory_fabric.sql",
+      "filename": "0078_memory_fabric.sql",
+      "idx": 78,
+      "journal_when": 1776681004930,
+      "sha256": "c90677bf265e04c06495633ef5af9831b827345a94e8b3b6f954ed50e7dcba65",
+      "source": "main@84f0170"
+    },
+    {
+      "path": "lib/db/drizzle/0079_platform_settings.sql",
+      "filename": "0079_platform_settings.sql",
+      "idx": 79,
+      "journal_when": 1776685665422,
+      "sha256": "2ea2a1eafb12d6e57cc0d7b7ebf14f41020ce947c46348fe1b41d6911e32b2f9",
+      "source": "main@84f0170"
+    },
+    {
+      "path": "lib/db/drizzle/0080_pipeline_deals.sql",
+      "filename": "0080_pipeline_deals.sql",
+      "idx": 80,
+      "journal_when": 1776690325915,
+      "sha256": "85115b9166d75b95b9853feec1636d3730411b703d67b3e5415b0ff270f72061",
+      "source": "main@84f0170"
+    },
+    {
+      "path": "lib/db/drizzle/0081_agent_mesh_telemetry.sql",
+      "filename": "0081_agent_mesh_telemetry.sql",
+      "idx": 81,
+      "journal_when": 1776694986408,
+      "sha256": "c7fa5e1f1c7370254b5ef5f7225ab7ebef0dbbd03eb8dc1b1506b4a86b2fe986",
+      "source": "main@84f0170"
+    },
+    {
+      "path": "lib/db/drizzle/0082_mcp_gateway_persistence.sql",
+      "filename": "0082_mcp_gateway_persistence.sql",
+      "idx": 82,
+      "journal_when": 1776699646901,
+      "sha256": "9b55302f930448c875f0e7b107ec3396c3f9b883b261cd1d91525ba8b4b9b358",
+      "source": "main@84f0170"
+    },
+    {
+      "path": "lib/db/drizzle/0083_team_pages.sql",
+      "filename": "0083_team_pages.sql",
+      "idx": 83,
+      "journal_when": 1776704307394,
+      "sha256": "2e86bb65b65285fe3e82b80471790454fccebb7a93a4c3d50d984f8887fb7fa8",
+      "source": "main@84f0170"
+    },
+    {
+      "path": "lib/db/drizzle/0084_alloy_run_failure_notifications.sql",
+      "filename": "0084_alloy_run_failure_notifications.sql",
+      "idx": 84,
+      "journal_when": 1776708967887,
+      "sha256": "4b699146fd6fa968a6846108eb2bc0f5515277c7c1351ee6de333ddd30f6e737",
+      "source": "main@84f0170"
+    },
+    {
+      "path": "lib/db/drizzle/0085_compliance_calendar_supervision_queue.sql",
+      "filename": "0085_compliance_calendar_supervision_queue.sql",
+      "idx": 85,
+      "journal_when": 1776713628380,
+      "sha256": "5ff0772c9a1cf0752dd3aae4b781479991ddeb1cf81a945d002b89f3bcaf5222",
+      "source": "main@84f0170"
+    },
+    {
+      "path": "lib/db/drizzle/0086_aef_profile_registry_pointers.sql",
+      "filename": "0086_aef_profile_registry_pointers.sql",
+      "idx": 86,
+      "journal_when": 1776718288873,
+      "sha256": "6708570842565ebba6ab4dd8498e31c4fb07fb3920e678c6554a903cc9688151",
+      "source": "main@84f0170"
+    },
+    {
+      "path": "lib/db/drizzle/0087_alloy_policy_versions_studio.sql",
+      "filename": "0087_alloy_policy_versions_studio.sql",
+      "idx": 87,
+      "journal_when": 1776722949366,
+      "sha256": "c9ee7f9b3598d37af9c675186a62198b1d8b069f8d6e09a12675627a52109c7d",
+      "source": "main@84f0170"
+    },
+    {
+      "path": "lib/db/drizzle/0088_missing_index_sweep.sql",
+      "filename": "0088_missing_index_sweep.sql",
+      "idx": 88,
+      "journal_when": 1776727609859,
+      "sha256": "72889f8fb126c571fa722e0797e4346d6e3767209d87ac113cefd551fcc2d9b5",
+      "source": "main@84f0170"
+    },
+    {
+      "path": "lib/db/drizzle/0089_drop_duplicate_indexes.sql",
+      "filename": "0089_drop_duplicate_indexes.sql",
+      "idx": 89,
+      "journal_when": 1776727610859,
+      "sha256": "68d53292f226234d6d44abd462c9253c620809ad5881f546bdd29a6630301fed",
+      "source": "main@84f0170"
+    },
+    {
+      "path": "lib/db/drizzle/0090_add_real_estate_ops_role.sql",
+      "filename": "0090_add_real_estate_ops_role.sql",
+      "idx": 90,
+      "journal_when": 1776727611859,
+      "sha256": "7c8f1690f79bb85aed39323bd2155061212bedc914bde22e228f81c94d3de70b",
+      "source": "main@84f0170"
+    },
+    {
+      "path": "lib/db/drizzle/0091_register_szl_saas_layer_tables.sql",
+      "filename": "0091_register_szl_saas_layer_tables.sql",
+      "idx": 91,
+      "journal_when": 1776727612859,
+      "sha256": "39e6a5def62037ccc8d27c770d90ee492adaa303fc124c2e06f50dc9fa78c3c9",
+      "source": "main@84f0170"
+    },
+    {
+      "path": "lib/db/drizzle/0092_register_crdt_change_events.sql",
+      "filename": "0092_register_crdt_change_events.sql",
+      "idx": 92,
+      "journal_when": 1776727613859,
+      "sha256": "3237d73ee272cc3a2f24208d178fdc8fa32edb325c283da32631aff1e563c97f",
+      "source": "main@84f0170"
+    },
+    {
+      "path": "lib/db/drizzle/0093_register_multi_channel_notifications.sql",
+      "filename": "0093_register_multi_channel_notifications.sql",
+      "idx": 93,
+      "journal_when": 1776727614859,
+      "sha256": "d95c9da7bd965139d7ed8b3f8f76715f3ad3bf38a83cde992dbbfd5ba179941a",
+      "source": "main@84f0170"
+    },
+    {
+      "path": "lib/db/drizzle/0094_vessels_subresource_org_id.sql",
+      "filename": "0094_vessels_subresource_org_id.sql",
+      "idx": 94,
+      "journal_when": 1776727615859,
+      "sha256": "3e8dcac9b8d474e5c6965dc5a442de80f06673a875ecf300659d2b0e15999aee",
+      "source": "main@84f0170"
+    },
+    {
+      "path": "lib/db/drizzle/0095_alloy_runtime_agents_registry.sql",
+      "filename": "0095_alloy_runtime_agents_registry.sql",
+      "idx": 95,
+      "journal_when": 1776727616859,
+      "sha256": "47efc0e015f2f2a503b0ead4a4ab874497556d7730f66a2cd81bc3792b19581a",
+      "source": "main@84f0170"
+    },
+    {
+      "path": "lib/db/drizzle/0096_inference_log.sql",
+      "filename": "0096_inference_log.sql",
+      "idx": 96,
+      "journal_when": 1745222400000,
+      "sha256": "b31f8772b011d273dfa9d0691fb5e451640ad525a56e13055018b962afef3cb4",
+      "source": "main@84f0170"
+    },
+    {
+      "path": "lib/db/drizzle/0097_fund_inbound_deal_partner_fields.sql",
+      "filename": "0097_fund_inbound_deal_partner_fields.sql",
+      "idx": 97,
+      "journal_when": 1745276400000,
+      "sha256": "299a5cdb522b4fe98bb9779c5dca34b510cef2dfdc5c8582e9e7940e8f171335",
+      "source": "main@84f0170"
+    },
+    {
+      "path": "lib/db/drizzle/0098_lyte_pressure_acknowledged.sql",
+      "filename": "0098_lyte_pressure_acknowledged.sql",
+      "idx": 98,
+      "journal_when": 1761238200000,
+      "sha256": "3cf77d02be2a932f1e32578aaabe4fdb9328dcd06d8f92350492563536bd0050",
+      "source": "main@84f0170"
+    },
+    {
+      "path": "lib/db/drizzle/0099_terra_covenants_org_id.sql",
+      "filename": "0099_terra_covenants_org_id.sql",
+      "idx": 99,
+      "journal_when": 1777200000000,
+      "sha256": "80ea1ef6eae9287cabdd3e91dfd8d2891d3f601800ceed3812ba0dfdec4313ba",
+      "source": "main@84f0170"
+    },
+    {
+      "path": "lib/db/drizzle/0100_recommendation_decisions.sql",
+      "filename": "0100_recommendation_decisions.sql",
+      "idx": 100,
+      "journal_when": 1777795200000,
+      "sha256": "46954ad10e890b1065b9933cb4126bebf7f4ff5594736e7c7ad6f77ae3634dca",
+      "source": "main@84f0170"
+    },
+    {
+      "path": "lib/db/drizzle/0101_email_suppressions.sql",
+      "filename": "0101_email_suppressions.sql",
+      "idx": 101,
+      "journal_when": 1745366400000,
+      "sha256": "cd8d2a51ada194a4f014e43a292343231f421dfaa32c7c782e2a58cd29942c55",
+      "source": "main@84f0170"
+    },
+    {
+      "path": "lib/db/drizzle/0109_crisis_arena_tables.sql",
+      "filename": "0109_crisis_arena_tables.sql",
+      "idx": 102,
+      "journal_when": 1745500000000,
+      "sha256": "57b5c3cc92f524fdf05cf8013f85fd8e2074ab6bc71d1eef5158fa2baa3a0772",
+      "source": "main@84f0170"
+    },
+    {
+      "path": "lib/db/drizzle/0110_backfill_last_digest_sent_at.sql",
+      "filename": "0110_backfill_last_digest_sent_at.sql",
+      "idx": 103,
+      "journal_when": 1745600000000,
+      "sha256": "c3c7dd0ec38ea6a61e85d98b772495834ca15efc04c8dc2e75a3abcdead33a7a",
+      "source": "main@84f0170"
+    },
+    {
+      "path": "lib/db/drizzle/0102_email_system_completion.sql",
+      "filename": "0102_email_system_completion.sql",
+      "idx": 104,
+      "journal_when": 1745612500000,
+      "sha256": "20b5a947b30f8f4c9d67184e6ee887ce4236743ac118ffe752bceb104c7fd2bf",
+      "source": "main@84f0170"
+    },
+    {
+      "path": "lib/db/drizzle/0103_export_storage_key.sql",
+      "filename": "0103_export_storage_key.sql",
+      "idx": 105,
+      "journal_when": 1745625000000,
+      "sha256": "a6599cdde5f74adb45add6029842d4c1e86bb2d274b86c5763b4062fbd87d34e",
+      "source": "main@84f0170"
+    },
+    {
+      "path": "lib/db/drizzle/0104_ot_ics_triage_cols.sql",
+      "filename": "0104_ot_ics_triage_cols.sql",
+      "idx": 106,
+      "journal_when": 1745637500000,
+      "sha256": "ebd54c7a76c76d7385c936ac2baf9ed71e483391301e91b24fd1f2938bd05375",
+      "source": "main@84f0170"
+    },
+    {
+      "path": "lib/db/drizzle/0105_notification_preferences_last_digest_sent_at.sql",
+      "filename": "0105_notification_preferences_last_digest_sent_at.sql",
+      "idx": 107,
+      "journal_when": 1745650000000,
+      "sha256": "63b987551ec0157c04a024492fc34ee91c5d6a9bf05109707e027436d900a4c0",
+      "source": "main@84f0170"
+    },
+    {
+      "path": "lib/db/drizzle/0106_alert_rule_notify_cooldown.sql",
+      "filename": "0106_alert_rule_notify_cooldown.sql",
+      "idx": 108,
+      "journal_when": 1745662500000,
+      "sha256": "a0e3d6771eb1f99c18596f45c61947d1b8f1f853b62caca1c44a8338b86bbe1c",
+      "source": "main@84f0170"
+    },
+    {
+      "path": "lib/db/drizzle/0107_alert_evaluation_runs.sql",
+      "filename": "0107_alert_evaluation_runs.sql",
+      "idx": 109,
+      "journal_when": 1745675000000,
+      "sha256": "5a879a1f1b3b95cbce41d3f946a4a2b574fc6e5126d5ec529c5ce3bddadf3f93",
+      "source": "main@84f0170"
+    },
+    {
+      "path": "lib/db/drizzle/0108_fusion_cortex_alerts.sql",
+      "filename": "0108_fusion_cortex_alerts.sql",
+      "idx": 110,
+      "journal_when": 1745687500000,
+      "sha256": "87a5df0cc9935d885fe1c8bb599372764f6353bb3bc253db4d12342004e29dd8",
+      "source": "main@84f0170"
+    },
+    {
+      "path": "lib/db/drizzle/0111_nexus_v1_sessions.sql",
+      "filename": "0111_nexus_v1_sessions.sql",
+      "idx": 111,
+      "journal_when": 1745700000000,
+      "sha256": "363610dcb5bbdf70cc1d9e6aa11e0d356dccf86db4824e7f8f1187ec5332757f",
+      "source": "main@84f0170"
+    },
+    {
+      "path": "lib/db/drizzle/0112_rf_intel_tables.sql",
+      "filename": "0112_rf_intel_tables.sql",
+      "idx": 112,
+      "journal_when": 1777164000000,
+      "sha256": "d0497bc1561e95bc66dc3d16ca736803a131729a4cf14e3b350981db7ba2f561",
+      "source": "main@84f0170"
+    },
+    {
+      "path": "lib/db/drizzle/0113_digital_twins_hil_pipeline.sql",
+      "filename": "0113_digital_twins_hil_pipeline.sql",
+      "idx": 113,
+      "journal_when": 1745800000000,
+      "sha256": "a5cdfe9b3b9075bf4511f8bab9d7bbb38acf92f0965d54e1fe2f2cdeb8742f57",
+      "source": "main@84f0170"
+    },
+    {
+      "path": "lib/db/drizzle/0114_net30_invoicing.sql",
+      "filename": "0114_net30_invoicing.sql",
+      "idx": 114,
+      "journal_when": 1745870400000,
+      "sha256": "ab85668102c86cc5d16f83bd778713a8bcc5dc52d619e8408526ff0a170f23ab",
+      "source": "main@84f0170"
+    },
+    {
+      "path": "lib/db/drizzle/0115_email_send_log.sql",
+      "filename": "0115_email_send_log.sql",
+      "idx": 115,
+      "journal_when": 1745956800000,
+      "sha256": "ab6e78224630a684b4935fb48ec08ee2d91f86e099da1133a095b872810b6b4a",
+      "source": "main@84f0170"
+    },
+    {
+      "path": "lib/db/drizzle/0116_revenue_events.sql",
+      "filename": "0116_revenue_events.sql",
+      "idx": 116,
+      "journal_when": 1745956860000,
+      "sha256": "9756f842cb54ff2e0cc25140a351a8003d75b125dbd3cf833530e616bc2edaa0",
+      "source": "main@84f0170"
+    },
+    {
+      "path": "lib/db/drizzle/0116_szl_saas_layer_tables.sql",
+      "filename": "0116_szl_saas_layer_tables.sql",
+      "idx": 117,
+      "journal_when": 1777881600000,
+      "sha256": "64db3995e8d0082b68d11b6acb8aca252412491e4cb269954bfb977699d4a84d",
+      "source": "main@84f0170"
+    },
+    {
+      "path": "lib/db/drizzle/0117_crdt_change_events.sql",
+      "filename": "0117_crdt_change_events.sql",
+      "idx": 118,
+      "journal_when": 1777968000000,
+      "sha256": "bcf9d9e552237e6eb3d7c1503b27aa324e33bb573965e819b792746345afd229",
+      "source": "main@84f0170"
+    },
+    {
+      "path": "lib/db/drizzle/0118_multi_channel_notifications.sql",
+      "filename": "0118_multi_channel_notifications.sql",
+      "idx": 119,
+      "journal_when": 1778054400000,
+      "sha256": "d7dff68f9ba4b5a92b0817895de6523abf7533060cd4b4306465fa9fa17f2f74",
+      "source": "main@84f0170"
+    },
+    {
+      "path": "lib/db/drizzle/0119_constellation_graph.sql",
+      "filename": "0119_constellation_graph.sql",
+      "idx": 120,
+      "journal_when": 1778140800000,
+      "sha256": "0d3640c3e5d39c2b1c29c7d4c2667754d1f0c626d8b2a811159b9e19e7ba0b5a",
+      "source": "main@84f0170"
+    },
+    {
+      "path": "lib/db/drizzle/0120_deployments_registry.sql",
+      "filename": "0120_deployments_registry.sql",
+      "idx": 121,
+      "journal_when": 1778227200000,
+      "sha256": "0daf486e408f38545364111f0818d383af88234970002c832f1c8f0d720970d8",
+      "source": "main@84f0170"
+    },
+    {
+      "path": "lib/db/drizzle/0121_guardian_tool_mesh.sql",
+      "filename": "0121_guardian_tool_mesh.sql",
+      "idx": 122,
+      "journal_when": 1778313600000,
+      "sha256": "a045fe2a3a968a122479e3a9693db25ad20d0886aa35f2f7d5786cb6daab2eb3",
+      "source": "main@84f0170"
+    },
+    {
+      "path": "lib/db/drizzle/0122_szl_decisioning_tables.sql",
+      "filename": "0122_szl_decisioning_tables.sql",
+      "idx": 123,
+      "journal_when": 1778400000000,
+      "sha256": "f224472dfa6751d277e81ce9dbf0963fc69bf1b8f9224063259309ac6ba66850",
+      "source": "main@84f0170"
+    },
+    {
+      "path": "lib/db/drizzle/0123_session_lifecycle_hardening.sql",
+      "filename": "0123_session_lifecycle_hardening.sql",
+      "idx": 124,
+      "journal_when": 1778486400000,
+      "sha256": "a9617cc960bf3d98941417447cfd8baa0a710f2db032f3781b72037cb4ed05e6",
+      "source": "main@84f0170"
+    },
+    {
+      "path": "lib/db/drizzle/0124_self_healing_persistence.sql",
+      "filename": "0124_self_healing_persistence.sql",
+      "idx": 125,
+      "journal_when": 1778572800000,
+      "sha256": "f2c2232fe984222e0c4113f89b8ffe259b6ff61155a3153cd81f0760a74779f4",
+      "source": "main@84f0170"
+    },
+    {
+      "path": "lib/db/drizzle/0125_terra_portfolio_modules.sql",
+      "filename": "0125_terra_portfolio_modules.sql",
+      "idx": 126,
+      "journal_when": 1778659200000,
+      "sha256": "aa33ceee2fff04c31f42d752ab0a72938ccd88b56880b486e52e778e50346c89",
+      "source": "main@84f0170"
+    },
+    {
+      "path": "lib/db/drizzle/0126_vessels_bol_persistence.sql",
+      "filename": "0126_vessels_bol_persistence.sql",
+      "idx": 127,
+      "journal_when": 1778745600000,
+      "sha256": "8dfcf2c52d8fd20793f95959daa9809f242d8a4d548638f1d25b5c1fe4d9a270",
+      "source": "main@84f0170"
+    },
+    {
+      "path": "lib/db/drizzle/0127_carlota_radar_competitors.sql",
+      "filename": "0127_carlota_radar_competitors.sql",
+      "idx": 128,
+      "journal_when": 1778832000000,
+      "sha256": "1ad39d0a6982e74192b46af524def9dd25821dc43e7e5dabd528abd5979b7778",
+      "source": "main@84f0170"
+    },
+    {
+      "path": "lib/db/drizzle/0128_pulse_email_subscriptions.sql",
+      "filename": "0128_pulse_email_subscriptions.sql",
+      "idx": 129,
+      "journal_when": 1778918400000,
+      "sha256": "971fb414c5f8931321aa97ecdf97e614a14e0f0311a2aa7f44647d23e5194ac7",
+      "source": "main@84f0170"
+    },
+    {
+      "path": "lib/db/drizzle/0129_apps_registry_owner_team.sql",
+      "filename": "0129_apps_registry_owner_team.sql",
+      "idx": 130,
+      "journal_when": 1779004800000,
+      "sha256": "223ea4d844af921018b68ecb4ee296ab380cb3982e64aee262a371007d1e762f",
+      "source": "main@84f0170"
+    },
+    {
+      "path": "lib/db/drizzle/0130_vessels_vessel_class.sql",
+      "filename": "0130_vessels_vessel_class.sql",
+      "idx": 131,
+      "journal_when": 1779091200000,
+      "sha256": "9114862809de1fd91a89ab4616db2eeff2480710d536fb304436e0810c913335",
+      "source": "main@84f0170"
+    },
+    {
+      "path": "lib/db/drizzle/0131_pulse_saved_briefings_unique.sql",
+      "filename": "0131_pulse_saved_briefings_unique.sql",
+      "idx": 132,
+      "journal_when": 1779177600000,
+      "sha256": "d0f35441d06ed0e9ea1c6cacd9cab1c59ef51ece8de454bd0a53eb0bd601596e",
+      "source": "main@84f0170"
+    },
+    {
+      "path": "lib/db/drizzle/0132_lyte_entity_graph.sql",
+      "filename": "0132_lyte_entity_graph.sql",
+      "idx": 133,
+      "journal_when": 1779264000000,
+      "sha256": "a85a760e222eca0c2c4358903a494fbaf71aa9a4ced1b9de7c9a46ae1696885b",
+      "source": "main@84f0170"
+    },
+    {
+      "path": "lib/db/drizzle/0133_lyte_interventions.sql",
+      "filename": "0133_lyte_interventions.sql",
+      "idx": 134,
+      "journal_when": 1779350400000,
+      "sha256": "e49302a6461ac087f0565b77a79b9722b082a65eae78db5542594cd03f98fffe",
+      "source": "main@84f0170"
+    },
+    {
+      "path": "lib/db/drizzle/0134_file_scan_lp_uploads.sql",
+      "filename": "0134_file_scan_lp_uploads.sql",
+      "idx": 135,
+      "journal_when": 1779436800000,
+      "sha256": "439b8baf8c9ed0e8eef470ccefe04db944d4f8775d4da7c19d9d8a823f1f2c04",
+      "source": "main@84f0170"
+    },
+    {
+      "path": "lib/db/drizzle/0135_signal_bus_rules.sql",
+      "filename": "0135_signal_bus_rules.sql",
+      "idx": 136,
+      "journal_when": 1779523200000,
+      "sha256": "e9f3967a769649093baa9c3a23fe80e99f35fcf677cb9f72ca90897668ddea51",
+      "source": "main@84f0170"
+    },
+    {
+      "path": "lib/db/drizzle/0136_status_checks_composite_idx.sql",
+      "filename": "0136_status_checks_composite_idx.sql",
+      "idx": 137,
+      "journal_when": 1779609600000,
+      "sha256": "17f575a38d6eaa4c55b8611c60841bd540782477452f70e734117fa4fdb9ebce",
+      "source": "main@84f0170"
+    },
+    {
+      "path": "lib/db/drizzle/0137_nexus_orchestration_created_by.sql",
+      "filename": "0137_nexus_orchestration_created_by.sql",
+      "idx": 138,
+      "journal_when": 1779696000000,
+      "sha256": "4453c970e91297631ede8a827a9fe7230af3bc17ce7c1357955350be9ac3e597",
+      "source": "main@84f0170"
+    },
+    {
+      "path": "lib/db/drizzle/0138_fine_tuning_pipeline_expansion.sql",
+      "filename": "0138_fine_tuning_pipeline_expansion.sql",
+      "idx": 139,
+      "journal_when": 1779782400000,
+      "sha256": "58dbfb0b1e8aee43632396915875ab4c812aec6b9ffdcdd85cc1ed7865000c72",
+      "source": "main@84f0170"
+    },
+    {
+      "path": "lib/db/drizzle/0139_pulse_watchlist_followups_pushschedule.sql",
+      "filename": "0139_pulse_watchlist_followups_pushschedule.sql",
+      "idx": 140,
+      "journal_when": 1779868800000,
+      "sha256": "ce22482e1eb3086fc913af4944a4407b7d77cb077551962331ef8b6102c18d3e",
+      "source": "main@84f0170"
+    },
+    {
+      "path": "lib/db/drizzle/0140_tax_automation.sql",
+      "filename": "0140_tax_automation.sql",
+      "idx": 141,
+      "journal_when": 1779955200000,
+      "sha256": "d6e2cfb291aa1bbef27225671f612f9c082abe0d312ce880744f3383b09cb7de",
+      "source": "main@84f0170"
+    },
+    {
+      "path": "lib/db/drizzle/0141_onboarding_wizard_step_constraint.sql",
+      "filename": "0141_onboarding_wizard_step_constraint.sql",
+      "idx": 142,
+      "journal_when": 1780041600000,
+      "sha256": "0d9781d07d937b4331d3f80ec955263055620285412c945cf8213323f44e09d7",
+      "source": "main@84f0170"
+    },
+    {
+      "path": "lib/db/drizzle/0142_support_tickets_and_kb.sql",
+      "filename": "0142_support_tickets_and_kb.sql",
+      "idx": 143,
+      "journal_when": 1780128000000,
+      "sha256": "da17cf16c5881d28239f7217e5d154ba8b23ebb6701a2c0913da974a9212531d",
+      "source": "main@84f0170"
+    },
+    {
+      "path": "lib/db/drizzle/0143_atlas_retention_indexes.sql",
+      "filename": "0143_atlas_retention_indexes.sql",
+      "idx": 144,
+      "journal_when": 1780214400000,
+      "sha256": "197618f2252da3a4de56d49236cef8e33f9aa3488c93502f18daa773975703d9",
+      "source": "main@84f0170"
+    },
+    {
+      "path": "lib/db/drizzle/0144_skill_library_schema_audit.sql",
+      "filename": "0144_skill_library_schema_audit.sql",
+      "idx": 145,
+      "journal_when": 1780300800000,
+      "sha256": "e4ba7b73073319deee2a1fd5a396be76239890c4a2853a50497767aec1927f7e",
+      "source": "main@84f0170"
+    },
+    {
+      "path": "lib/db/drizzle/0145_feature_flag_check_logs.sql",
+      "filename": "0145_feature_flag_check_logs.sql",
+      "idx": 146,
+      "journal_when": 1780387200000,
+      "sha256": "3596451528072b297850c7957d43cbb594ef80af369db25808749639a923f44b",
+      "source": "main@84f0170"
+    },
+    {
+      "path": "lib/db/drizzle/0146_zero_trust_auth_hardening.sql",
+      "filename": "0146_zero_trust_auth_hardening.sql",
+      "idx": 147,
+      "journal_when": 1780473600000,
+      "sha256": "97acae518da92f7aa6386571b019f3c36c756de010bcdbc108e36a18245be0ec",
+      "source": "main@84f0170"
+    },
+    {
+      "path": "lib/db/drizzle/0149_schema_version_gate.sql",
+      "filename": "0149_schema_version_gate.sql",
+      "idx": 148,
+      "journal_when": 1780732800000,
+      "sha256": "815806b03f0cda110fc1edfef47ceee3409b7b58ef5dbc3f41ac9561328d8a69",
+      "source": "staged by Qullqa for platform main@84f0170; journal idx matches append position on main"
+    },
+    {
+      "path": "lib/db/drizzle/0150_evidence_factory_fenced_jobs_outbox.sql",
+      "filename": "0150_evidence_factory_fenced_jobs_outbox.sql",
+      "idx": 149,
+      "journal_when": 1780819200000,
+      "sha256": "f6efbcceaa062a824b78a2bf270f98ee6c7cd166961164d81c823414b329821d",
+      "source": "staged by Qullqa for platform main@84f0170; journal idx matches append position on main"
+    },
+    {
+      "path": "lib/db/drizzle/0151_evidence_factory_resource_quotas.sql",
+      "filename": "0151_evidence_factory_resource_quotas.sql",
+      "idx": 150,
+      "journal_when": 1780905600000,
+      "sha256": "9e8c05fe8b1988abc8ffd1fd2a1e532bf42448fc9c7302b3cb0887572d964788",
+      "source": "staged by Qullqa for platform main@84f0170; journal idx matches append position on main"
+    }
+  ],
+  "manual": [
+    {
+      "path": "lib/db/migrations/0001_add_tenant_id_to_rag_knowledge_chunks.sql",
+      "filename": "0001_add_tenant_id_to_rag_knowledge_chunks.sql",
+      "sha256": "1f2050afcd1e50bbde774712bec415617c0d7a14533ca4cf7433693eaac2cffc",
+      "source": "main@84f0170"
+    },
+    {
+      "path": "lib/db/migrations/0002_support_and_data_retention_tables.sql",
+      "filename": "0002_support_and_data_retention_tables.sql",
+      "sha256": "5aa0d62051596c833d0e4946893b6f3ac8a458b445fc2ed67ee1ddc964ece396",
+      "source": "main@84f0170"
+    },
+    {
+      "path": "lib/db/migrations/0003_skill_library_tables.sql",
+      "filename": "0003_skill_library_tables.sql",
+      "sha256": "1f34876ff098dc8d8a69af98304c2dd1c9eb165472f5d7715073ac218e049faa",
+      "source": "main@84f0170"
+    },
+    {
+      "path": "lib/db/migrations/0004_carlota_time_billing.sql",
+      "filename": "0004_carlota_time_billing.sql",
+      "sha256": "75b073ed9271922870da18036fb6768f78dddf95c2e69bcc573a76264da8f109",
+      "source": "main@84f0170"
+    },
+    {
+      "path": "lib/db/migrations/0004_signal_chain_executions.sql",
+      "filename": "0004_signal_chain_executions.sql",
+      "sha256": "cf9953d33eeb5d0ca966e659c29f5dbda3955a3b1d5cbfbc465a6843cfabd1d5",
+      "source": "main@84f0170"
+    },
+    {
+      "path": "lib/db/migrations/0005_analytics_events_cold.sql",
+      "filename": "0005_analytics_events_cold.sql",
+      "sha256": "ef611b5a6e3d2d2bd12febfd1741f04098ffbbdbebd7473ffc1a715d9797f37a",
+      "source": "main@84f0170"
+    },
+    {
+      "path": "lib/db/migrations/0005_email_suppressions.sql",
+      "filename": "0005_email_suppressions.sql",
+      "sha256": "e011ab2793333ec9a07263b861c141e8b651716c20107699d96da5c5caec4ff5",
+      "source": "main@84f0170"
+    },
+    {
+      "path": "lib/db/migrations/0005_enterprise_platform_capabilities.sql",
+      "filename": "0005_enterprise_platform_capabilities.sql",
+      "sha256": "a4211aa9e4508ce681fd792670c31b33d07c37f403ae5b4c7006c91a3a0e084a",
+      "source": "main@84f0170"
+    },
+    {
+      "path": "lib/db/migrations/0005_page_view_events.sql",
+      "filename": "0005_page_view_events.sql",
+      "sha256": "e4e6cda528a3f83a6c8688c51343567aba4b0b678aeb114eaf21dee9cabe0b6e",
+      "source": "main@84f0170"
+    },
+    {
+      "path": "lib/db/migrations/0006_decision_receipts.sql",
+      "filename": "0006_decision_receipts.sql",
+      "sha256": "604bd6d5ab3749703877f09790cc4c400178df585ebb8313a8b7859ccf47ab7e",
+      "source": "main@84f0170"
+    },
+    {
+      "path": "lib/db/migrations/0007_daily_briefings.sql",
+      "filename": "0007_daily_briefings.sql",
+      "sha256": "62af53abc6f4e5a9c157ec28b15d23783d79a9839914621d1a174af58095ae58",
+      "source": "main@84f0170"
+    },
+    {
+      "path": "lib/db/migrations/0008_notification_preferences_digest_config.sql",
+      "filename": "0008_notification_preferences_digest_config.sql",
+      "sha256": "46558eaa53b14644a5fe9f39257ef234c50b4e74558b7914aa43bd5b3f618339",
+      "source": "main@84f0170"
+    },
+    {
+      "path": "lib/db/migrations/0008_vessels_org_scope.sql",
+      "filename": "0008_vessels_org_scope.sql",
+      "sha256": "b636c1e379575d1a65dbc7fbd68efc3480507e870cdf60a59b23e31cc6ee5230",
+      "source": "main@84f0170"
+    },
+    {
+      "path": "lib/db/migrations/0009_atlas_execution_runs.sql",
+      "filename": "0009_atlas_execution_runs.sql",
+      "sha256": "68433ae8ab492ee9e529bcae39379953731bd36f72b4dd0d6bd4d31d702e679a",
+      "source": "main@84f0170"
+    },
+    {
+      "path": "lib/db/migrations/0010_audit_events_policy_decisions.sql",
+      "filename": "0010_audit_events_policy_decisions.sql",
+      "sha256": "2a8fbf62b597a99ad51b678425150c01c0d0d8abf5ab49254346ff769cdadaf4",
+      "source": "main@84f0170"
+    },
+    {
+      "path": "lib/db/migrations/0011_atlas_retention_indexes.sql",
+      "filename": "0011_atlas_retention_indexes.sql",
+      "sha256": "197618f2252da3a4de56d49236cef8e33f9aa3488c93502f18daa773975703d9",
+      "source": "main@84f0170"
+    },
+    {
+      "path": "lib/db/migrations/0012_drift_snapshots.sql",
+      "filename": "0012_drift_snapshots.sql",
+      "sha256": "dc7f6e02cde31959c05117594be371da8f079ed37b4ceea7ba7f6ce017342b7c",
+      "source": "main@84f0170"
+    },
+    {
+      "path": "lib/db/migrations/0013_command_inbox_alert_audit.sql",
+      "filename": "0013_command_inbox_alert_audit.sql",
+      "sha256": "78d1b777f7e8b19c28c84ca09b59be00526d7565ec6426db0dbabc0fba279c42",
+      "source": "main@84f0170"
+    },
+    {
+      "path": "lib/db/migrations/0014_decisions_runtime.sql",
+      "filename": "0014_decisions_runtime.sql",
+      "sha256": "160cdaff79b0e14ebe57f25d847ba76c2f3ce77fb8fb58d767b0d2269d3f529a",
+      "source": "main@84f0170"
+    },
+    {
+      "path": "lib/db/migrations/0015_on_call_schedules.sql",
+      "filename": "0015_on_call_schedules.sql",
+      "sha256": "f96a7779353e3b56a9b07cdab50b95aabde156822ec950fe360f0c4c331df3ca",
+      "source": "main@84f0170"
+    },
+    {
+      "path": "lib/db/migrations/0015_team_pages.sql",
+      "filename": "0015_team_pages.sql",
+      "sha256": "b8f8d2f034a0be11d632820196ad1f12b78f4591754f106c65e3d38440728eaa",
+      "source": "main@84f0170"
+    },
+    {
+      "path": "lib/db/migrations/0016_gateway_event_latency.sql",
+      "filename": "0016_gateway_event_latency.sql",
+      "sha256": "2d3911dd33e2f96be31dc41057a0b9e4830a4f6ce691587c82b75ea2ead3eac5",
+      "source": "main@84f0170"
+    },
+    {
+      "path": "lib/db/migrations/0016_team_pages_mute_duplicates.sql",
+      "filename": "0016_team_pages_mute_duplicates.sql",
+      "sha256": "d4b9f118fda3d759481d9032e049cbdcc12ae9fb9162d79fedbf0cb2d8647158",
+      "source": "main@84f0170"
+    },
+    {
+      "path": "lib/db/migrations/0017_alloy_chat_tenant_isolation.sql",
+      "filename": "0017_alloy_chat_tenant_isolation.sql",
+      "sha256": "71d6cea16b84be75bf2049bb4bf3885ff252ca5632a6fe15696121f235ae4001",
+      "source": "main@84f0170"
+    },
+    {
+      "path": "lib/db/migrations/0017_on_call_handoff_notifications.sql",
+      "filename": "0017_on_call_handoff_notifications.sql",
+      "sha256": "3cd6b7262dc5b57cd9554cb80738349fde05e652a7180584ee4402d53d63c7a0",
+      "source": "main@84f0170"
+    },
+    {
+      "path": "lib/db/migrations/0018_agent_mesh_drift_rollback.sql",
+      "filename": "0018_agent_mesh_drift_rollback.sql",
+      "sha256": "c6de68ce036bea29920821175fa9c7e7f7aebc6e4c089ca654840ee5e8f419c8",
+      "source": "main@84f0170"
+    },
+    {
+      "path": "lib/db/migrations/0018_messages_org_id.sql",
+      "filename": "0018_messages_org_id.sql",
+      "sha256": "4e756615106b110bd903ce55c0cf605e953b20db976049849826dc430073977c",
+      "source": "main@84f0170"
+    },
+    {
+      "path": "lib/db/migrations/0019_constellation_views_sharing.sql",
+      "filename": "0019_constellation_views_sharing.sql",
+      "sha256": "b033e799114012944dc2c29ef9a68c2da798171f51e9b01bd1ec5914a87e215d",
+      "source": "main@84f0170"
+    },
+    {
+      "path": "lib/db/migrations/0020_terra_properties_natural_key_unique.sql",
+      "filename": "0020_terra_properties_natural_key_unique.sql",
+      "sha256": "8a49fbdec6c68e4d3ea40f03247f3114851bb907353477507d3a600b47420c68",
+      "source": "main@84f0170"
+    },
+    {
+      "path": "lib/db/migrations/0021_terra_loan_financials.sql",
+      "filename": "0021_terra_loan_financials.sql",
+      "sha256": "c36c478f46591dafb3a9d196836145e1dc19335d1dd25cbce43fb63df4d60e7f",
+      "source": "main@84f0170"
+    },
+    {
+      "path": "lib/db/migrations/0022_fund_inbound_deal_partner_fields.sql",
+      "filename": "0022_fund_inbound_deal_partner_fields.sql",
+      "sha256": "19aca00924750e47c4b0a24e1d15e6ccd2d2b3f5dcd8e17e84de679105b85aad",
+      "source": "main@84f0170"
+    },
+    {
+      "path": "lib/db/migrations/0023_carlota_invoice_email_log.sql",
+      "filename": "0023_carlota_invoice_email_log.sql",
+      "sha256": "e54d5bf797c36d0b9a873498406ce2763e2b901e0b59495c0597550abc06c5ba",
+      "source": "main@84f0170"
+    },
+    {
+      "path": "lib/db/migrations/0024_carlota_invoice_last_send_error.sql",
+      "filename": "0024_carlota_invoice_last_send_error.sql",
+      "sha256": "2bb209431a2639d7faf5eee08bc84fa3adf0cd18d794cbb790a7a8f797e7ecc2",
+      "source": "main@84f0170"
+    },
+    {
+      "path": "lib/db/migrations/0025_carlota_proposal_drafts_client_link.sql",
+      "filename": "0025_carlota_proposal_drafts_client_link.sql",
+      "sha256": "6739fe22102282fed3a35ebb9413fa7cb837c6432f2ed9ed228adbf52feb3438",
+      "source": "main@84f0170"
+    },
+    {
+      "path": "lib/db/migrations/0026_command_sync_tables.sql",
+      "filename": "0026_command_sync_tables.sql",
+      "sha256": "431b68c6c22a4173725595f9f7ab86311600986064b867cf2d768477e3c2ae37",
+      "source": "main@84f0170"
+    },
+    {
+      "path": "lib/db/migrations/0027_ot_ics_triage_and_fusion_cortex.sql",
+      "filename": "0027_ot_ics_triage_and_fusion_cortex.sql",
+      "sha256": "006742a0b3a49a597269dc0a2753681c6cbb54c8cc3b038f7c9a6805feb3dc98",
+      "source": "main@84f0170"
+    },
+    {
+      "path": "lib/db/migrations/0027_support_replies_and_alert_eval_runs.sql",
+      "filename": "0027_support_replies_and_alert_eval_runs.sql",
+      "sha256": "ee252122562f0098e78530d7ffe7c98867e3c130cf199b56efd9c2d4a6fb8c8a",
+      "source": "main@84f0170"
+    },
+    {
+      "path": "lib/db/migrations/0028_carlota_team_members.sql",
+      "filename": "0028_carlota_team_members.sql",
+      "sha256": "6ca77e089b6fdbdafcdb47df4bf6d8389146888b2ff6380aaede159888b52cfb",
+      "source": "main@84f0170"
+    },
+    {
+      "path": "lib/db/migrations/0029_unified_auth_mesh.sql",
+      "filename": "0029_unified_auth_mesh.sql",
+      "sha256": "cfef6ad1ddd77b279585b7b3e187b356c53463e108fec52e402e6c890a58191e",
+      "source": "main@84f0170"
+    },
+    {
+      "path": "lib/db/migrations/0030_nexus_mcp_fabric.sql",
+      "filename": "0030_nexus_mcp_fabric.sql",
+      "sha256": "10edf9eaa09881fb4200ed4af74ad97ab044099056415e3b788add14d8e38b5a",
+      "source": "main@84f0170"
+    },
+    {
+      "path": "lib/db/migrations/0031_enterprise_mcp_tables.sql",
+      "filename": "0031_enterprise_mcp_tables.sql",
+      "sha256": "c2f83c56480615ad457ad389189de1e5da201214fec3be3ae0e29e83f5df70fc",
+      "source": "main@84f0170"
+    },
+    {
+      "path": "lib/db/migrations/0032_billing_foundation_hardening.sql",
+      "filename": "0032_billing_foundation_hardening.sql",
+      "sha256": "5819fd8f834f06a4adb276af27800b325d595aa796e3f18b777e3a9c09f8a8d6",
+      "source": "main@84f0170"
+    },
+    {
+      "path": "lib/db/migrations/0032_guardrail_configs_updated_by.sql",
+      "filename": "0032_guardrail_configs_updated_by.sql",
+      "sha256": "b60982eb80abc97a8bc31963b9b01bafbfe429b957f6c744260b35edf211f326",
+      "source": "main@84f0170"
+    },
+    {
+      "path": "lib/db/migrations/0032_sentra_incidents_alerts.sql",
+      "filename": "0032_sentra_incidents_alerts.sql",
+      "sha256": "54228bf6f1049e96e7d342e3141d13183c83188b344cc5790fe7ccfbd7021531",
+      "source": "main@84f0170"
+    },
+    {
+      "path": "lib/db/migrations/0033_billing_webhook_processing_status.sql",
+      "filename": "0033_billing_webhook_processing_status.sql",
+      "sha256": "6993424833213a964b7ee44cde16f6e9fbe490f36bbddb361204d70244f3257e",
+      "source": "main@84f0170"
+    },
+    {
+      "path": "lib/db/migrations/0033_sentra_seed.sql",
+      "filename": "0033_sentra_seed.sql",
+      "sha256": "3ca0fb89909d4d1e65f53b3ec4de3fae357c28c62e98e5c0e6843844af184685",
+      "source": "main@84f0170"
+    },
+    {
+      "path": "lib/db/migrations/0034_metered_billing_meters.sql",
+      "filename": "0034_metered_billing_meters.sql",
+      "sha256": "17018d0f77e85b146a7cfda161e03ecede025c46723e9a2d935ef298091332ad",
+      "source": "main@84f0170"
+    },
+    {
+      "path": "lib/db/migrations/0034_pulse_briefing_seed.sql",
+      "filename": "0034_pulse_briefing_seed.sql",
+      "sha256": "1bdf6c4c7c925635fb25c0104c40014da06e2080c2d56f99a1d84b1741ea6df7",
+      "source": "main@84f0170"
+    },
+    {
+      "path": "lib/db/migrations/0035_counsel_gc_tables.sql",
+      "filename": "0035_counsel_gc_tables.sql",
+      "sha256": "640aca1175ca5775da4405c0182755e70b3376905859eea777c562791f92815d",
+      "source": "main@84f0170"
+    },
+    {
+      "path": "lib/db/migrations/0036_counsel_gc_seed.sql",
+      "filename": "0036_counsel_gc_seed.sql",
+      "sha256": "ca5e950281ef8c9ff62d429b1e28a0db2d5efa61c7b7dd46fa6502b2a08ba7ed",
+      "source": "main@84f0170"
+    },
+    {
+      "path": "lib/db/migrations/0037_pulse_full_seed.sql",
+      "filename": "0037_pulse_full_seed.sql",
+      "sha256": "a32fc0e039e84ca142f777ee40e810e0b1a1afc081dfdb08b5cca3ca661f2e89",
+      "source": "main@84f0170"
+    },
+    {
+      "path": "lib/db/migrations/0038_net30_payments_unique_constraints.sql",
+      "filename": "0038_net30_payments_unique_constraints.sql",
+      "sha256": "3233ed719bc9c9b644ee4c3a82d26d60755dbb2225309da63c213d696cddd5b9",
+      "source": "main@84f0170"
+    },
+    {
+      "path": "lib/db/migrations/0038_pulse_org_fanout_v2.sql",
+      "filename": "0038_pulse_org_fanout_v2.sql",
+      "sha256": "e0a2a1c26da407500ce9eda218739292e83faf51724ad827ef955b373e324bb2",
+      "source": "main@84f0170"
+    },
+    {
+      "path": "lib/db/migrations/0039_counsel_clause_genome.sql",
+      "filename": "0039_counsel_clause_genome.sql",
+      "sha256": "56f1ca1ea1bbcf220d5c00d49e4d5432756e6e19e80a2defeb82424a93e06652",
+      "source": "main@84f0170"
+    },
+    {
+      "path": "lib/db/migrations/0039_subscription_credits.sql",
+      "filename": "0039_subscription_credits.sql",
+      "sha256": "fe1335c2d99f6ecbfc7a6d58c04e3e0fcff77b95bb422a6ec8bad319780d46af",
+      "source": "main@84f0170"
+    },
+    {
+      "path": "lib/db/migrations/0040_carlota_chat_sessions.sql",
+      "filename": "0040_carlota_chat_sessions.sql",
+      "sha256": "efc92f1e93872fbefa8696b8f444c257473d73dd1ab9c34710b5fa9213cc872b",
+      "source": "main@84f0170"
+    },
+    {
+      "path": "lib/db/migrations/0040_refund_idempotency_composite_key.sql",
+      "filename": "0040_refund_idempotency_composite_key.sql",
+      "sha256": "bfde0445eec168d621b72b5ddb3eca4cf0c50c8717563b1aacd5f62236dfa28c",
+      "source": "main@84f0170"
+    },
+    {
+      "path": "lib/db/migrations/0041_document_lifecycle.sql",
+      "filename": "0041_document_lifecycle.sql",
+      "sha256": "0669b372d9835d5a0ffdf18191fd96f7235d8bfc701ad178d0daf21a5dfa4a4a",
+      "source": "main@84f0170"
+    },
+    {
+      "path": "lib/db/migrations/0042_conduit_reverse_etl.sql",
+      "filename": "0042_conduit_reverse_etl.sql",
+      "sha256": "0fbbfc4e8b4b66da0756b670bf2074748b72ae4db60a881e92ee2c29e15decc4",
+      "source": "main@84f0170"
+    },
+    {
+      "path": "lib/db/migrations/0042_geo_intel_pins.sql",
+      "filename": "0042_geo_intel_pins.sql",
+      "sha256": "d0572b77657e2353b881dd16de390fd3f3c8e4062fdb2a762bb057eb08db1bff",
+      "source": "main@84f0170"
+    },
+    {
+      "path": "lib/db/migrations/0042_schema_maintenance_pass.sql",
+      "filename": "0042_schema_maintenance_pass.sql",
+      "sha256": "c026a3291d896eed18ee6f6b2d2840667e71bebc1cd6930e56b405a3fd336567",
+      "source": "main@84f0170"
+    },
+    {
+      "path": "lib/db/migrations/0043_pulse_briefing_publications.sql",
+      "filename": "0043_pulse_briefing_publications.sql",
+      "sha256": "8f06a0c7ca8af7458810283d32a841cba92e38ea1c8ffc334304a54f53990607",
+      "source": "main@84f0170"
+    },
+    {
+      "path": "lib/db/migrations/0044_distribution_retry_count.sql",
+      "filename": "0044_distribution_retry_count.sql",
+      "sha256": "44cdd0c65f58e204b4edde919db765a499c1b272a7a14391c4019ad1be8ec959",
+      "source": "main@84f0170"
+    }
+  ],
+  "note": "Manifest for szl-holdings/platform main@84f0170 plus 0149-0151. PR #1195 migrations 0147/0148 are merged only into open PR #1182 branch fix/queue-verify-dependency-closure-20261225, not main, and are not applied on Neon platform. They are omitted so the boot gate matches main."
+}
