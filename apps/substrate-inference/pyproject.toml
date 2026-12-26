@@ -20,7 +20,7 @@ test = [
 ]
 gpu = [
     "torch>=2.14.0",
-    "transformers>=5.17.0",
+    "transformers==5.25.1",
     "accelerate>=1.2.0",
     "safetensors>=0.5.0",
     "peft>=0.14.0",
