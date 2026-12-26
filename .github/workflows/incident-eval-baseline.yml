@@ -1,0 +1,63 @@
+name: Incident-to-Eval Baseline
+
+# EVOLVE US master plan 2026-12-26 (sha256 26e6de8a...) TOP_10_ADOPTIONS #2
+# -> DEDUPED_DOMAIN_MAP row 7: the incident -> eval baseline battery.
+#
+# NON-BLOCKING BY DESIGN: this workflow is not a required check and the
+# battery's thresholds stay advisory until the baseline review ratifies
+# them (the plan's row-7 constraint note). It fails only on pipeline
+# integrity (fail-closed): malformed or unsanitized fixtures, broken
+# graders, or contract-test failures. Drift in the battery verdicts is
+# reported in the uploaded artifact, never suppressed.
+
+on:
+  workflow_dispatch: {}
+  pull_request:
+    branches: [main]
+    paths:
+      - 'evals/incidents/**'
+      - 'scripts/incident-evals/**'
+      - '.github/workflows/incident-eval-baseline.yml'
+  push:
+    branches: [main]
+    paths:
+      - 'evals/incidents/**'
+      - 'scripts/incident-evals/**'
+      - '.github/workflows/incident-eval-baseline.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: incident-eval-baseline-${{ github.head_ref || github.sha }}
+  cancel-in-progress: true
+
+jobs:
+  baseline:
+    name: Incident-to-eval baseline battery (report-only)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '24'
+      - name: Run incident-to-eval contract tests (fail-closed)
+        run: node --test scripts/incident-evals/baseline.test.ts
+      - name: Render the baseline report (deterministic markdown + json)
+        run: |
+          node scripts/incident-evals/baseline.ts --format markdown > incident-eval-baseline.md
+          node scripts/incident-evals/baseline.ts --format json > incident-eval-baseline.json
+      - name: Upload the baseline report artifact (evidence, non-gating)
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: incident-eval-baseline-${{ github.run_id }}
+          path: |
+            incident-eval-baseline.md
+            incident-eval-baseline.json
+          retention-days: 30
