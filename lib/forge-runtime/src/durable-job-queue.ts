@@ -231,7 +231,9 @@ export class DurableJobQueue {
   private workerId: string;
   private isRunning = false;
   private isShuttingDown = false;
-  private activeJobs = new Map<string, Promise<void>>();
+  // The same worker can reclaim a job while its expired handler is still unwinding.
+  // Keep every run visible to shutdown, even when two runs share the job ID.
+  private activeJobs = new Map<number, Promise<void>>();
   private pollTimers: ReturnType<typeof setInterval>[] = [];
   private heartbeatTimer: ReturnType<typeof setInterval> | null = null;
   private publishFn?: WsPublishFn;
@@ -485,23 +487,25 @@ export class DurableJobQueue {
       for (const row of result.rows) {
         const job = this.rawRowToJob(row);
         const runId = row.run_id as number;
-        this.leaseEpochs.set(job.id, Number(row.lease_epoch));
+        // An attempt owns the epoch returned with its run, never a later one.
+        const epoch = Number(row.lease_epoch);
+        this.leaseEpochs.set(job.id, epoch);
 
         this.queueConcurrency.set(queueName, (this.queueConcurrency.get(queueName) ?? 0) + 1);
 
-        const execution = this.executeJob(job, runId, pool).finally(() => {
+        const execution = this.executeJob(job, runId, epoch, pool).finally(() => {
           this.queueConcurrency.set(
             queueName,
             Math.max(0, (this.queueConcurrency.get(queueName) ?? 1) - 1),
           );
-          this.activeJobs.delete(job.id);
-          this.leaseEpochs.delete(job.id);
+          this.activeJobs.delete(runId);
+          if (this.leaseEpochs.get(job.id) === epoch) this.leaseEpochs.delete(job.id);
           if (!this.isShuttingDown) {
             setImmediate(() => this.pollQueue(queueName));
           }
         });
 
-        this.activeJobs.set(job.id, execution);
+        this.activeJobs.set(runId, execution);
       }
     } catch (err) {
       logger.warn({ err, queue: queueName }, 'DurableJobQueue: poll failed');
@@ -510,7 +514,12 @@ export class DurableJobQueue {
     }
   }
 
-  private async executeJob(job: DurableJob, runId: number, pool: AnyPool): Promise<void> {
+  private async executeJob(
+    job: DurableJob,
+    runId: number,
+    epoch: number,
+    pool: AnyPool,
+  ): Promise<void> {
     const handler = this.handlers.get(job.type);
     const start = Date.now();
 
@@ -518,6 +527,7 @@ export class DurableJobQueue {
       await this.handleFailure(
         job,
         runId,
+        epoch,
         pool,
         new Error(`No handler registered for job type: ${job.type}`),
         start,
@@ -533,8 +543,6 @@ export class DurableJobQueue {
         logger.info({ jobId: job.id, jobType: job.type, ...data }, `[job] ${msg}`);
       },
       heartbeat: async () => {
-        const epoch = this.leaseEpochs.get(job.id);
-        if (epoch === undefined) return;
         await pool.query(
           `UPDATE durable_jobs
            SET last_heartbeat_at = NOW(),
@@ -554,7 +562,6 @@ export class DurableJobQueue {
 
       const durationMs = Date.now() - start;
 
-      const epoch = this.leaseEpochs.get(job.id);
       const completed = await pool.query(
         `WITH owned AS (
            UPDATE durable_jobs
@@ -579,7 +586,7 @@ export class DurableJobQueue {
          RETURNING id
        )
        SELECT job_id FROM owned`,
-        [job.id, this.workerId, epoch ?? -1, durationMs, runId],
+        [job.id, this.workerId, epoch, durationMs, runId],
       );
       if (completed.rows.length === 0) {
         logger.warn(
@@ -603,13 +610,14 @@ export class DurableJobQueue {
 
       await this.resolveWaitingJobs();
     } catch (err) {
-      await this.handleFailure(job, runId, pool, err, start);
+      await this.handleFailure(job, runId, epoch, pool, err, start);
     }
   }
 
   private async handleFailure(
     job: DurableJob,
     runId: number,
+    epoch: number,
     pool: AnyPool,
     err: unknown,
     startMs: number,
@@ -617,8 +625,6 @@ export class DurableJobQueue {
     const durationMs = Date.now() - startMs;
     const errorMsg = err instanceof Error ? err.message : String(err);
     const newRetryCount = job.retryCount + 1;
-
-    const epoch = this.leaseEpochs.get(job.id);
 
     if (newRetryCount <= job.maxRetries) {
       const backoffMs = Math.min(job.retryDelayMs * 2 ** (newRetryCount - 1), 300_000);
@@ -649,7 +655,7 @@ export class DurableJobQueue {
          RETURNING id
        )
        SELECT job_id FROM owned`,
-        [newRetryCount, retryAt, errorMsg, job.id, this.workerId, epoch ?? -1, durationMs, runId],
+        [newRetryCount, retryAt, errorMsg, job.id, this.workerId, epoch, durationMs, runId],
       );
       if (retried.rows.length === 0) {
         logger.warn(
@@ -705,7 +711,7 @@ export class DurableJobQueue {
           errorMsg,
           job.id,
           this.workerId,
-          epoch ?? -1,
+          epoch,
           durationMs,
           runId,
           job.type,
@@ -749,7 +755,8 @@ export class DurableJobQueue {
   private async updateHeartbeats(): Promise<void> {
     if (this.activeJobs.size === 0) return;
     const pool = await this.getPool();
-    const activeIds = [...this.activeJobs.keys()];
+    // Bulk renewal only needs the latest local claim per job.
+    const activeIds = [...this.leaseEpochs.keys()];
     if (activeIds.length === 0) return;
 
     await pool.query(
