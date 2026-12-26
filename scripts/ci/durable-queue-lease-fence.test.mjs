@@ -185,3 +185,47 @@ test('stale failure and dead-letter cannot overwrite a newer lease', async (t) =
   const outbox = await client.query("SELECT COUNT(*)::int AS n FROM job_outbox WHERE job_id = 'job-fail'");
   assert.equal(outbox.rows[0].n, 0);
 });
+
+test('reclaim on the same worker leaves the newer run and outbox intact', async (t) => {
+  const { client, schema } = await fixture(t);
+  const queue = attach(client, schema);
+  queue.configureQueue('same', { concurrency: 2 });
+  await client.query("INSERT INTO durable_jobs (job_id, type, queue) VALUES ('reclaim', 'fence', 'same')");
+  const attempts = [];
+  queue.register('fence', async (_job, ctx) => {
+    const hold = Promise.withResolvers();
+    attempts.push({ release: hold.resolve, ctx });
+    await hold.promise;
+  });
+  await queue.pollQueue('same');
+  const [old] = queue.activeJobs.values();
+  await client.query("UPDATE durable_jobs SET lease_expires_at = NOW() - INTERVAL '1 second' WHERE job_id = 'reclaim'");
+  await queue.recoverStaleJobs();
+  await queue.pollQueue('same');
+  queue.isShuttingDown = true;
+  const all = [...queue.activeJobs.values()];
+  try {
+    assert.equal(attempts.length, 2);
+    // A stale heartbeat must leave the replacement's timestamp untouched.
+    await client.query("UPDATE durable_jobs SET last_heartbeat_at = NULL WHERE job_id = 'reclaim'");
+    await attempts[0].ctx.heartbeat();
+    const after = await client.query("SELECT last_heartbeat_at FROM durable_jobs WHERE job_id = 'reclaim'");
+    assert.equal(after.rows[0].last_heartbeat_at, null);
+    attempts[0].release();
+    await old;
+    assert.equal(queue.activeJobs.size, 1);
+    await queue.updateHeartbeats();
+    const renewed = await client.query("SELECT status, last_heartbeat_at, lease_epoch FROM durable_jobs WHERE job_id = 'reclaim'");
+    assert.equal(renewed.rows[0].status, 'running');
+    assert.equal(renewed.rows[0].lease_epoch, 2);
+    assert.ok(renewed.rows[0].last_heartbeat_at);
+    assert.equal((await client.query("SELECT * FROM job_outbox WHERE job_id = 'reclaim'")).rowCount, 0);
+  } finally {
+    for (const attempt of attempts) attempt.release();
+    await Promise.all(all);
+  }
+  const runs = await client.query("SELECT id, status, lease_epoch FROM job_runs WHERE job_id = 'reclaim' ORDER BY lease_epoch");
+  assert.deepEqual(runs.rows.map(r => [r.status, r.lease_epoch]), [['failed', 1], ['completed', 2]]);
+  const events = await client.query("SELECT lease_epoch, event_type, payload FROM job_outbox WHERE job_id = 'reclaim'");
+  assert.deepEqual(events.rows, [{ lease_epoch: 2, event_type: 'completed', payload: { run_id: runs.rows[1].id } }]);
+});
