@@ -2,6 +2,20 @@ import { serverTelemetry } from '@szl-holdings/observability';
 import { randomUUID } from 'node:crypto';
 import type { WsPublishFn } from './job-queue.js';
 import { logger } from './logger.js';
+import {
+  DEFAULT_LEASE_TIMEOUT_MS,
+  LEASE_SWEEP_INTERVAL_MS,
+  fencedBatchHeartbeatUpdate,
+  fencedCompleteJobRunUpdate,
+  fencedCompleteJobUpdate,
+  fencedDeadLetterJobUpdate,
+  fencedErrorMessage,
+  fencedHeartbeatUpdate,
+  fencedRetryJobUpdate,
+  interpretFenceResult,
+  jobRunFailedUpdate,
+  leaseSweepUpdate,
+} from './durable-job-queue-fencing.js';
 
 /**
  * Job status lifecycle:
@@ -102,6 +116,7 @@ export class DurableJobQueue {
   private activeJobs = new Map<string, Promise<void>>();
   private pollTimers: ReturnType<typeof setInterval>[] = [];
   private heartbeatTimer: ReturnType<typeof setInterval> | null = null;
+  private leaseSweepTimer: ReturnType<typeof setInterval> | null = null;
   private publishFn?: WsPublishFn;
   private queueConfigs: Map<string, QueueConfig>;
   private queueConcurrency = new Map<string, number>();
@@ -209,6 +224,15 @@ export class DurableJobQueue {
       });
     }, 15_000);
 
+    // Lease sweeping: reclaim only leases that provably expired, at
+    // startup and periodically, so a crashed worker's jobs are re-run
+    // without ever stealing a live lease from a healthy worker.
+    this.leaseSweepTimer = setInterval(() => {
+      this.recoverStaleJobs().catch((err) => {
+        logger.warn({ err }, 'DurableJobQueue: lease sweep failed');
+      });
+    }, LEASE_SWEEP_INTERVAL_MS);
+
     logger.info(
       { workerId: this.workerId, queues: [...this.queueConfigs.keys()] },
       'DurableJobQueue: started',
@@ -219,18 +243,18 @@ export class DurableJobQueue {
     try {
       const pool = await this.getPool();
 
-      const result = await pool.query(
-        `UPDATE durable_jobs
-         SET status = 'pending', worker_id = NULL, started_at = NULL, updated_at = NOW()
-         WHERE status = 'running'`,
-      );
+      const sweep = leaseSweepUpdate(DEFAULT_LEASE_TIMEOUT_MS);
+      const result = await pool.query(sweep.text, sweep.values);
 
       const recovered = result.rowCount ?? 0;
       if (recovered > 0) {
-        logger.info({ recovered }, 'DurableJobQueue: recovered orphaned running jobs on startup');
+        logger.info(
+          { recovered, leaseTimeoutMs: DEFAULT_LEASE_TIMEOUT_MS },
+          'DurableJobQueue: lease sweep reclaimed expired running jobs',
+        );
       }
     } catch (err) {
-      logger.warn({ err }, 'DurableJobQueue: stale job recovery failed (non-fatal)');
+      logger.warn({ err }, 'DurableJobQueue: lease sweep failed (non-fatal)');
     }
   }
 
@@ -357,9 +381,13 @@ export class DurableJobQueue {
         logger.info({ jobId: job.id, jobType: job.type, ...data }, `[job] ${msg}`);
       },
       heartbeat: async () => {
-        await pool.query(`UPDATE durable_jobs SET last_heartbeat_at = NOW() WHERE job_id = $1`, [
-          job.id,
-        ]);
+        const heartbeat = fencedHeartbeatUpdate(job.id, this.workerId);
+        const result = await pool.query(heartbeat.text, heartbeat.values);
+        if (interpretFenceResult(result.rowCount) === 'fenced') {
+          // Fail-closed: the lease is gone. Abort the handler so a stale
+          // attempt stops producing further business effects.
+          throw new Error(fencedErrorMessage(job.id, this.workerId));
+        }
       },
     };
 
@@ -368,15 +396,19 @@ export class DurableJobQueue {
 
       const durationMs = Date.now() - start;
 
-      await pool.query(
-        `UPDATE durable_jobs SET status = 'completed', completed_at = NOW(), updated_at = NOW() WHERE job_id = $1`,
-        [job.id],
-      );
+      const complete = fencedCompleteJobUpdate(job.id, this.workerId);
+      const completeResult = await pool.query(complete.text, complete.values);
+      if (interpretFenceResult(completeResult.rowCount) === 'fenced') {
+        // Fail-closed: this attempt no longer owns the lease (it expired
+        // and the job was reclaimed). Record the fence on this attempt's
+        // run row, publish nothing, and leave the job to its current
+        // owner.
+        await this.recordFencedAttempt(job, runId, pool, durationMs, 'completion');
+        return;
+      }
 
-      await pool.query(
-        `UPDATE job_runs SET status = 'completed', completed_at = NOW(), duration_ms = $1 WHERE id = $2`,
-        [durationMs, runId],
-      );
+      const completeRun = fencedCompleteJobRunUpdate(runId, durationMs);
+      await pool.query(completeRun.text, completeRun.values);
 
       logger.debug({ jobId: job.id, type: job.type, durationMs }, 'DurableJobQueue: job completed');
 
@@ -407,22 +439,22 @@ export class DurableJobQueue {
     const errorMsg = err instanceof Error ? err.message : String(err);
     const newRetryCount = job.retryCount + 1;
 
-    await pool.query(
-      `UPDATE job_runs SET status = 'failed', completed_at = NOW(), duration_ms = $1, error = $2 WHERE id = $3`,
-      [durationMs, errorMsg, runId],
-    );
-
     if (newRetryCount <= job.maxRetries) {
       const backoffMs = Math.min(job.retryDelayMs * 2 ** (newRetryCount - 1), 300_000);
       const retryAt = new Date(Date.now() + backoffMs);
 
-      await pool.query(
-        `UPDATE durable_jobs
-         SET status = 'pending', retry_count = $1, scheduled_at = $2, error = $3,
-             started_at = NULL, worker_id = NULL, updated_at = NOW()
-         WHERE job_id = $4`,
-        [newRetryCount, retryAt, errorMsg, job.id],
-      );
+      const retry = fencedRetryJobUpdate(job.id, this.workerId, newRetryCount, retryAt, errorMsg);
+      const retryResult = await pool.query(retry.text, retry.values);
+      if (interpretFenceResult(retryResult.rowCount) === 'fenced') {
+        // Fail-closed: a stale attempt must not reset a job another
+        // worker now owns. Record the fence on this attempt's run row
+        // only.
+        await this.recordFencedAttempt(job, runId, pool, durationMs, 'retry', errorMsg);
+        return;
+      }
+
+      const failedRun = jobRunFailedUpdate(runId, durationMs, errorMsg);
+      await pool.query(failedRun.text, failedRun.values);
 
       logger.warn(
         { jobId: job.id, type: job.type, attempt: newRetryCount, backoffMs, err },
@@ -436,10 +468,18 @@ export class DurableJobQueue {
         metadata: { jobId: job.id, attempt: newRetryCount, error: errorMsg },
       });
     } else {
-      await pool.query(
-        `UPDATE durable_jobs SET status = 'dead_letter', completed_at = NOW(), error = $1, updated_at = NOW() WHERE job_id = $2`,
-        [errorMsg, job.id],
-      );
+      const deadLetter = fencedDeadLetterJobUpdate(job.id, this.workerId, errorMsg);
+      const deadLetterResult = await pool.query(deadLetter.text, deadLetter.values);
+      if (interpretFenceResult(deadLetterResult.rowCount) === 'fenced') {
+        // Fail-closed: a stale attempt must not dead-letter a job
+        // another worker now owns. Record the fence on this attempt's
+        // run row only.
+        await this.recordFencedAttempt(job, runId, pool, durationMs, 'dead_letter', errorMsg);
+        return;
+      }
+
+      const failedRun = jobRunFailedUpdate(runId, durationMs, errorMsg);
+      await pool.query(failedRun.text, failedRun.values);
 
       await pool.query(
         `INSERT INTO dead_letter_queue
@@ -479,17 +519,42 @@ export class DurableJobQueue {
     }
   }
 
+  /**
+   * Fail-closed fence rejection: record the fence on this attempt's own
+   * job_runs row, warn audibly, and touch no shared job state.
+   */
+  private async recordFencedAttempt(
+    job: DurableJob,
+    runId: number,
+    pool: AnyPool,
+    durationMs: number,
+    phase: string,
+    cause?: string,
+  ): Promise<void> {
+    const fenceMsg = fencedErrorMessage(job.id, this.workerId);
+    const runMsg = cause ? `${fenceMsg} | cause: ${cause}` : fenceMsg;
+    const failedRun = jobRunFailedUpdate(runId, durationMs, runMsg);
+    await pool.query(failedRun.text, failedRun.values);
+    logger.warn(
+      { jobId: job.id, type: job.type, workerId: this.workerId, runId, phase },
+      'DurableJobQueue: attempt fenced — job state left untouched',
+    );
+    serverTelemetry.recordBusinessEvent({
+      type: 'job_fenced',
+      domain: job.type,
+      success: false,
+      metadata: { jobId: job.id, queue: job.queue, phase },
+    });
+  }
+
   private async updateHeartbeats(): Promise<void> {
     if (this.activeJobs.size === 0) return;
     const pool = await this.getPool();
     const activeIds = [...this.activeJobs.keys()];
     if (activeIds.length === 0) return;
 
-    await pool.query(
-      `UPDATE durable_jobs SET last_heartbeat_at = NOW()
-       WHERE job_id = ANY($1::text[]) AND status = 'running'`,
-      [activeIds],
-    );
+    const batchHeartbeat = fencedBatchHeartbeatUpdate(activeIds, this.workerId);
+    await pool.query(batchHeartbeat.text, batchHeartbeat.values);
   }
 
   async getStats(): Promise<{
@@ -673,6 +738,11 @@ export class DurableJobQueue {
     if (this.heartbeatTimer) {
       clearInterval(this.heartbeatTimer);
       this.heartbeatTimer = null;
+    }
+
+    if (this.leaseSweepTimer) {
+      clearInterval(this.leaseSweepTimer);
+      this.leaseSweepTimer = null;
     }
 
     const maxWaitMs = 30_000;
