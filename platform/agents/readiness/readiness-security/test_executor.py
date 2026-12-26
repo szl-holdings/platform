@@ -11,6 +11,7 @@ import subprocess
 import unittest
 from datetime import datetime, timezone
 from unittest.mock import patch
+from urllib.parse import quote
 
 
 MODULE_PATH = pathlib.Path(__file__).with_name("executor.py")
@@ -45,13 +46,23 @@ def run(file: str, sha: str = HEAD, conclusion: str = "success", run_id: int = 1
     }
 
 
+def runs_endpoint(repo: str, filename: str) -> str:
+    return (f"repos/{repo}/actions/workflows/{quote(filename, safe='')}/runs"
+            f"?branch=main&head_sha={HEAD}&per_page=100")
+
+
 def github_reads(runs: list[dict], repo: str = REPO,
                  workflow_files: list[dict] = WORKFLOW_FILES) -> dict[str, tuple[int, str]]:
-    return {
+    responses = {
         f"repos/{repo}/contents/.github/workflows?ref={HEAD}": (0, json.dumps(workflow_files)),
-        f"repos/{repo}/actions/runs?branch=main&head_sha={HEAD}&per_page=100":
-            (0, json.dumps({"total_count": len(runs), "workflow_runs": runs})),
     }
+    for entry in workflow_files:
+        name = entry["name"]
+        matches = [row for row in runs if row["path"] == f".github/workflows/{name}"]
+        responses[runs_endpoint(repo, name)] = (0, json.dumps({
+            "total_count": len(matches), "workflow_runs": matches,
+        }))
+    return responses
 
 
 def platform_reads(workflow_content: str = PLATFORM_WORKFLOW, *,
@@ -116,7 +127,7 @@ class SecurityReadinessTest(unittest.TestCase):
         self.assertTrue(all(value is None for value in observed["present"].values()))
 
         responses = github_reads([])
-        responses[f"repos/{REPO}/actions/runs?branch=main&head_sha={HEAD}&per_page=100"] = (1, "HTTP 500")
+        responses[runs_endpoint(REPO, "trivy.yml")] = (1, "HTTP 500")
         with patch.object(security, "gh", side_effect=fake_gh(responses)):
             observed = security.workflow_status(REPO, "main", HEAD)
         self.assertEqual(observed["runs_status"], "READ_FAILED")
@@ -190,6 +201,48 @@ class SecurityReadinessTest(unittest.TestCase):
         with patch.object(security, "gh", side_effect=fake_gh(responses)):
             observed = security.workflow_status(REPO, "main", HEAD)
         self.assertEqual(observed["controls"]["sbom"]["status"], "NO_CURRENT_HEAD_RUN")
+
+    def test_busy_platform_evaluates_each_control_without_a_global_run_query(self) -> None:
+        responses = platform_reads(workflow_conclusion="failure")
+        # A busy main branch can exceed the repository-wide cap even when
+        # every security workflow has a complete, short run history.
+        global_url = f"repos/{PLATFORM}/actions/runs?branch=main&head_sha={HEAD}&per_page=100"
+        responses[global_url] = (0, json.dumps({"total_count": 2460, "workflow_runs": []}))
+        responses[runs_endpoint(PLATFORM, "trivy.yml")] = (0, json.dumps({
+            "total_count": 2, "workflow_runs": [
+                run("trivy.yml", run_id=2), run("trivy.yml", run_id=4, conclusion="failure"),
+            ],
+        }))
+        with patch.object(security, "gh", side_effect=fake_gh(responses)) as provider:
+            observed = security.workflow_status(PLATFORM, "main", HEAD)
+        self.assertNotIn(global_url, [call.args[0] for call in provider.call_args_list])
+        self.assertEqual(observed["runs_status"], "OBSERVED")
+        self.assertEqual(observed["recent_success"],
+                         {"sbom": True, "trivy": False, "gitleaks": True})
+        self.assertEqual(observed["controls"]["trivy"]["run_id"], 4)
+        self.assertEqual(observed["controls"]["gitleaks"]["job_ids"], [300])
+
+    def test_last_workflow_read_failure_discards_prior_control_evidence(self) -> None:
+        for response, reason in (
+            ((0, json.dumps({"total_count": 1000, "workflow_runs": [run("trivy.yml")]})),
+             "RUN_LIST_LIMIT_REACHED"),
+            ((0, json.dumps({"total_count": 2, "workflow_runs": [run("trivy.yml")]})),
+             "RUN_LIST_INCOMPLETE"),
+            ((1, "RATE_LIMITED"), "RATE_LIMITED"),
+            ((1, "HTTP 500"), "READ_FAILED"),
+        ):
+            with self.subTest(reason=reason):
+                responses = platform_reads()
+                responses[runs_endpoint(PLATFORM, "trivy.yml")] = response
+                with patch.object(security, "gh", side_effect=fake_gh(responses)) as provider:
+                    observed = security.workflow_status(PLATFORM, "main", HEAD)
+                calls = [call.args[0] for call in provider.call_args_list]
+                self.assertIn(runs_endpoint(PLATFORM, "sbom.yml"), calls)
+                self.assertIn(runs_endpoint(PLATFORM, "security.yml"), calls)
+                self.assertEqual(observed["runs_status"], reason)
+                self.assertTrue(all(v is None for v in observed["recent_success"].values()))
+                self.assertTrue(all(c["status"] == reason and "run_id" not in c
+                                    for c in observed["controls"].values()))
 
     def test_platform_security_workflow_binds_gitleaks_job_and_scan_step(self) -> None:
         with patch.object(security, "gh", side_effect=fake_gh(platform_reads(
@@ -341,9 +394,8 @@ class SecurityReadinessTest(unittest.TestCase):
 
     def test_platform_security_workflow_wrong_head_cannot_use_successful_job(self) -> None:
         responses = platform_reads()
-        runs_endpoint = f"repos/{PLATFORM}/actions/runs?branch=main&head_sha={HEAD}&per_page=100"
-        responses[runs_endpoint] = (0, json.dumps({"total_count": 3, "workflow_runs": [
-            run("sbom.yml", run_id=1), run("trivy.yml", run_id=2),
+        responses[runs_endpoint(PLATFORM, "security.yml")] = (0, json.dumps({
+            "total_count": 1, "workflow_runs": [
             run("security.yml", OLD, run_id=3)]}))
         with patch.object(security, "gh", side_effect=fake_gh(responses)) as provider:
             observed = security.workflow_status(PLATFORM, "main", HEAD)
@@ -353,11 +405,10 @@ class SecurityReadinessTest(unittest.TestCase):
 
     def test_platform_security_workflow_stale_run_cannot_use_successful_job(self) -> None:
         responses = platform_reads(workflow_conclusion="failure")
-        runs_endpoint = f"repos/{PLATFORM}/actions/runs?branch=main&head_sha={HEAD}&per_page=100"
         stale = run("security.yml", conclusion="failure", run_id=3)
         stale["created_at"] = "2026-09-02T00:00:00Z"
-        responses[runs_endpoint] = (0, json.dumps({"total_count": 3, "workflow_runs": [
-            run("sbom.yml", run_id=1), run("trivy.yml", run_id=2), stale]}))
+        responses[runs_endpoint(PLATFORM, "security.yml")] = (0, json.dumps({
+            "total_count": 1, "workflow_runs": [stale]}))
         with patch.object(security, "gh", side_effect=fake_gh(responses)) as provider:
             observed = security.workflow_status(PLATFORM, "main", HEAD)
         self.assertEqual(observed["controls"]["gitleaks"]["status"], "STALE_RUN")

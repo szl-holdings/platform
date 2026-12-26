@@ -42,13 +42,16 @@ The agent emits one Khipu receipt; it does not modify the observed repositories.
    `RUN_IN_PROGRESS`/`HOLD`; a failed required workflow or Gitleaks job yields
    `RED`.
    Any invalid timestamp on a matching current-head run holds that control,
-   even if an older success is present. The GitHub run query filters by both
-   branch and observed head SHA, then reads pages of 100. The Platform jobs
+   even if an older success is present. Each distinct workflow gets one
+   paginated query filtered by branch and observed head SHA. Queries use the
+   exact filename and read pages of 100. Runs must match the queried path
+   including case, optionally followed by the observed branch ref. Reusing
+   a run ID across different workflows invalidates the result. The Platform jobs
    query also follows pages. Collection requires stable nonnegative integer
    `total_count`, unique positive integer IDs, and complete pages. Read errors,
    rate limits, malformed pages, duplicate IDs, changing counts and short
    incomplete pages discard partial results and leave required evidence `HOLD`.
-   A count reaching 1,000 is `RUN_LIST_LIMIT_REACHED` or
+   A count reaching 1,000 on any single query is `RUN_LIST_LIMIT_REACHED` or
    `JOB_LIST_LIMIT_REACHED`/`HOLD`; the filtered Actions API ceiling must not be
    confused with a complete result. Count/ID checks detect common page drift,
    but do not create an atomic API snapshot or prove that no run changed after

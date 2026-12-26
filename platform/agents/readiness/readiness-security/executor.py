@@ -306,16 +306,16 @@ def workflow_status(repo: str, branch: str, head_sha: str) -> dict:
         entries = json.loads(out)
         if not isinstance(entries, list):
             raise ValueError("workflow directory is not a list")
-        names = [entry["name"].lower() for entry in entries
+        names = [entry["name"] for entry in entries
                  if isinstance(entry, dict) and entry.get("type") == "file"
                  and isinstance(entry.get("name"), str)
                  and entry["name"].lower().endswith((".yml", ".yaml"))]
     except (TypeError, ValueError, KeyError):
         return _unavailable_workflows("INVALID_RESPONSE")
 
-    files = {ctrl: [name for name in names if any(n in name for n in needles)]
+    files = {ctrl: [name for name in names if any(n in name.lower() for n in needles)]
              for ctrl, needles in REQUIRED_WORKFLOWS.items()}
-    files["gitleaks"] = [name for name in names if SECRET_SCANNER_NAME.search(name)]
+    files["gitleaks"] = [name for name in names if SECRET_SCANNER_NAME.search(name.lower())]
     discovery_status = {ctrl: "SUCCESS" if matches else "MISSING_WORKFLOW"
                         for ctrl, matches in files.items()}
     if repo.lower() == PLATFORM_REPO:
@@ -324,17 +324,34 @@ def workflow_status(repo: str, branch: str, head_sha: str) -> dict:
     present = {ctrl: (True if discovery_status[ctrl] == "SUCCESS" else
                       False if discovery_status[ctrl] == "MISSING_WORKFLOW" else None)
                for ctrl in REQUIRED_WORKFLOWS}
-    read_status, runs = _paged_github_list(
-        f"repos/{repo}/actions/runs?branch={quote(branch, safe='')}&head_sha={head_sha}"
-        f"&per_page={API_PAGE_SIZE}", "workflow_runs", "RUN_LIST")
-    if read_status != "OBSERVED":
-        return {
-            "listing_status": "OBSERVED", "runs_status": read_status, "present": present,
-            "recent_success": {ctrl: None for ctrl in REQUIRED_WORKFLOWS},
-            "controls": {ctrl: {"status": read_status if discovery_status[ctrl] == "SUCCESS"
-                                else discovery_status[ctrl],
-                                "workflow_files": files[ctrl]} for ctrl in REQUIRED_WORKFLOWS},
-        }
+    # Query each workflow endpoint independently. The repository-wide Actions
+    # endpoint is capped at 1,000 runs and can become permanently ambiguous for
+    # busy repositories. Per-workflow endpoints keep each control bounded and
+    # avoid treating unrelated workflow history as evidence.
+    workflow_runs_by_file: dict[str, list[dict]] = {}
+    seen_run_ids: set[int] = set()
+    for workflow_file in sorted({name for names in files.values() for name in names}):
+        read_status, workflow_runs = _paged_github_list(
+            f"repos/{repo}/actions/workflows/{quote(workflow_file, safe='')}/runs"
+            f"?branch={quote(branch, safe='')}&head_sha={head_sha}"
+            f"&per_page={API_PAGE_SIZE}", "workflow_runs", "RUN_LIST")
+        # The endpoint alone does not establish which workflow a run belongs to.
+        # Preserve the filename's case and bind each result to that exact path.
+        expected_path = f".github/workflows/{workflow_file}"
+        paths = (expected_path, f"{expected_path}@refs/heads/{branch}")
+        matching = [run for run in workflow_runs if run.get("path") in paths]
+        if any(run["id"] in seen_run_ids for run in matching):
+            read_status = "RUN_LIST_DUPLICATE"
+        if read_status != "OBSERVED":
+            return {
+                "listing_status": "OBSERVED", "runs_status": read_status, "present": present,
+                "recent_success": {ctrl: None for ctrl in REQUIRED_WORKFLOWS},
+                "controls": {ctrl: {"status": read_status if discovery_status[ctrl] == "SUCCESS"
+                                    else discovery_status[ctrl],
+                                    "workflow_files": files[ctrl]} for ctrl in REQUIRED_WORKFLOWS},
+            }
+        seen_run_ids.update(run["id"] for run in matching)
+        workflow_runs_by_file[workflow_file] = matching
     controls = {}
     recent_ok = {}
     for ctrl, workflow_files in files.items():
@@ -342,10 +359,12 @@ def workflow_status(repo: str, branch: str, head_sha: str) -> dict:
             controls[ctrl] = {"status": discovery_status[ctrl], "workflow_files": workflow_files}
             recent_ok[ctrl] = None
             continue
-        candidates = [run for run in runs
-                      if isinstance(run.get("path"), str)
-                      and run["path"].split("@", 1)[0].split("/")[-1].lower() in workflow_files
-                      and run.get("head_branch") == branch]
+        candidates = [
+            run
+            for workflow_file in workflow_files
+            for run in workflow_runs_by_file.get(workflow_file, [])
+            if run.get("head_branch") == branch
+        ]
         bound = [run for run in candidates
                  if isinstance(run.get("head_sha"), str)
                  and run["head_sha"].lower() == head_sha

@@ -81,6 +81,46 @@ class CollectionTest(unittest.TestCase):
         self.assertEqual(query, {"branch": ["release/test&other=x"],
                                  "head_sha": [HEAD], "per_page": ["100"]})
 
+    def test_workflow_endpoint_preserves_case_and_encodes_filename(self):
+        filename = "SBOM #1.yml"
+        result, calls = self.collect(
+            [{"total_count": 1, "workflow_runs": [run(1, filename)]}], names=(filename,))
+        self.assertEqual(urlsplit(calls[-1]).path,
+                         f"repos/{REPO}/actions/workflows/SBOM%20%231.yml/runs")
+        self.assertTrue(result["recent_success"]["sbom"])
+
+    def test_scoped_endpoint_does_not_substitute_an_unrelated_run(self):
+        for path in (None, ".github/workflows/other.yml", "elsewhere/sbom.yml",
+                     ".github/workflows/SBOM.yml", ".github/workflows/sbom.yml@refs/heads/other"):
+            with self.subTest(path=path):
+                result, _ = self.collect([
+                    {"total_count": 1, "workflow_runs": [run(1, path=path)]}])
+                self.assertIsNone(result["recent_success"]["sbom"])
+
+    def test_combined_workflow_is_read_once_and_latest_matching_run_wins(self):
+        combined = "SBOM-Trivy.yml"
+        result, calls = self.collect([{"total_count": 2, "workflow_runs": [
+            run(1, path=f".github/workflows/{combined}@refs/heads/main"),
+            run(2, "sbom.yml", created_at="2026-11-10T13:00:00Z", conclusion="failure"),
+        ]}], names=(combined, "sbom.yml"))
+        self.assertEqual(len(calls), 3)
+        self.assertEqual(result["controls"]["trivy"]["run_id"], 1)
+        self.assertTrue(result["recent_success"]["trivy"])
+        self.assertEqual(result["controls"]["sbom"]["run_id"], 2)
+        self.assertFalse(result["recent_success"]["sbom"])
+
+    def test_run_id_reused_for_distinct_workflows_discards_partial_success(self):
+        def read(endpoint):
+            if "/contents/" in endpoint:
+                return 0, json.dumps([{"name": name, "type": "file"}
+                                      for name in ("sbom.yml", "trivy.yml")])
+            name = urlsplit(endpoint).path.split("/")[-2]
+            return 0, json.dumps({"total_count": 1, "workflow_runs": [run(7, name)]})
+        with patch.object(security, "gh", side_effect=read):
+            result = security.workflow_status(REPO, "main", HEAD)
+        self.assertEqual(result["runs_status"], "RUN_LIST_DUPLICATE")
+        self.assertTrue(all(value is None for value in result["recent_success"].values()))
+
     def test_secret_management_names_are_not_scanner_names(self):
         for name in ("secret-health.yml", "secrets-health.yml", "secret-rotation.yml",
                      "hf-space-secret-reader-compat.yml", "secrets.yml",
