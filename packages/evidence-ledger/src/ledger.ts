@@ -194,6 +194,7 @@ export interface EvidenceLedgerStore {
   getByTrace(traceId: string): Promise<LedgerEntry[]> | LedgerEntry[];
   getByEntity(entityType: string, entityId: string): Promise<LedgerEntry[]> | LedgerEntry[];
   getByWorkflowRun(workflowRunId: string): Promise<LedgerEntry[]> | LedgerEntry[];
+  getById(entryId: string): Promise<LedgerEntry | null> | LedgerEntry | null;
   list(filter?: { limit?: number; offset?: number }): Promise<LedgerEntry[]> | LedgerEntry[];
   count(): Promise<number> | number;
 }
@@ -207,6 +208,10 @@ export class InMemoryEvidenceLedgerStore implements EvidenceLedgerStore {
 
   save(entry: LedgerEntry): void {
     this.entries.push(entry);
+  }
+
+  getById(entryId: string): LedgerEntry | null {
+    return this.entries.find((e) => e.entryId === entryId) ?? null;
   }
 
   getByTrace(traceId: string): LedgerEntry[] {
@@ -314,6 +319,15 @@ export class PostgresEvidenceLedgerStore implements EvidenceLedgerStore {
     return (result.rows as { payload: LedgerEntry }[]).map((r) => r.payload);
   }
 
+  async getById(entryId: string): Promise<LedgerEntry | null> {
+    const result = await this.pool.query(
+      `SELECT payload FROM evidence_ledger_entries WHERE entry_id = $1 LIMIT 1`,
+      [entryId],
+    );
+    const row = (result.rows as { payload: LedgerEntry }[])[0];
+    return row?.payload ?? null;
+  }
+
   async getByEntity(entityType: string, entityId: string): Promise<LedgerEntry[]> {
     const result = await this.pool.query(
       `SELECT payload FROM evidence_ledger_entries WHERE entity_type = $1 AND entity_id = $2 ORDER BY created_at ASC`,
@@ -396,6 +410,11 @@ export class MutableEvidenceLedgerStore implements EvidenceLedgerStore {
 
   count(): Promise<number> | number {
     return this.backend.count();
+  }
+
+  getById(entryId: string): Promise<LedgerEntry | null> | LedgerEntry | null {
+    return this.backend.getById(entryId);
+  }
   }
 }
 
