@@ -145,6 +145,10 @@ jobs:
         env:
           QUEUE_TEST_DATABASE_URL: postgresql://postgres:queue_test_only@127.0.0.1:${{ job.services.queue_postgres.ports[5432] }}/postgres
         run: node --experimental-transform-types --test scripts/ci/durable-queue-lease-fence.test.mjs
+      - name: Verify durable queue outbox publisher, redrive, and recovery against PostgreSQL
+        env:
+          QUEUE_TEST_DATABASE_URL: postgresql://postgres:queue_test_only@127.0.0.1:${{ job.services.queue_postgres.ports[5432] }}/postgres
+        run: node --experimental-transform-types --test scripts/ci/durable-queue-outbox-redrive.test.mjs
       - name: Run test suite
         run: pnpm run test
 

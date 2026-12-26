@@ -16,6 +16,11 @@ CREATE TABLE IF NOT EXISTS job_outbox (
   payload JSONB NOT NULL DEFAULT '{}',
   created_at TIMESTAMP NOT NULL DEFAULT NOW(),
   published_at TIMESTAMP,
+  -- Publisher claim. A claimed row is invisible to other publishers until the
+  -- claim expires, so a publisher that dies mid-batch releases its rows.
+  publish_claim TEXT,
+  publish_claimed_at TIMESTAMP,
+  publish_attempts INTEGER NOT NULL DEFAULT 0,
   UNIQUE (job_id, lease_epoch, event_type)
 );
 
