@@ -77,6 +77,10 @@ jobs:
       fail-fast: false
       matrix:
         include:
+          # amaru/rosie are Protected Spaces: this read-only pull-request job
+          # deliberately carries no org HF_TOKEN (secret hygiene for proposed
+          # controller code), so their probes record the concealment-404s
+          # honestly; the protected warm job holds the authoritative evidence.
           - organ: a11oy
             probe: https://szlholdings-a11oy.hf.space/healthz
           - organ: killinchu
@@ -95,6 +99,10 @@ jobs:
             probe: https://szlholdings-lyte.hf.space/healthz
           - organ: david-leads
             probe: https://szlholdings-david-leads.hf.space/healthz
+          - organ: amaru
+            probe: https://szlholdings-amaru.hf.space/healthz
+          - organ: rosie
+            probe: https://szlholdings-rosie.hf.space/healthz
     steps:
       - name: Check out proposed controller
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -155,6 +163,10 @@ jobs:
             probe: https://szlholdings-lyte.hf.space/healthz
           - organ: david-leads
             probe: https://szlholdings-david-leads.hf.space/healthz
+          - organ: amaru
+            probe: https://szlholdings-amaru.hf.space/healthz
+          - organ: rosie
+            probe: https://szlholdings-rosie.hf.space/healthz
     steps:
       - name: Check out protected controller
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -168,6 +180,11 @@ jobs:
       - name: Probe and reconcile the exact incident lifecycle
         env:
           GITHUB_TOKEN: ${{ github.token }}
+          # Org bearer for the Protected amaru/rosie Spaces: Hugging Face
+          # concealment-404s their unauthenticated probes before the origin.
+          # An absent or under-scoped token keeps the probes anonymous and
+          # the health evidence fail-closed (never suppressed).
+          HF_TOKEN: ${{ secrets.HF_TOKEN }}
         run: |
           python .github/scripts/warm_flagships.py \
             --organ "${{ matrix.organ }}" \
