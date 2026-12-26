@@ -213,7 +213,7 @@ async function resetDurableQueuePool(): Promise<void> => {
   }
 }
 
-interface DurableJobRow {
+type DurableJobRow = {
   job_id: string;
   type: string;
   queue: string;
@@ -236,7 +236,7 @@ interface DurableJobRow {
   updated_at: Date;
 }
 
-interface JobAttemptRow {
+type JobAttemptRow = {
   attempt_number: number;
   worker_id: string | null;
   started_at: Date;
@@ -246,7 +246,7 @@ interface JobAttemptRow {
   duration_ms: number | null;
 }
 
-interface DeadLetterRow {
+type DeadLetterRow = {
   original_job_id: string;
   error: string;
   failed_at: Date;
