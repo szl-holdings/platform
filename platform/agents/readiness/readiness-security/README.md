@@ -48,9 +48,17 @@ The agent emits one Khipu receipt; it does not modify the observed repositories.
    `total_count`, unique positive integer IDs, and complete pages. Read errors,
    rate limits, malformed pages, duplicate IDs, changing counts and short
    incomplete pages discard partial results and leave required evidence `HOLD`.
-   A count reaching 1,000 is `RUN_LIST_LIMIT_REACHED` or
-   `JOB_LIST_LIMIT_REACHED`/`HOLD`; the filtered Actions API ceiling must not be
-   confused with a complete result. Count/ID checks detect common page drift,
+   A count reaching 1,000 on the whole head-bound run query continues
+   collection as disjoint single-day `created` windows from the head commit's
+   own day (a head-bound run cannot predate its commit) to the observation
+   day, bounded by a window budget; each window is held to the same
+   page/count/ID checks and the union is `OBSERVED` only when every window
+   is complete and no ID repeats across the disjoint windows. A day window
+   at the ceiling, a budget exhaustion, a commit-read failure or count drift
+   keeps `RUN_LIST_LIMIT_REACHED`/fail-closed `HOLD`. The Platform jobs
+   query keeps its single-query ceiling: `JOB_LIST_LIMIT_REACHED` remains
+   honest HOLD; the filtered Actions API ceiling must not be confused with
+   a complete result. Count/ID checks detect common page drift,
    but do not create an atomic API snapshot or prove that no run changed after
    observation. No previous-head success is substituted for missing evidence.
    The admitted step identity is recorded in `PLATFORM_SCANNER_STEP_SHA256`
