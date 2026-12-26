@@ -415,7 +415,6 @@ export class MutableEvidenceLedgerStore implements EvidenceLedgerStore {
   getById(entryId: string): Promise<LedgerEntry | null> | LedgerEntry | null {
     return this.backend.getById(entryId);
   }
-  }
 }
 
 /**
