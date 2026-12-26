@@ -12,6 +12,7 @@ const requireFromDb = createRequire(new URL('../../lib/db/package.json', import.
 const { Client } = requireFromDb('pg');
 const migration = await readFile(new URL('../../lib/db/drizzle/0027_durable_job_queue.sql', import.meta.url), 'utf8');
 const fence = await readFile(new URL('../../lib/db/drizzle/0147_durable_job_lease_fence.sql', import.meta.url), 'utf8');
+const publishClaim = await readFile(new URL('../../lib/db/drizzle/0148_job_outbox_publish_claim.sql', import.meta.url), 'utf8');
 
 const modules = new Map([
   ['@szl-holdings/observability', 'export const serverTelemetry = { recordBusinessEvent() {} };'],
@@ -35,6 +36,7 @@ async function fixture(t) {
   await client.query('SET search_path TO ' + schema);
   await client.query(migration);
   await client.query(fence);
+  await client.query(publishClaim);
   t.after(async () => {
     await client.query('DROP SCHEMA IF EXISTS ' + schema + ' CASCADE');
     await client.end();

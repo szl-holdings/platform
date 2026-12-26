@@ -20,6 +20,10 @@ const fence = await readFile(
   new URL('../../lib/db/drizzle/0147_durable_job_lease_fence.sql', import.meta.url),
   'utf8',
 );
+const publishClaim = await readFile(
+  new URL('../../lib/db/drizzle/0148_job_outbox_publish_claim.sql', import.meta.url),
+  'utf8',
+);
 
 const modules = new Map([
   ['@szl-holdings/observability', 'export const serverTelemetry = { recordBusinessEvent() {} };'],
@@ -50,6 +54,7 @@ async function fixture(t) {
   await client.query('SET search_path TO ' + schema);
   await client.query(migration);
   await client.query(fence);
+  await client.query(publishClaim);
   const extra = [];
   t.after(async () => {
     for (const c of extra) await c.end();
