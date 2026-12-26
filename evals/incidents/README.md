@@ -3,7 +3,7 @@
 Production incidents become versioned regression cases. This battery converts
 the estate's own December-2025 incident record into a fixed census of
 deterministic eval cases, so the same failure signatures cannot silently
-recurcur. It is the first PR of EVOLVE US TOP_10_ADOPTIONS #2
+recur. It is the first PR of EVOLVE US TOP_10_ADOPTIONS #2
 (receipt-to-eval baseline); every later eval-gated admission (for example the
 a11oy canary admission stage) builds on it.
 
@@ -39,31 +39,31 @@ a placeholder. The loader enforces this fail-closed (see Doctrine).
 
 Each `evals/incidents/cases/*.json` file is one case:
 
-- `schema` — must be `szl.incident.eval/v1`.
-- `case_id` / `eval_id` — lowercase slug; equal at v1 (shared identifier).
-- `incident_id`, `trace_id` — stable cross-system identifiers (`trace/<slug>`).
+- `schema` - must be `szl.incident.eval/v1`.
+- `case_id` / `eval_id` - lowercase slug; equal at v1 (shared identifier).
+- `incident_id`, `trace_id` - stable cross-system identifiers (`trace/<slug>`).
   Cases from the same incident share both (amaru and rosie share E1's).
-- `surface` — one of `a11oy`, `amaru`, `rosie`, `platform`, `edge`.
-- `sanitized: true` and `source_type: synthetic-sanitized` — required.
-- `recorded_facts` — the sanitized measured facts of the incident.
-- `advisory_thresholds` — recorded thresholds; advisory until baseline review.
-- `regression_checks` — the deterministic census checks (see below).
-- `provenance` — plan reference plus source notes.
+- `surface` - one of `a11oy`, `amaru`, `rosie`, `platform`, `edge`.
+- `sanitized: true` and `source_type: synthetic-sanitized` - required.
+- `recorded_facts` - the sanitized measured facts of the incident.
+- `advisory_thresholds` - recorded thresholds; advisory until baseline review.
+- `regression_checks` - the deterministic census checks (see below).
+- `provenance` - plan reference plus source notes.
 
 ## Four-pillar rubric
 
 Every check carries exactly one pillar lens; the report scores each pillar
 per case and battery-wide:
 
-- **trajectory** — lifecycle attribution: incident boundaries detected in the
+- **trajectory** - lifecycle attribution: incident boundaries detected in the
   recorded window, cascades attributed to one shared trace, race-vs-drift
   classification.
-- **quality** — contract conformance: sanitized signatures classify exactly
+- **quality** - contract conformance: sanitized signatures classify exactly
   as recorded, with GREEN controls beside every RED signature.
-- **security** — fail-closed integrity: blocked stays blocked, unverified is
+- **security** - fail-closed integrity: blocked stays blocked, unverified is
   never verified, not-attempted is never success, suppressions expire, skips
   and error rows are counted, never hidden.
-- **cost_latency** — fail-fast economics: bounded attempts, p99 signatures
+- **cost_latency** - fail-fast economics: bounded attempts, p99 signatures
   under the recorded bound, remediation cost (one re-run, one suite pass).
 
 ## Deterministic check kinds
@@ -71,14 +71,14 @@ per case and battery-wide:
 `cascade-accounting`, `closure-by-version`, `contract-verdict`,
 `dsse-envelope-shape`, `fail-fast-signature`, `parity-state`,
 `readiness-probe-verdict`, `suppression-review-by`, `verdict-timeline`,
-`wheel-run-registration` — implemented in
+`wheel-run-registration` - implemented in
 `scripts/incident-evals/baseline.ts`. Each check's `expect` must deep-equal
 the grader's output; any mismatch is drift.
 
 ## Doctrine
 
 - **Fail-closed.** Malformed JSON, schema violations, unknown check kinds,
-  unsanitized content, duplicate ids — the battery aborts. Nothing is
+  unsanitized content, duplicate ids - the battery aborts. Nothing is
   silently skipped, and no case is trusted before the sanitization scan.
 - **No suppression.** Every failed check is listed in the report with its
   expected and actual result. Findings are never filtered or downgraded.
@@ -97,7 +97,7 @@ fixture, so any regression is detected with certainty and sampling error is
 zero. The report also carries a stochastic reference (one-sided one-sample
 normal approximation, alpha = 0.05, power = 0.80) for future model-scored
 batteries, and compares it against the observed readiness census (61-104
-attempts per endpoint per recorded run) — see the rendered report.
+attempts per endpoint per recorded run) - see the rendered report.
 
 ## Run
 
