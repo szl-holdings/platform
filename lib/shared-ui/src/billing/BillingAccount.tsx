@@ -2,7 +2,6 @@ import { useQuery } from '@tanstack/react-query';
 import {
   AlertCircle,
   ArrowRight,
-  CheckCircle2,
   CreditCard,
   FileText,
   FlaskConical,
@@ -12,6 +11,7 @@ import {
 import * as React from 'react';
 import { apiFetch } from '../api-fetch';
 import { cn } from '../utils';
+import { subscriptionReadback, invoiceReadback, checkoutPollInterval, CHECKOUT_WINDOW_MS } from './billing-readback';
 
 function isBillingDemoMode(): boolean {
   try {
@@ -92,38 +92,45 @@ export function BillingAccount({
 }: BillingAccountProps) {
   const [portalLoading, setPortalLoading] = React.useState(false);
   const [portalError, setPortalError] = React.useState<string | null>(null);
-  const [checkoutSuccess, setCheckoutSuccess] = React.useState(false);
+  const [checkoutReturn, setCheckoutReturn] = React.useState(false);
+  const [pollDeadline, setPollDeadline] = React.useState<number | null>(null);
+  const demoMode = isBillingDemoMode();
 
   React.useEffect(() => {
     if (typeof window !== 'undefined') {
       const params = new URLSearchParams(window.location.search);
       if (params.get('checkout') === 'success') {
-        setCheckoutSuccess(true);
-        window.history.replaceState({}, '', window.location.pathname);
+        setCheckoutReturn(true);
+        setPollDeadline(performance.now() + CHECKOUT_WINDOW_MS);
+        const url = new URL(window.location.href);
+        url.searchParams.delete('checkout');
+        window.history.replaceState(window.history.state, '', url.pathname + url.search + url.hash);
       }
     }
   }, []);
 
   const subsQuery = useQuery({
     queryKey: ['billing-subscription-status', customerEmail],
-    queryFn: async () => {
-      const params = customerEmail ? `?email=${encodeURIComponent(customerEmail)}` : '';
-      const res = await apiFetch<SubscriptionData>(
-        `/api/billing/subscription-status${params}`,
-      );
+    queryFn: async ({ signal }) => {
+      // apiFetch already prefixes /api; identity must come from the server session.
+      const res = await apiFetch<SubscriptionData>('/billing/subscription-status', { signal, retries: 0 });
       return res;
     },
     staleTime: 30_000,
-    refetchInterval: checkoutSuccess ? 5_000 : false,
+    enabled: !demoMode,
+    refetchInterval: () => checkoutPollInterval(pollDeadline, performance.now()),
+    retry: false,
   });
 
   const invoicesQuery = useQuery({
     queryKey: ['billing-stripe-invoices', customerEmail],
-    queryFn: async () => {
-      const invoices = await apiFetch<StripeInvoice[]>('/api/billing/stripe-invoices');
-      return invoices ?? [];
+    queryFn: async ({ signal }) => {
+      const invoices = await apiFetch<StripeInvoice[]>('/billing/stripe-invoices', { signal, retries: 0 });
+      return invoices;
     },
     staleTime: 60_000,
+    enabled: !demoMode,
+    retry: false,
   });
 
   async function openPortal() {
@@ -145,13 +152,15 @@ export function BillingAccount({
     }
   }
 
-  const sub = subsQuery.data?.subscription ?? null;
-  const isSubscribed = subsQuery.data?.subscribed ?? false;
-  const invoices = invoicesQuery.data ?? [];
+  const subState = subscriptionReadback(subsQuery.data, subsQuery.isLoading, subsQuery.isError, demoMode);
+  const invoiceState = invoiceReadback(invoicesQuery.data, invoicesQuery.isLoading, invoicesQuery.isError, demoMode);
+  const sub = subState === 'reported' ? subsQuery.data?.subscription ?? null : null;
+  const isSubscribed = subState === 'reported';
+  const invoices = invoiceState === 'reported' ? invoicesQuery.data ?? [] : [];
 
   const planName =
     sub?.items?.data?.[0]?.price?.nickname ??
-    (isSubscribed ? `${productName} Plan` : 'Free');
+    (isSubscribed ? `${productName} Plan` : subState === 'free' ? 'Free (reported)' : 'Unknown');
 
   const nextRenewal = sub?.currentPeriodEnd
     ? formatDate(sub.currentPeriodEnd)
@@ -160,8 +169,6 @@ export function BillingAccount({
   const monthlyAmount = sub?.items?.data?.[0]?.price?.unit_amount;
   const currency = sub?.items?.data?.[0]?.price?.currency ?? 'usd';
   const interval = sub?.items?.data?.[0]?.price?.recurring?.interval;
-
-  const demoMode = isBillingDemoMode();
 
   return (
     <div className={cn('space-y-6', className)}>
@@ -179,25 +186,24 @@ export function BillingAccount({
               Demo mode active
             </p>
             <p className="text-[12px] mt-0.5" style={{ color: 'rgba(245,158,11,0.7)' }}>
-              Showing realistic sample data. Live billing is not enabled — configure{' '}
-              <code className="font-mono text-[11px]">STRIPE_SECRET_KEY</code> to go live.
+              Billing readback is disabled in demo mode. No live payment or subscription status is claimed.
             </p>
           </div>
         </div>
       )}
-      {checkoutSuccess && (
+      {checkoutReturn && (
         <div
           className="flex items-center gap-3 px-4 py-3.5 rounded-xl border"
           style={{
-            background: 'rgba(34,197,94,0.08)',
-            borderColor: 'rgba(34,197,94,0.25)',
+            background: 'rgba(245,158,11,0.08)',
+            borderColor: 'rgba(245,158,11,0.25)',
           }}
         >
-          <CheckCircle2 className="w-5 h-5 text-green-400 shrink-0" />
+          <AlertCircle className="w-5 h-5 text-yellow-400 shrink-0" />
           <div>
-            <div className="text-sm font-semibold text-white">Payment successful!</div>
+            <div className="text-sm font-semibold text-white">Checkout return received</div>
             <div className="text-xs" style={{ color: 'rgba(255,255,255,0.5)' }}>
-              Your subscription is now active. It may take a few moments to reflect.
+              This redirect does not confirm payment. Check the current account status below.
             </div>
           </div>
         </div>
@@ -234,7 +240,12 @@ export function BillingAccount({
           )}
         </div>
 
-        {subsQuery.isLoading ? (
+        {subState === 'unavailable' || subState === 'demo' ? (
+          <div role="status" className="py-4 text-sm text-white">
+            Subscription status {subState === 'demo' ? 'not available in demo mode' : 'unavailable'}.
+            {subState !== 'demo' && <button className="ml-2 underline" onClick={() => void subsQuery.refetch()}>Retry</button>}
+          </div>
+        ) : subState === 'pending' ? (
           <div className="flex items-center gap-2 py-4">
             <RefreshCw className="w-4 h-4 animate-spin" style={{ color: 'rgba(255,255,255,0.3)' }} />
             <span className="text-sm" style={{ color: 'rgba(255,255,255,0.4)' }}>
@@ -257,7 +268,7 @@ export function BillingAccount({
                   className="w-1.5 h-1.5 rounded-full inline-block"
                   style={{ background: statusColor(sub?.status ?? 'free') }}
                 />
-                {isSubscribed ? (sub?.status ?? 'active') : 'Free'}
+                {subState === 'reported' ? `${sub?.status} (reported)` : 'Free (reported)'}
               </div>
             </div>
             {monthlyAmount != null && (
@@ -282,10 +293,10 @@ export function BillingAccount({
           </div>
         )}
 
-        {!isSubscribed && !subsQuery.isLoading && (
+        {subState === 'free' && (
           <div className="mt-5 pt-5 border-t" style={{ borderColor: 'rgba(255,255,255,0.06)' }}>
             <p className="text-[13px] mb-3" style={{ color: 'rgba(255,255,255,0.5)' }}>
-              You are on the Free plan. Upgrade to unlock all features.
+              The current account readback reports the Free plan.
             </p>
             <button
               onClick={() => {
@@ -325,7 +336,12 @@ export function BillingAccount({
       >
         <h2 className="text-base font-semibold text-white mb-4">Invoice History</h2>
 
-        {invoicesQuery.isLoading ? (
+        {invoiceState === 'unavailable' || invoiceState === 'demo' ? (
+          <div role="status" className="py-4 text-sm text-white">
+            Invoice history {invoiceState === 'demo' ? 'not available in demo mode' : 'unavailable'}.
+            {invoiceState !== 'demo' && <button className="ml-2 underline" onClick={() => void invoicesQuery.refetch()}>Retry</button>}
+          </div>
+        ) : invoiceState === 'pending' ? (
           <div className="flex items-center gap-2 py-4">
             <RefreshCw className="w-4 h-4 animate-spin" style={{ color: 'rgba(255,255,255,0.3)' }} />
             <span className="text-sm" style={{ color: 'rgba(255,255,255,0.4)' }}>
