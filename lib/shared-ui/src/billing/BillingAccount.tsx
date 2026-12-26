@@ -8,11 +8,13 @@ import {
   Zap,
 } from 'lucide-react';
 import * as React from 'react';
-import { ApiError, apiFetch, onAuthCleared } from '../api-fetch';
+import { onAuthCleared } from '../api-fetch';
 import { cn } from '../utils';
 import { SESSION_REVOCATION_EVENT } from '../session-revocation';
 import {
   accountView,
+  type BillingReadSession,
+  billingReadRequest,
   checkoutPollInterval,
   checkoutReturn,
   CHECKOUT_WINDOW_MS,
@@ -32,16 +34,16 @@ function isBillingDemoMode(): boolean {
 type Snapshot = NonNullable<ReturnType<typeof accountView>>;
 type Readback = { state: 'pending' | 'demo' }
   | { state: 'unavailable'; reason: string; retry: boolean }
-  | { state: 'reported'; value: Snapshot };
+  | { state: 'reported'; value: Snapshot; owner: BillingReadSession };
 
 // Billing snapshots stay local to this mount. Never retain a complete account
 // projection, session data, or a previous customer's invoices in a shared cache.
-function useBillingReadback(demo: boolean) {
+function useBillingReadback(demo: boolean, session: BillingReadSession | undefined) {
   const [result, setResult] = React.useState<Readback>({ state: demo ? 'demo' : 'pending' });
   const [checkout, setCheckout] = React.useState<ReturnType<typeof checkoutReturn> | null>(null);
   const [refresh, retry] = React.useReducer((n: number) => n + 1, 0);
   const deadline = React.useRef<number | null>(null);
-  const revoked = React.useRef(false);
+  const revoked = React.useRef<BillingReadSession | null>(null);
 
   React.useEffect(() => {
     const url = new URL(window.location.href);
@@ -57,7 +59,11 @@ function useBillingReadback(demo: boolean) {
   }, []);
 
   React.useEffect(() => {
-    if (demo || !checkout || revoked.current) return;
+    if (demo || !checkout || revoked.current === session) return;
+    if (!session) {
+      setResult({ state: 'unavailable', reason: readError(401), retry: false });
+      return;
+    }
     let disposed = false;
     let request: AbortController | undefined;
     let poll: number | undefined;
@@ -71,14 +77,13 @@ function useBillingReadback(demo: boolean) {
       window.clearTimeout(timeout);
     };
     const revoke = () => {
-      revoked.current = true;
+      revoked.current = session;
       stop();
       setResult({ state: 'unavailable', reason: readError(401), retry: false });
     };
     const unsubscribe = onAuthCleared(revoke);
     window.addEventListener(SESSION_REVOCATION_EVENT, revoke);
     const attempt = checkout.attemptId;
-    const path = attempt ? '/billing/account?checkout_attempt_id=' + encodeURIComponent(attempt) : '/billing/account';
     const unavailable = (reason: string) => {
       window.clearTimeout(expiry);
       window.clearTimeout(poll);
@@ -93,19 +98,25 @@ function useBillingReadback(demo: boolean) {
         unavailable('The billing request timed out.');
       }, 10_000);
       try {
-        const data = await apiFetch<unknown>(path, { signal: controller.signal, retries: 0, cache: 'no-store' });
+        // The generic platform client refreshes a different credential and includes cookies.
+        const readRequest = billingReadRequest(session, attempt, controller.signal);
+        if (!session || !readRequest) return unavailable(readError(401));
+        const response = await fetch(readRequest.url, readRequest.init);
         if (disposed || controller.signal.aborted) return;
-        const value = accountView(data, attempt, Date.now());
+        if (response.status !== 200) return unavailable(readError(response.status));
+        const data: unknown = await response.json();
+        if (disposed || controller.signal.aborted) return;
+        const value = accountView(data, attempt, Date.now(), session.accountId);
         if (!value) return unavailable(readError());
         window.clearTimeout(expiry);
-        setResult({ state: 'reported', value });
+        setResult({ state: 'reported', value, owner: session });
         const delay = checkoutPollInterval(deadline.current, performance.now(), value.attempt);
         if (delay !== false) poll = window.setTimeout(() => void read(true), delay);
         expiry = window.setTimeout(() => {
           unavailable('This account snapshot has expired.');
         }, value.asOf + SNAPSHOT_TTL_MS - Date.now());
-      } catch (error) {
-        if (!controller.signal.aborted) unavailable(readError(error instanceof ApiError ? error.status : undefined));
+      } catch {
+        if (!controller.signal.aborted) unavailable(readError());
       } finally {
         if (!disposed) window.clearTimeout(timeout);
       }
@@ -117,9 +128,12 @@ function useBillingReadback(demo: boolean) {
       unsubscribe();
       window.removeEventListener(SESSION_REVOCATION_EVENT, revoke);
     };
-  }, [checkout, demo, refresh]);
+  }, [checkout, demo, refresh, session]);
 
-  return { result, received: checkout?.received, retry };
+  // Suppress a previous login's snapshot before the effect cleanup runs.
+  const visible: Readback = result.state === 'reported' && result.owner !== session
+    ? { state: 'pending' } : result;
+  return { result: visible, received: checkout?.received, retry };
 }
 
 function formatDate(ts: number): string {
@@ -142,6 +156,7 @@ export interface BillingAccountProps {
   accentColor?: string;
   pricingUrl?: string;
   customerEmail?: string;
+  billingSession?: BillingReadSession;
   productName?: string;
   className?: string;
   onNavigate?: (href: string) => void;
@@ -157,31 +172,11 @@ function AccountPanel({
   pricingUrl = '/pricing',
   productName = 'Platform',
   className,
+  billingSession,
   onNavigate,
 }: BillingAccountProps) {
-  const [portalLoading, setPortalLoading] = React.useState(false);
-  const [portalError, setPortalError] = React.useState<string | null>(null);
   const demoMode = isBillingDemoMode();
-  const { result, received, retry } = useBillingReadback(demoMode);
-
-  async function openPortal() {
-    setPortalLoading(true);
-    setPortalError(null);
-    try {
-      const returnUrl = window.location.href;
-      const res = await apiFetch<{ url: string }>('/api/billing/portal-session', {
-        method: 'POST',
-        body: JSON.stringify({ returnUrl }),
-      });
-      if (res?.url) {
-        window.location.href = res.url;
-      }
-    } catch {
-      setPortalError('Unable to open billing portal. Please try again.');
-    } finally {
-      setPortalLoading(false);
-    }
-  }
+  const { result, received, retry } = useBillingReadback(demoMode, billingSession);
 
   const snapshot = result.state === 'reported' ? result.value : null;
   const sub = snapshot?.subscription;
@@ -263,7 +258,6 @@ function AccountPanel({
           {isSubscribed && (
             <button
               type="button"
-              onClick={openPortal}
               disabled
               title="The billing portal is unavailable until its connection is verified."
               className="flex items-center gap-1.5 text-[12px] font-medium px-3 py-1.5 rounded-lg transition-all disabled:opacity-60"
@@ -274,7 +268,7 @@ function AccountPanel({
               }}
             >
               <CreditCard className="w-3.5 h-3.5" />
-              {portalLoading ? 'Opening…' : 'Manage'}
+              Manage
             </button>
           )}
         </div>
@@ -334,16 +328,6 @@ function AccountPanel({
               View Plans
               <ArrowRight className="w-3.5 h-3.5" />
             </button>
-          </div>
-        )}
-
-        {portalError && (
-          <div
-            className="mt-4 flex items-center gap-2 text-[13px]"
-            style={{ color: '#f87171' }}
-          >
-            <AlertCircle className="w-4 h-4 shrink-0" />
-            {portalError}
           </div>
         )}
       </div>

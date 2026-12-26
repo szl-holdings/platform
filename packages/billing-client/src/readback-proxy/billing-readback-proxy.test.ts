@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import {
   checkRedirectUrl,
+  createBillingProxyServer,
   handleBillingRequest,
   parseRedirectAllowlist,
   resolveBillingOrigin,
@@ -70,7 +71,7 @@ const config = (fetchImpl) => ({ billingOrigin: ORIGIN, redirectOrigins: ALLOW, 
 test('account read forwards only the billing session and returns the canonical projection', async () => {
   const calls = [];
   const res = await handleBillingRequest(
-    { method: 'GET', url: '/api/billing/account?account_id=acct_other', authorization: SESSION },
+    { method: 'GET', url: '/api/billing/account?account_id=acct_1', authorization: SESSION },
     config(upstream(200, projection(), calls)),
   );
   assert.equal(res.status, 200);
@@ -198,7 +199,7 @@ test('invoice routes return the BillingAccount array in cents', async () => {
     );
     assert.equal(res.status, 200);
     assert.deepEqual(res.body, [
-      { id: 'in_1', status: 'paid', currency: 'usd', amount_paid: 250, created: 1798000001 },
+      { id: 'in_1', status: 'paid', currency: 'usd', amount_paid: 250, created: 5 },
     ]);
   }
   const empty = projection({ invoices: { state: 'empty', items: [] } });
@@ -351,7 +352,7 @@ async function attemptRead(value, url = '/api/billing/account?checkout_attempt_i
 
 test('forward only the exact account selector with the authenticated session', async () => {
   const { result, calls } = await attemptRead(selected,
-    '/api/billing/account?account_id=other&checkout_attempt_id=req_1&extra=drop');
+    '/api/billing/account?account_id=acct_1&checkout_attempt_id=req_1&extra=drop');
   assert.equal(calls.length, 1);
   assert.equal(calls[0].url, ORIGIN + '/billing/account?checkout_attempt_id=req_1');
   assert.equal(calls[0].init.headers.authorization, SESSION);
@@ -402,5 +403,97 @@ test('missing, unbound and contradictory attempts never reveal a status or fallb
       requested_id: 'req_1', state: 'unavailable', redirect_proves_payment: false,
     });
     assert.doesNotMatch(JSON.stringify(result.body), /other_private_id|hidden_event|other_account/);
+  }
+});
+
+test('account selectors only constrain the bearer result and never choose a different tenant', async () => {
+  const request = { method: 'GET', url: '/api/billing/account', authorization: SESSION };
+  for (const override of [
+    { expectedAccount: 'acct_other' },
+    { url: '/api/billing/account?account_id=acct_other' },
+    { url: '/api/billing/invoices?account_id=acct_other' },
+  ]) {
+    const calls = [];
+    const res = await handleBillingRequest({ ...request, ...override }, config(upstream(200, projection(), calls)));
+    assert.equal(res.status, 403);
+    assert.deepEqual(res.body, { error: 'account_mismatch' });
+    assert.equal(calls[0].url, ORIGIN + '/billing/account');
+    assert.deepEqual(Object.keys(calls[0].init.headers).sort(), ['accept', 'authorization']);
+  }
+  for (const override of [
+    { expectedAccount: 'acct_other', url: '/api/billing/account?account_id=acct_1' },
+    { url: '/api/billing/account?account_id=a&account_id=b' },
+    { expectedAccount: 'bad id' },
+  ]) {
+    const calls = [];
+    const res = await handleBillingRequest({ ...request, ...override }, config(upstream(200, projection(), calls)));
+    assert.equal(res.status, 400);
+    assert.equal(calls.length, 0);
+  }
+});
+
+test('account projection rejects contradictory status, period, duplicate active or missing account', async () => {
+  const original = projection().subscription;
+  const changed = [
+    { account: null }, { account: { id: '', state: 'reported' } },
+    { subscription: { ...original, current: { ...original.current, status: 'trialing' } } },
+    { subscription: { ...original, current: { ...original.current, current_period_end: 4 } } },
+    { subscription: { ...original, all: [original.current, { ...original.current, id: 'sub_2' }] } },
+    { subscription: { ...original, current: null } },
+  ];
+  for (const diff of changed) {
+    const res = await handleBillingRequest(
+      { method: 'GET', url: '/api/billing/account', authorization: SESSION },
+      config(upstream(200, projection(diff))),
+    );
+    assert.equal(res.status, 503);
+  }
+});
+
+test('the upstream byte limit stops a UTF-8 stream before it can finish', async () => {
+  let cancelled = false;
+  const stream = new ReadableStream({
+    start(controller) {
+      controller.enqueue(new TextEncoder().encode('é'.repeat(500001)));
+    },
+    cancel() { cancelled = true; },
+  });
+  const res = await handleBillingRequest(
+    { method: 'GET', url: '/api/billing/account', authorization: SESSION },
+    config(async () => new Response(stream)),
+  );
+  assert.equal(res.status, 503);
+  assert.ok(cancelled);
+});
+
+test('the browser session contract reaches the proxy over loopback without sharing account state', async t => {
+  const { accountView, billingReadRequest } = await import('../../../../lib/shared-ui/src/billing/billing-readback.ts');
+  const calls = [];
+  const snapshot = projection();
+  snapshot.as_of = Math.floor(Date.now()/1000);
+  snapshot.invoices.items[0].received_at = snapshot.as_of;
+  snapshot.checkout_attempt = selected;
+  const server = createBillingProxyServer(config(upstream(200, snapshot, calls)));
+  await new Promise((resolve, reject) => server.once('error', reject).listen(0, '127.0.0.1', resolve));
+  t.after(() => new Promise(resolve => server.close(resolve)));
+  const base = 'http://127.0.0.1:' + server.address().port;
+  const request = accountId => billingReadRequest(
+    { accountId, getToken: () => SESSION.slice(7) }, 'req_1', new AbortController().signal,
+  );
+  const a = request('acct_1');
+  const b = request('acct_2');
+  const [ok, refused] = await Promise.all([fetch(base + a.url, a.init), fetch(base + b.url, b.init)]);
+  assert.equal(ok.status, 200);
+  const view = accountView(await ok.json(), 'req_1', Date.now(), 'acct_1');
+  assert.equal(view.attempt, 'pending');
+  assert.equal(view.subscription.state, 'current');
+  assert.equal(view.invoices[0].amount, 'Paid 2.50 USD');
+  assert.equal(refused.status, 403);
+  assert.deepEqual(await refused.json(), { error: 'account_mismatch' });
+  assert.equal(calls.length, 2);
+  for (const { url, init } of calls) {
+    assert.equal(url, ORIGIN + '/billing/account?checkout_attempt_id=req_1');
+    assert.equal(init.headers.authorization, SESSION);
+    assert.equal(init.redirect, 'error');
   }
 });

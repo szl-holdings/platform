@@ -17,6 +17,7 @@
  *   - Identity is only a forwarded "Authorization: Bearer szl_sess_..." session.
  *     Cookies, platform tokens, and query email are never identity.
  *   - Only GET /api/billing/account can forward one bounded checkout_attempt_id.
+ *   - Expected account selectors are local consistency checks, never identity.
  *     Reject ?email= and discard all other query data. A selector is never identity.
  *   - Upstream 401/403/404/405 are preserved. Anything else that is not a valid
  *     200 projection is 503. A failure is never turned into an empty account,
@@ -29,6 +30,7 @@ import http from 'node:http';
 
 export const ACCOUNT_READBACK_SCHEMA = 'billing-account-readback/v1';
 
+const ACCOUNT_ID = /^[A-Za-z0-9_-]{1,256}$/;
 const SESSION = /^Bearer szl_sess_[A-Za-z0-9_-]{16,512}$/;
 const SUBSCRIPTION_STATUSES = new Set([
   'active',
@@ -175,29 +177,41 @@ function validSubscription(value: unknown): value is Json {
 /** Validates the canonical upstream projection. Returns null when malformed. */
 export function validateAccountProjection(value: unknown): Json | null {
   if (!isRecord(value) || value.schema_version !== ACCOUNT_READBACK_SCHEMA) return null;
-  if (!Number.isSafeInteger(value.as_of)) return null;
+  if (!Number.isSafeInteger(value.as_of) || (value.as_of as number) < 0) return null;
+  if (!isRecord(value.account) || value.account.state !== 'reported' ||
+      typeof value.account.id !== 'string' || !ACCOUNT_ID.test(value.account.id)) return null;
   const sub = value.subscription;
   if (!isRecord(sub) || (sub.state !== 'empty' && sub.state !== 'reported')) return null;
   if (!Array.isArray(sub.all) || !sub.all.every(validSubscription)) return null;
   if (sub.state === 'empty' && (sub.all.length !== 0 || sub.current !== null)) return null;
   if (sub.state === 'reported' && sub.all.length === 0) return null;
-  if (sub.current !== null && !validSubscription(sub.current)) return null;
-  if (
-    sub.current !== null &&
-    !(sub.all as Json[]).some((row) => row.id === (sub.current as Json).id)
-  )
-    return null;
+  const unique = new Set(sub.all.map(row => row.id));
+  if (unique.size !== sub.all.length) return null;
+  const live = sub.all.filter(row => ENTITLED_STATUSES.has(row.status as string));
+  if (live.length > 1) return null;
+  // The upstream prioritises a unique active/trialing row, then the first
+  // delinquent row in server order. Inactive history alone has no current row.
+  const expected = live[0] ?? sub.all.find(row => row.status === 'past_due' || row.status === 'unpaid');
+  if (expected) {
+    if (!validSubscription(sub.current) || sub.current.id !== expected.id ||
+        sub.current.status !== expected.status ||
+        sub.current.current_period_end !== expected.current_period_end) return null;
+  } else if (sub.current !== null) return null;
   const inv = value.invoices;
   if (!isRecord(inv) || (inv.state !== 'empty' && inv.state !== 'reported')) return null;
-  if (!Array.isArray(inv.items)) return null;
+  if (!Array.isArray(inv.items) || inv.items.length > 100) return null;
   if (inv.state === 'empty' && inv.items.length !== 0) return null;
   if (inv.state === 'reported' && inv.items.length === 0) return null;
+  const invoiceIds = new Set<string>();
   for (const item of inv.items) {
     if (!isRecord(item) || typeof item.id !== 'string' || item.id.length === 0) return null;
+    if (invoiceIds.has(item.id)) return null;
+    invoiceIds.add(item.id);
     if (typeof item.status !== 'string' || item.status.length === 0) return null;
     if (typeof item.currency !== 'string' || !/^[a-zA-Z]{3}$/.test(item.currency)) return null;
     if (!Number.isSafeInteger(item.amount_paid_micros) || (item.amount_paid_micros as number) < 0)
       return null;
+    if (item.paid_at != null && (!Number.isSafeInteger(item.paid_at) || (item.paid_at as number) < 0)) return null;
     if (!Number.isSafeInteger(item.received_at) || (item.received_at as number) < 0) return null;
   }
   return value;
@@ -241,7 +255,7 @@ export function invoiceView(projection: Json): unknown[] | null {
       status: row.status,
       currency: row.currency,
       amount_paid: micros / 10_000,
-      created: row.received_at,
+      created: row.paid_at ?? row.received_at,
     });
   }
   return out;
@@ -254,9 +268,26 @@ function sessionHeader(authorization: string | undefined): string | null {
 }
 
 async function readUpstreamJson(response: Response): Promise<unknown> {
-  const text = await response.text();
-  if (text.length > MAX_BODY_BYTES) throw new Error('upstream_body_too_large');
-  return JSON.parse(text);
+  const reader = response.body?.getReader();
+  if (!reader) throw new Error('upstream_body_missing');
+  const decoder = new TextDecoder('utf-8', { fatal: true });
+  let size = 0;
+  let text = '';
+  try {
+    for (;;) {
+      const chunk = await reader.read();
+      if (chunk.done) break;
+      size += chunk.value.byteLength;
+      if (size > MAX_BODY_BYTES) throw new Error('upstream_body_too_large');
+      text += decoder.decode(chunk.value, { stream: true });
+    }
+    return JSON.parse(text + decoder.decode());
+  } catch (error) {
+    void reader.cancel().catch(() => {});
+    throw error;
+  } finally {
+    reader.releaseLock();
+  }
 }
 
 const ATTEMPT_STATES = new Set(['created', 'pending', 'paid', 'failed', 'canceled', 'expired']);
@@ -291,7 +322,7 @@ function selectedAccountView(projection: Json, requested: string): Json {
 }
 
 export async function handleBillingRequest(
-  input: { method: string; url: string; authorization?: string; body?: unknown },
+  input: { method: string; url: string; authorization?: string; expectedAccount?: string; body?: unknown },
   config: BillingProxyConfig,
 ): Promise<ProxyResult> {
   let url: URL;
@@ -324,6 +355,12 @@ export async function handleBillingRequest(
   const session = sessionHeader(input.authorization);
   if (session === null) return jsonResult(401, { error: 'invalid_session' });
 
+  const accounts = url.searchParams.getAll('account_id');
+  const expectedAccount = input.expectedAccount ?? accounts[0];
+  if (accounts.length > 1 || (expectedAccount !== undefined && !ACCOUNT_ID.test(expectedAccount)) ||
+      (accounts.length === 1 && accounts[0] !== expectedAccount)) {
+    return jsonResult(400, { error: 'invalid_account_selector' });
+  }
   const selectors = url.searchParams.getAll('checkout_attempt_id');
   if (selectors.length && (view !== 'account' || selectors.length !== 1 ||
       !/^[A-Za-z0-9_-]{1,128}$/.test(selectors[0]))) {
@@ -392,6 +429,9 @@ export async function handleBillingRequest(
     });
   }
 
+  if (expectedAccount !== undefined && (projection.account as Json).id !== expectedAccount) {
+    return jsonResult(403, { error: 'account_mismatch' });
+  }
   if (view === 'account') {
     return jsonResult(200, selector ? selectedAccountView(projection, selector) : projection);
   }
@@ -464,10 +504,12 @@ export function createBillingProxyServer(config: BillingProxyConfig): http.Serve
       res.end(JSON.stringify({ error: 'invalid_json' }));
       return;
     }
+    const expectedAccount = req.headers['x-szl-expected-account'];
     const result = await handleBillingRequest(
       {
         method: req.method ?? 'GET',
         url: req.url ?? '/',
+        expectedAccount: Array.isArray(expectedAccount) ? '' : expectedAccount,
         authorization:
           typeof req.headers.authorization === 'string' ? req.headers.authorization : undefined,
         body,

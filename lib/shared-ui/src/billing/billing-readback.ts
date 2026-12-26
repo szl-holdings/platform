@@ -50,7 +50,10 @@ function subscriptionView(value: unknown) {
     if (!record(row) || !identifier(row.id) || rows.has(row.id) ||
         typeof row.status !== 'string' || !SUB_STATUSES.has(row.status)) return null;
     rows.set(row.id, row.status);
-    if (row.status === 'active' || row.status === 'trialing') hasActive = true;
+    if (row.status === 'active' || row.status === 'trialing') {
+      if (hasActive) return null;
+      hasActive = true;
+    }
   }
   if (current === null) {
     // The service returns no current row when there is only inactive history.
@@ -93,9 +96,12 @@ function invoiceView(value: unknown, asOf: number) {
   return invoices.slice(0, 10);
 }
 
-export function accountView(value: unknown, expectedAttempt: string | null, now: number) {
+export function accountView(
+  value: unknown, expectedAttempt: string | null, now: number, expectedAccount?: string,
+) {
   if (!record(value) || value.schema_version !== 'billing-account-readback/v1' ||
       !record(value.account) || !identifier(value.account.id) || value.account.state !== 'reported' ||
+      (expectedAccount !== undefined && value.account.id !== expectedAccount) ||
       !nonnegative(value.as_of) || !Number.isFinite(now)) return null;
   const asOf = value.as_of * 1000;
   if (asOf > now + 5_000 || now - asOf >= SNAPSHOT_TTL_MS) return null;
@@ -116,4 +122,38 @@ export function readError(status?: number) {
     case 503: return 'The billing service is temporarily unavailable.';
     default: return 'No current billing information could be confirmed.';
   }
+}
+
+/** Issued by the host's authenticated account flow. Replace the object at sign-out
+ * or account change. The short-lived credential stays out of URLs and cache keys. */
+export type BillingReadSession = Readonly<{
+  accountId: string;
+  getToken: () => string | null;
+}>;
+
+export function billingReadRequest(
+  session: BillingReadSession | undefined,
+  attempt: string | null,
+  signal: AbortSignal,
+) {
+  if (!session || !identifier(session.accountId) || signal.aborted) return null;
+  if (attempt !== null && !/^[A-Za-z0-9_-]{1,128}$/.test(attempt)) return null;
+  const token = session.getToken();
+  if (typeof token !== 'string' || !/^szl_sess_[A-Za-z0-9_-]{16,512}$/.test(token)) return null;
+  const url = '/api/billing/account' + (attempt ? '?checkout_attempt_id=' + encodeURIComponent(attempt) : '');
+  const init: RequestInit = {
+    method: 'GET',
+    mode: 'same-origin',
+    redirect: 'error',
+    credentials: 'omit',
+    referrerPolicy: 'no-referrer',
+    cache: 'no-store',
+    signal,
+    headers: {
+      authorization: 'Bearer ' + token,
+      'x-szl-expected-account': session.accountId,
+      accept: 'application/json',
+    },
+  };
+  return { url, init };
 }
