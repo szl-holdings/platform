@@ -378,7 +378,7 @@ foundationRouter.get('/jobs/:id', async (req: Request, res: Response): Promise<v
 // ---------------------------------------------------------------------------
 
 function evidenceStoreDurability(): { backend: string; durability: string } {
-  const backend = defaultEvidenceLedgerStore.backend;
+  const backend = defaultEvidenceLedgerStore.getBackend();
   const name = backend?.constructor?.name ?? 'unknown';
   if (name === 'PostgresEvidenceLedgerStore') {
     return { backend: 'postgres', durability: 'durable' };
