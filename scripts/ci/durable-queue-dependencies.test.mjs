@@ -47,6 +47,7 @@ async function fixture(t) {
   await client.query('CREATE SCHEMA ' + schema);
   await client.query('SET LOCAL search_path TO ' + schema);
   await client.query(migration);
+  await client.query(await readFile(new URL('../../lib/db/drizzle/0147_durable_job_lease_fence.sql', import.meta.url), 'utf8'));
   const queue = new DurableJobQueue();
   queue.pool = client;
   return { client, queue };

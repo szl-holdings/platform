@@ -42,6 +42,7 @@ before(async () => {
   started = true;
   const migration = new URL('../../lib/db/drizzle/0027_durable_job_queue.sql', import.meta.url);
   await pool.query(readFileSync(migration, 'utf8'));
+  await pool.query(readFileSync(new URL('../../lib/db/drizzle/0147_durable_job_lease_fence.sql', import.meta.url), 'utf8'));
 });
 
 after(async () => {
