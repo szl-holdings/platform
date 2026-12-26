@@ -11,7 +11,7 @@ import {
 import * as React from 'react';
 import { apiFetch } from '../api-fetch';
 import { cn } from '../utils';
-import { subscriptionReadback, invoiceReadback, checkoutPollInterval, CHECKOUT_WINDOW_MS } from './billing-readback';
+import { subscriptionReadback, invoiceReadback, subscriptionEntitlement, checkoutPollInterval, CHECKOUT_WINDOW_MS } from './billing-readback';
 
 function isBillingDemoMode(): boolean {
   try {
@@ -155,7 +155,8 @@ export function BillingAccount({
   const subState = subscriptionReadback(subsQuery.data, subsQuery.isLoading, subsQuery.isError, demoMode);
   const invoiceState = invoiceReadback(invoicesQuery.data, invoicesQuery.isLoading, invoicesQuery.isError, demoMode);
   const sub = subState === 'reported' ? subsQuery.data?.subscription ?? null : null;
-  const isSubscribed = subState === 'reported';
+  const entitlement = subscriptionEntitlement(subsQuery.data, subState);
+  const isSubscribed = entitlement === 'entitled' || entitlement === 'payment_due';
   const invoices = invoiceState === 'reported' ? invoicesQuery.data ?? [] : [];
 
   const planName =

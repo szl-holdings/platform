@@ -29,6 +29,23 @@ export function invoiceReadback(data: unknown, pending: boolean, failed: boolean
       Number.isSafeInteger(v.created) && v.created >= 0 && v.created <= 8640000000000)) return 'unavailable';
   return 'reported';
 }
+
+const ENTITLED_STATUSES = new Set(['active', 'trialing']);
+
+/** Entitlement follows a reported, recognised status only; it is never granted by a redirect. */
+export type Entitlement = 'entitled' | 'payment_due' | 'not_entitled' | 'unknown';
+
+export function subscriptionEntitlement(data: unknown, readback: Readback): Entitlement {
+  if (readback === 'free') return 'not_entitled';
+  if (readback !== 'reported') return 'unknown';
+  if (!records(data) || !records(data.subscription)) return 'unknown';
+  const status = data.subscription.status;
+  if (typeof status !== 'string') return 'unknown';
+  if (ENTITLED_STATUSES.has(status)) return 'entitled';
+  if (status === 'past_due') return 'payment_due';
+  return 'not_entitled';
+}
+
 export const CHECKOUT_POLL_MS = 5000;
 export const CHECKOUT_WINDOW_MS = 60000;
 export function checkoutPollInterval(deadline: number | null, now: number): number | false {
