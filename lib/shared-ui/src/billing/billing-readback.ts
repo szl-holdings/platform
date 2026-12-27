@@ -168,3 +168,26 @@ export function billingReadRequest(
   };
   return { url, init };
 }
+
+/** expiresAtSeconds comes from the issuer's expires_at, in Unix seconds. */
+export type BillingHostSession = BillingReadSession & Readonly<{ expiresAtSeconds: number }>;
+
+export function bindBillingSession(
+  activeAccountId: string | undefined,
+  session: BillingHostSession | undefined,
+  revoked: WeakSet<BillingHostSession>,
+): BillingReadSession | undefined {
+  if (!session || !identifier(activeAccountId) || typeof session.getToken !== 'function') return;
+  const expires = session.expiresAtSeconds;
+  if (!Number.isSafeInteger(expires)) return;
+  // The Worker issues one-hour sessions. Also reject millisecond timestamps
+  // and implausible future lifetimes before allocating a browser timer.
+  const current = () => {
+    const remaining = expires * 1000 - Date.now();
+    return !revoked.has(session) && activeAccountId === session.accountId &&
+      expires === session.expiresAtSeconds &&
+      remaining > 0 && remaining <= 3_605_000;
+  };
+  if (!current()) return;
+  return { accountId: activeAccountId, getToken: () => current() ? session.getToken() : null };
+}

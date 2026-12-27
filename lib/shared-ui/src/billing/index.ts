@@ -8,3 +8,5 @@ export { BillingAccount } from './BillingAccount';
 export type { BillingAccountProps } from './BillingAccount';
 export { UsageIndicator } from './UsageIndicator';
 export type { UsageIndicatorProps } from './UsageIndicator';
+export { BillingSessionProvider, useBillingReadSession } from './BillingSessionProvider';
+export type { BillingHostSession, BillingReadSession } from './billing-readback';

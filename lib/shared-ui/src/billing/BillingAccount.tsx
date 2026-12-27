@@ -164,8 +164,10 @@ export interface BillingAccountProps {
 }
 
 export function BillingAccount({ customerEmail, ...props }: BillingAccountProps) {
-  // A changed customer hint only resets local state. The server selects the account.
-  return <AccountPanel key={customerEmail} {...props} />;
+  // A checkout selector belongs only to the initial account. A new identity
+  // starts with the cleaned URL, no prior attempt, and a fresh polling budget.
+  const scope = JSON.stringify([customerEmail, props.billingSession?.accountId]);
+  return <AccountPanel key={scope} {...props} />;
 }
 
 function AccountPanel({
