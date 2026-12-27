@@ -32,6 +32,12 @@ const pool = new Pool({
   host: dir, port: 5432, user: 'fixture', database: 'postgres',
   ssl: false, connectionTimeoutMillis: 3000, statement_timeout: 5000,
 });
+// pg-pool can resolve end() once clients leave its list, before their
+// sockets finish closing. Wait for every fixture client before pg_ctl stop.
+const disconnected = [];
+pool.on('connect', client => {
+  disconnected.push(new Promise(resolve => client.once('end', resolve)));
+});
 const queue = new DurableJobQueue();
 queue.pool = pool;
 
@@ -49,6 +55,7 @@ before(async () => {
 after(async () => {
   try {
     await pool.end();
+    await Promise.all(disconnected);
   } finally {
     if (started) run('pg_ctl', ['-D', data, '-m', 'fast', '-w', 'stop']);
     rmSync(dir, { recursive: true, force: true });

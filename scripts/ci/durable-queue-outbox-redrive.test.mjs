@@ -352,3 +352,101 @@ test('dead-letter writes one outbox event in the terminal statement', async (t) 
   await queue.publishOutbox();
   assert.deepEqual(delivered, ['dead_letter']);
 });
+
+for (const [outcome, maxRetries] of [['completed', 0], ['dead_letter', 0], ['retry', 1]]) {
+  test('rollback of ' + outcome + ' publication preserves the original lease and attempt', async (t) => {
+    const { client, schema } = await fixture(t);
+    const queue = attach(client, schema);
+    await client.query(
+      "INSERT INTO durable_jobs (job_id,type,queue,status,max_retries) VALUES ('atomic','work','q','pending',$1)",
+      [maxRetries],
+    );
+    // Reject only the intended event. A mistaken fallback to a different
+    // transition would succeed and be visible in both tables.
+    await client.query(
+      "ALTER TABLE job_outbox ADD CONSTRAINT inject_abort CHECK (event_type <> '" + outcome + "')",
+    );
+    const snapshot = async () => (await client.query(
+      "SELECT to_jsonb(j) AS job, to_jsonb(r) AS run FROM durable_jobs j JOIN job_runs r USING(job_id) WHERE j.job_id='atomic'",
+    )).rows;
+    let before;
+    let failures = 0;
+    const query = queue.pool.query;
+    queue.pool.query = async (sql, params) => {
+      try {
+        return await query(sql, params);
+      } catch (err) {
+        if (err.constraint === 'inject_abort') failures++;
+        throw err;
+      }
+    };
+    queue.register('work', async () => {
+      before = await snapshot();
+      if (outcome !== 'completed') throw new Error('real handler failure');
+    });
+    await runOne(queue, 'q');
+    assert.equal(failures, 1);
+    assert.equal(before[0].job.status, 'running');
+    assert.deepEqual(await snapshot(), before);
+    assert.equal((await client.query('SELECT * FROM job_outbox')).rowCount, 0);
+    assert.equal((await client.query('SELECT * FROM dead_letter_queue')).rowCount, 0);
+    assert.equal(queue.activeJobs.size, 0);
+    assert.equal(queue.leaseEpochs.size, 0);
+
+    // A different worker must wait for expiry. Then the ordinary recovery
+    // sweep closes the old run and a new epoch can finish.
+    const next = attach(client, schema);
+    await next.recoverStaleJobs();
+    assert.deepEqual(await snapshot(), before);
+    await client.query('ALTER TABLE job_outbox DROP CONSTRAINT inject_abort');
+    await client.query("UPDATE durable_jobs SET lease_expires_at=NOW()-INTERVAL '1 second'");
+    await next.recoverStaleJobs();
+    next.register('work', async () => {});
+    await runOne(next, 'q');
+    assert.deepEqual((await client.query('SELECT status FROM job_runs ORDER BY id')).rows,
+      [{ status: 'failed' }, { status: 'completed' }]);
+    assert.deepEqual((await client.query('SELECT event_type,lease_epoch FROM job_outbox')).rows,
+      [{ event_type: 'completed', lease_epoch: 2 }]);
+  });
+}
+
+test('lost completion acknowledgement never starts a failure transition', async (t) => {
+  const { client, schema } = await fixture(t);
+  const queue = attach(client, schema);
+  await client.query("INSERT INTO durable_jobs (job_id,type,queue,status,max_retries) VALUES ('ack','work','q','pending',0)");
+  const query = queue.pool.query;
+  let writes = 0;
+  queue.pool.query = async (sql, params) => {
+    const result = await query(sql, params);
+    if (sql.includes('INSERT INTO job_outbox') && ++writes === 1) throw new Error('ack lost after commit');
+    return result;
+  };
+  queue.register('work', async () => {});
+  await runOne(queue, 'q');
+  assert.equal(writes, 1);
+  assert.deepEqual((await client.query('SELECT status FROM durable_jobs')).rows, [{ status: 'completed' }]);
+  assert.deepEqual((await client.query('SELECT event_type FROM job_outbox')).rows, [{ event_type: 'completed' }]);
+});
+
+test('delivery before a failed acknowledgement reuses the same event identity', async (t) => {
+  const { client } = await fixture(t);
+  await client.query("INSERT INTO job_outbox(job_id,lease_epoch,event_type) VALUES ('dup',1,'completed')");
+  const attempts = [];
+  const applied = new Set();
+  const sink = (event) => {
+    attempts.push(event.id);
+    applied.add([event.jobId, event.leaseEpoch, event.eventType].join('/'));
+  };
+  const failedMark = { query(sql, params) {
+    if (sql.includes('SET published_at')) throw new Error('disconnected before acknowledgement');
+    return client.query(sql, params);
+  }};
+  await assert.rejects(publishJobOutbox(failedMark, sink), /disconnected/);
+  assert.equal((await publishJobOutbox(client, sink)).claimed, 0);
+  await client.query("UPDATE job_outbox SET publish_claimed_at=NOW()-INTERVAL '2 minutes'");
+  assert.equal((await publishJobOutbox(client, sink)).published, 1);
+  assert.equal(attempts.length, 2);
+  assert.equal(attempts[0], attempts[1]);
+  assert.equal(applied.size, 1);
+  assert.equal((await publishJobOutbox(client, sink)).claimed, 0);
+});

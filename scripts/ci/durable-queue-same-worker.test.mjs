@@ -82,3 +82,91 @@ for (const outcome of ['completed', 'retry', 'dead_letter']) {
     assert.equal(queue.queueConcurrency.get('race'), 0);
   });
 }
+
+function claimedJob(runId) {
+  return {
+    job_id: 'job-' + runId, type: 'fixture', queue: 'race', payload: {}, status: 'running',
+    max_retries: 0, retry_count: 0, created_at: new Date(), scheduled_at: new Date(),
+    run_id: runId, lease_epoch: 1,
+  };
+}
+
+test('shutdown during pool acquisition prevents submitting a claim', async () => {
+  const queue = new DurableJobQueue();
+  const acquired = Promise.withResolvers();
+  queue.getPool = () => acquired.promise;
+  const poll = queue.pollQueue('race');
+  await queue.shutdown();
+  let queries = 0;
+  acquired.resolve({ query: async () => { queries++; return { rows: [], rowCount: 0 }; } });
+  await poll;
+  assert.equal(queries, 0);
+  assert.equal(queue.pollingQueues.size, 0);
+});
+
+test('a claim returned after shutdown cannot dispatch or heartbeat new handlers', async () => {
+  const queue = new DurableJobQueue();
+  const requested = Promise.withResolvers();
+  const result = Promise.withResolvers();
+  const queries = [];
+  queue.pool = {
+    async query(sql) {
+      queries.push(sql);
+      if (sql.includes('WITH claimed AS')) {
+        requested.resolve();
+        return result.promise;
+      }
+      return { rows: [], rowCount: 0 };
+    },
+  };
+  const calls = [];
+  queue.register('fixture', async (job) => { calls.push(job.id); });
+  const poll = queue.pollQueue('race');
+  await requested.promise;
+  await queue.shutdown();
+  result.resolve({ rows: [claimedJob(10), claimedJob(11)], rowCount: 2 });
+  await poll;
+  await Promise.all(queue.activeJobs.values());
+  assert.deepEqual(calls, []);
+  assert.equal(queries.length, 1);
+  assert.equal(queue.activeJobs.size, 0);
+  assert.equal(queue.leaseEpochs.size, 0);
+  assert.equal(queue.pollingQueues.size, 0);
+});
+
+test('shutdown inside the first handler stops dispatch of the rest of a claimed batch', async () => {
+  const queue = new DurableJobQueue();
+  queue.pool = {
+    async query(sql) {
+      if (sql.includes('WITH claimed AS')) return { rows: [claimedJob(1), claimedJob(2)], rowCount: 2 };
+      return { rows: [], rowCount: 0 };
+    },
+  };
+  const calls = [];
+  queue.register('fixture', async (job) => {
+    calls.push(job.id);
+    if (calls.length === 1) await queue.shutdown();
+  });
+  await queue.pollQueue('race');
+  await Promise.all(queue.activeJobs.values());
+  assert.deepEqual(calls, ['job-1']);
+  assert.equal(queue.queueConcurrency.get('race'), 0);
+});
+
+for (const stage of ['recoverStaleJobs', 'resolveWaitingJobs']) {
+  test('shutdown during ' + stage + ' leaves no worker timers behind', async (t) => {
+    t.mock.timers.enable({ apis: ['setInterval'] });
+    const queue = new DurableJobQueue();
+    const entered = Promise.withResolvers();
+    const blocked = Promise.withResolvers();
+    queue.recoverStaleJobs = queue.resolveWaitingJobs = async () => {};
+    queue[stage] = async () => { entered.resolve(); await blocked.promise; };
+    const starting = queue.start();
+    await entered.promise;
+    await queue.shutdown();
+    blocked.resolve();
+    await starting;
+    assert.equal(queue.pollTimers.length, 0);
+    assert.equal(queue.heartbeatTimer, null);
+  });
+}

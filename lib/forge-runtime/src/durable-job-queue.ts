@@ -334,11 +334,13 @@ export class DurableJobQueue {
   }
 
   async start(): Promise<void> {
-    if (this.isRunning) return;
+    if (this.isRunning || this.isShuttingDown) return;
     this.isRunning = true;
 
     await this.recoverStaleJobs();
+    if (this.isShuttingDown) return;
     await this.resolveWaitingJobs();
+    if (this.isShuttingDown) return;
 
     for (const [queueName, config] of this.queueConfigs) {
       const intervalMs = config.pollIntervalMs ?? 2000;
@@ -448,6 +450,7 @@ export class DurableJobQueue {
     this.pollingQueues.add(queueName);
     try {
       const pool = await this.getPool();
+      if (this.isShuttingDown) return;
 
       // One statement on one connection. A rejected attempt insert rolls back the whole
       // claim, and the job_id join pairs each handler with its own returned attempt ID.
@@ -485,6 +488,13 @@ export class DurableJobQueue {
       );
 
       for (const row of result.rows) {
+        // Shutdown may have started during the claim or inside a previous
+        // handler. Never start new work after the drain began. Unstarted runs
+        // have no heartbeat and are reclaimed by the existing expiry sweep.
+        if (this.isShuttingDown) {
+          logger.warn({ queue: queueName }, 'DurableJobQueue: leaving undispatched leases to expire');
+          break;
+        }
         const job = this.rawRowToJob(row);
         const runId = row.run_id as number;
         // An attempt owns the epoch returned with its run, never a later one.
@@ -493,17 +503,26 @@ export class DurableJobQueue {
 
         this.queueConcurrency.set(queueName, (this.queueConcurrency.get(queueName) ?? 0) + 1);
 
-        const execution = this.executeJob(job, runId, epoch, pool).finally(() => {
-          this.queueConcurrency.set(
-            queueName,
-            Math.max(0, (this.queueConcurrency.get(queueName) ?? 1) - 1),
-          );
-          this.activeJobs.delete(runId);
-          if (this.leaseEpochs.get(job.id) === epoch) this.leaseEpochs.delete(job.id);
-          if (!this.isShuttingDown) {
-            setImmediate(() => this.pollQueue(queueName));
-          }
-        });
+        const execution = this.executeJob(job, runId, epoch, pool)
+          .catch((err: unknown) => {
+            // Only handler errors may select retry or dead-letter. An unacknowledged
+            // terminal statement may have committed. Never guess its outcome here.
+            logger.error(
+              { jobId: job.id, runId, epoch, errorType: err instanceof Error ? err.name : 'unknown' },
+              'DurableJobQueue: finalization error; any uncommitted run recovers on lease expiry',
+            );
+          })
+          .finally(() => {
+            this.queueConcurrency.set(
+              queueName,
+              Math.max(0, (this.queueConcurrency.get(queueName) ?? 1) - 1),
+            );
+            this.activeJobs.delete(runId);
+            if (this.leaseEpochs.get(job.id) === epoch) this.leaseEpochs.delete(job.id);
+            if (!this.isShuttingDown) {
+              setImmediate(() => this.pollQueue(queueName));
+            }
+          });
 
         this.activeJobs.set(runId, execution);
       }
@@ -559,59 +578,60 @@ export class DurableJobQueue {
 
     try {
       await handler(job, ctx);
-
-      const durationMs = Date.now() - start;
-
-      const completed = await pool.query(
-        `WITH owned AS (
-           UPDATE durable_jobs
-           SET status = 'completed', completed_at = NOW(), updated_at = NOW(), lease_expires_at = NULL
-           WHERE job_id = $1
-             AND status = 'running'
-             AND worker_id = $2
-             AND lease_epoch = $3
-             AND lease_expires_at > NOW()
-           RETURNING job_id, lease_epoch
-         ), finished AS (
-           UPDATE job_runs
-           SET status = 'completed', completed_at = NOW(), duration_ms = $4
-           WHERE id = $5 AND EXISTS (SELECT 1 FROM owned)
-           RETURNING id
-         ),
-         queued AS (
-         INSERT INTO job_outbox (job_id, lease_epoch, event_type, payload)
-         SELECT job_id, lease_epoch, 'completed', jsonb_build_object('run_id', $5::bigint)
-         FROM owned
-         ON CONFLICT (job_id, lease_epoch, event_type) DO NOTHING
-         RETURNING id
-       )
-       SELECT job_id FROM owned`,
-        [job.id, this.workerId, epoch, durationMs, runId],
-      );
-      if (completed.rows.length === 0) {
-        logger.warn(
-          { jobId: job.id, workerId: this.workerId, epoch },
-          'DurableJobQueue: stale completion rejected by lease fence',
-        );
-        return;
-      }
-
-      logger.debug({ jobId: job.id, type: job.type, durationMs }, 'DurableJobQueue: job completed');
-
-      serverTelemetry.recordBusinessEvent({
-        type: 'job_completed',
-        domain: job.type,
-        durationMs,
-        success: true,
-        metadata: { jobId: job.id, queue: job.queue },
-      });
-
-      this.publishFn?.('job-queue', 'completed', { id: job.id, type: job.type, durationMs });
-
-      await this.resolveWaitingJobs();
     } catch (err) {
       await this.handleFailure(job, runId, epoch, pool, err, start);
+      return;
     }
+
+    const durationMs = Date.now() - start;
+
+    const completed = await pool.query(
+      `WITH owned AS (
+         UPDATE durable_jobs
+         SET status = 'completed', completed_at = NOW(), updated_at = NOW(), lease_expires_at = NULL
+         WHERE job_id = $1
+           AND status = 'running'
+           AND worker_id = $2
+           AND lease_epoch = $3
+           AND lease_expires_at > NOW()
+         RETURNING job_id, lease_epoch
+       ), finished AS (
+         UPDATE job_runs
+         SET status = 'completed', completed_at = NOW(), duration_ms = $4
+         WHERE id = $5 AND EXISTS (SELECT 1 FROM owned)
+         RETURNING id
+       ),
+       queued AS (
+       INSERT INTO job_outbox (job_id, lease_epoch, event_type, payload)
+       SELECT job_id, lease_epoch, 'completed', jsonb_build_object('run_id', $5::bigint)
+       FROM owned
+       ON CONFLICT (job_id, lease_epoch, event_type) DO NOTHING
+       RETURNING id
+     )
+     SELECT job_id FROM owned`,
+      [job.id, this.workerId, epoch, durationMs, runId],
+    );
+    if (completed.rows.length === 0) {
+      logger.warn(
+        { jobId: job.id, workerId: this.workerId, epoch },
+        'DurableJobQueue: stale completion rejected by lease fence',
+      );
+      return;
+    }
+
+    logger.debug({ jobId: job.id, type: job.type, durationMs }, 'DurableJobQueue: job completed');
+
+    serverTelemetry.recordBusinessEvent({
+      type: 'job_completed',
+      domain: job.type,
+      durationMs,
+      success: true,
+      metadata: { jobId: job.id, queue: job.queue },
+    });
+
+    this.publishFn?.('job-queue', 'completed', { id: job.id, type: job.type, durationMs });
+
+    await this.resolveWaitingJobs();
   }
 
   private async handleFailure(
