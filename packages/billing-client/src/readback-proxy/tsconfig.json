@@ -12,5 +12,5 @@
     "noImplicitReturns": true,
     "noFallthroughCasesInSwitch": true
   },
-  "include": ["./billing-readback-proxy.ts"]
+  "include": ["./billing-readback-proxy.ts", "./billing-read-server.ts", "./billing-read-http.ts"]
 }

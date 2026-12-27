@@ -1,5 +1,5 @@
 import { readEnvFeatureFlags } from '@szl-holdings/config';
-import { UsageIndicator } from '@szl-holdings/shared-ui/billing';
+import { BillingLayout, UsageIndicator } from '@szl-holdings/shared-ui/billing';
 import { AnalyticsProvider } from '@szl-holdings/shared-ui/analytics-provider';
 import { AppModeBanner, AppModeProvider } from '@szl-holdings/shared-ui/app-mode-banner';
 import {
@@ -895,6 +895,14 @@ function AppShell({
 
   if (isSlides) {
     return <SlideDeck />;
+  }
+
+  if (location === '/account/billing' || location === '/account/billing/') {
+    return (
+      <BillingLayout productName="Sentra" homeHref={import.meta.env.BASE_URL}>
+        <DashboardRoutes />
+      </BillingLayout>
+    );
   }
 
   if (location === '/' || location === '') {

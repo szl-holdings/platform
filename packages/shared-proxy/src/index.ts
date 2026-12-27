@@ -13,6 +13,7 @@ export interface ProxyRoute {
 export const CANONICAL_FALLBACK_PORT = 21130;
 export const SHARED_PROXY_PORT = 9090;
 
+export const BILLING_READ_PORT_ENV = 'SZL_BILLING_READ_PORT';
 export const SHARED_PROXY_PORT_ENV = 'SHARED_PROXY_PORT';
 export const SHARED_PROXY_A11OY_PORT_ENV = 'SHARED_PROXY_A11OY_PORT';
 export const SHARED_PROXY_API_PORT_ENV = 'SHARED_PROXY_API_PORT';
@@ -43,6 +44,7 @@ export interface SharedProxyRuntimeConfig {
   listenPort: number;
   a11oyPort: number;
   apiPort: number;
+  billingReadPort?: number;
   bindHost: '0.0.0.0' | '::' | '127.0.0.1' | '::1';
   localApiKeyBridge: boolean;
   localTenantId: string | undefined;
@@ -197,6 +199,13 @@ export function resolveSharedProxyConfig(
   const localApiKeyBridge = readBooleanFlag(environment, SHARED_PROXY_LOCAL_API_KEY_BRIDGE_ENV);
   const localTenantId = resolveLocalTenantId(environment, localApiKeyBridge);
   const routes = buildProxyRoutes(a11oyPort, apiPort);
+  const billingReadPort = environment[BILLING_READ_PORT_ENV] === undefined
+    ? undefined : readPortOverride(environment, BILLING_READ_PORT_ENV, 0, 1024);
+  if (billingReadPort !== undefined &&
+      (billingReadPort === listenPort || billingReadPort === CANONICAL_FALLBACK_PORT ||
+       routes.some(route => route.port === billingReadPort))) {
+    throw new Error('SZL_BILLING_READ_PORT must be dedicated to the billing read listener.');
+  }
 
   if (localApiKeyBridge && bindHost !== '127.0.0.1' && bindHost !== '::1') {
     throw new Error(
@@ -216,7 +225,7 @@ export function resolveSharedProxyConfig(
     );
   }
 
-  return { listenPort, a11oyPort, apiPort, bindHost, localApiKeyBridge, localTenantId, routes };
+  return { listenPort, a11oyPort, apiPort, billingReadPort, bindHost, localApiKeyBridge, localTenantId, routes };
 }
 
 // ─── Diagnostics state ────────────────────────────────────────────────────────
@@ -413,7 +422,35 @@ export function sharedProxyPlugin(environment: SharedProxyEnvironment = process.
           return;
         }
 
-        const { port: targetPort, label } = resolveRoute(url, routes);
+        // Opt in only the two read paths. Keep write routes off this listener
+        // and never inject a local API key or tenant into a billing request.
+        const billingPath = url.split('?', 1)[0];
+        const billingPort = runtimeConfig.billingReadPort;
+        const readRoute = billingPort !== undefined &&
+          (billingPath === '/api/billing/read-session' || billingPath === '/api/billing/account');
+        if (billingPort !== undefined && billingPath.startsWith('/api/billing/') && !readRoute) {
+          res.writeHead(404, { 'Cache-Control': 'no-store' });
+          res.end();
+          return;
+        }
+        if (readRoute && req.method !== (billingPath === '/api/billing/account' ? 'GET' : 'POST')) {
+          res.writeHead(405, {
+            Allow: billingPath === '/api/billing/account' ? 'GET' : 'POST',
+            'Cache-Control': 'no-store',
+          });
+          res.end();
+          return;
+        }
+        if (readRoute && (!req.headers.host || req.headersDistinct.host?.length !== 1 ||
+            ['cookie', 'authorization', 'x-csrf-token', 'x-szl-billing-read', 'x-szl-expected-account',
+             'origin'].some(name => (req.headersDistinct[name]?.length ?? 0) > 1))) {
+          res.writeHead(400, { 'Cache-Control': 'no-store' });
+          res.end();
+          return;
+        }
+        const { port: targetPort, label } = readRoute
+          ? { port: billingPort, label: '/api/billing/' }
+          : resolveRoute(url, routes);
         incrementHttpCount(label);
         httpActiveConnections += 1;
 
@@ -424,7 +461,7 @@ export function sharedProxyPlugin(environment: SharedProxyEnvironment = process.
 
         const upstreamHeaders: import('node:http').OutgoingHttpHeaders = {
           ...req.headers,
-          host: `localhost:${targetPort}`,
+          host: readRoute ? req.headers.host : `localhost:${targetPort}`,
           'x-forwarded-for': clientIp,
           'x-forwarded-host': req.headers.host ?? `localhost:${listenPort}`,
           'x-forwarded-proto': 'http',
@@ -440,6 +477,13 @@ export function sharedProxyPlugin(environment: SharedProxyEnvironment = process.
           upstreamHeaders['x-tenant-id'] = localTenantId;
         }
 
+        if (readRoute) {
+          const keep = new Set(['host', 'origin', 'cookie', 'authorization', 'sec-fetch-site',
+            'x-csrf-token', 'x-szl-billing-read', 'x-szl-expected-account', 'content-length', 'transfer-encoding']);
+          for (const key of Object.keys(upstreamHeaders)) {
+            if (!keep.has(key)) delete upstreamHeaders[key];
+          }
+        }
         const upstream = http.request(
           {
             hostname: '127.0.0.1',
@@ -457,6 +501,7 @@ export function sharedProxyPlugin(environment: SharedProxyEnvironment = process.
           },
         );
 
+        if (readRoute) res.once('close', () => { if (!res.writableEnded) upstream.destroy(); });
         let connectionDecremented = false;
         function decrementActive() {
           if (!connectionDecremented) {
@@ -469,6 +514,10 @@ export function sharedProxyPlugin(environment: SharedProxyEnvironment = process.
 
         upstream.on('timeout', () => {
           upstream.destroy();
+          if (readRoute && !res.headersSent) {
+            res.writeHead(503, { 'Cache-Control': 'no-store' });
+            res.end();
+          }
           recordUpstreamFailure(targetPort);
           if (!res.headersSent) {
             res.writeHead(504, { 'Content-Type': 'text/html; charset=utf-8' });
@@ -484,6 +533,11 @@ export function sharedProxyPlugin(environment: SharedProxyEnvironment = process.
 
         upstream.on('error', (err: NodeJS.ErrnoException) => {
           recordUpstreamFailure(targetPort);
+          if (readRoute && !res.headersSent) {
+            res.writeHead(503, { 'Cache-Control': 'no-store' });
+            res.end();
+            return;
+          }
           if (!res.headersSent) {
             const isConnRefused = err.code === 'ECONNREFUSED' || err.code === 'ECONNRESET';
             const status = isConnRefused ? 503 : 502;
@@ -541,6 +595,10 @@ export function sharedProxyPlugin(environment: SharedProxyEnvironment = process.
         }
         const { port: targetPort, label } = resolveRoute(url, routes);
 
+        if (runtimeConfig.billingReadPort !== undefined && url.startsWith('/api/billing/')) {
+          socket.end('HTTP/1.1 404 Not Found\r\nConnection: close\r\nContent-Length: 0\r\n\r\n');
+          return;
+        }
         const tunnelId = `ws-${++wsTunnelIdCounter}`;
         let cleanedUp = false;
         let handshakeComplete = false;

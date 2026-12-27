@@ -140,6 +140,8 @@ export function readError(status?: number | 'unconfigured') {
 export type BillingReadSession = Readonly<{
   accountId: string;
   getToken: () => string | null;
+  /** The platform proxy also verifies the signed browser login on every read. */
+  transport?: 'platform';
 }>;
 
 export function billingReadRequest(
@@ -156,7 +158,7 @@ export function billingReadRequest(
     method: 'GET',
     mode: 'same-origin',
     redirect: 'error',
-    credentials: 'omit',
+    credentials: session.transport === 'platform' ? 'same-origin' : 'omit',
     referrerPolicy: 'no-referrer',
     cache: 'no-store',
     signal,
@@ -179,15 +181,16 @@ export function bindBillingSession(
 ): BillingReadSession | undefined {
   if (!session || !identifier(activeAccountId) || typeof session.getToken !== 'function') return;
   const expires = session.expiresAtSeconds;
+  const transport = session.transport;
   if (!Number.isSafeInteger(expires)) return;
   // The Worker issues one-hour sessions. Also reject millisecond timestamps
   // and implausible future lifetimes before allocating a browser timer.
   const current = () => {
     const remaining = expires * 1000 - Date.now();
     return !revoked.has(session) && activeAccountId === session.accountId &&
-      expires === session.expiresAtSeconds &&
+      expires === session.expiresAtSeconds && transport === session.transport &&
       remaining > 0 && remaining <= 3_605_000;
   };
   if (!current()) return;
-  return { accountId: activeAccountId, getToken: () => current() ? session.getToken() : null };
+  return { accountId: activeAccountId, transport, getToken: () => current() ? session.getToken() : null };
 }

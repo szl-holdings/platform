@@ -3,7 +3,12 @@ import { onAuthCleared } from '../api-fetch';
 import { SESSION_REVOCATION_EVENT } from '../session-revocation';
 import { bindBillingSession, type BillingHostSession, type BillingReadSession } from './billing-readback';
 
-const BillingSessionContext = React.createContext<BillingReadSession | undefined>(undefined);
+// null means no enclosing provider. An explicitly unavailable session is undefined.
+const BillingSessionContext = React.createContext<BillingReadSession | undefined | null>(null);
+
+export function useHasBillingSessionProvider(): boolean {
+  return React.useContext(BillingSessionContext) !== null;
+}
 
 /**
  * Mount above the account routes only after a trusted host exchange. The host
@@ -56,5 +61,5 @@ export function BillingSessionProvider({
 }
 
 export function useBillingReadSession() {
-  return React.useContext(BillingSessionContext);
+  return React.useContext(BillingSessionContext) ?? undefined;
 }
