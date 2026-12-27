@@ -62,11 +62,13 @@ def test_manifest_pyproject_and_source_share_admitted_identity() -> None:
         "accelerate": ovis_omni.ACCELERATE_VERSION,
         "transformers": ovis_omni.TRANSFORMERS_VERSION,
         "torch": ovis_omni.TORCH_VERSION,
+        "torchvision": ovis_omni.TORCHVISION_VERSION,
         "qwen-omni-utils": ovis_omni.QWEN_OMNI_UTILS_VERSION,
     }
     assert runtime["accelerate"] == expected_versions["accelerate"]
     assert runtime["transformers"] == expected_versions["transformers"]
     assert runtime["torch"] == expected_versions["torch"]
+    assert runtime["torchvision"] == expected_versions["torchvision"]
     assert runtime["qwenOmniUtils"] == expected_versions["qwen-omni-utils"]
     assert exact == expected_versions
     locked_versions = _locked_versions()

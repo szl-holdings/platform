@@ -35,10 +35,11 @@ MODEL_REVISION = "08547b8479edc10edc9878597438ebd076f74dff"
 ARTIFACT_SET_DIGEST = "4ea7bf104aaf758eb648ea5f954b0aa19575f4e28d286f59103dfe223f4b4926"
 NATIVE_DIMENSIONS = 2048
 RUNTIME_ID = "substrate-py-workers/ovis-omni"
-RUNTIME_VERSION = "1.0.2"
+RUNTIME_VERSION = "1.0.3"
 ACCELERATE_VERSION = "1.15.0"
-TRANSFORMERS_VERSION = "5.19.0"
+TRANSFORMERS_VERSION = "5.25.1"
 TORCH_VERSION = "2.14.0"
+TORCHVISION_VERSION = "0.29.2"
 QWEN_OMNI_UTILS_VERSION = "0.0.9"
 MAX_INTERNAL_API_KEY_BYTES = 16 * 1024
 MAX_METADATA_BYTES = 64 * 1024
@@ -373,6 +374,7 @@ def _assert_dependency_versions() -> None:
         "accelerate": ACCELERATE_VERSION,
         "transformers": TRANSFORMERS_VERSION,
         "torch": TORCH_VERSION,
+        "torchvision": TORCHVISION_VERSION,
         "qwen-omni-utils": QWEN_OMNI_UTILS_VERSION,
     }
     for distribution, expected in expected_versions.items():
