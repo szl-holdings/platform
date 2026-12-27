@@ -5,14 +5,11 @@
 # public.job_outbox, so this test resets the corresponding public tables.
 #
 # Usage:
-#   python test_pr1195_crash_and_rollback.py [libpq-connection-string]
-# If omitted, the connection string comes from DATABASE_URL/PG* libpq settings.
+#   python test_pr1195_crash_and_rollback.py <disposable-test-DSN>
+# An explicit disposable test database is required. Never use a shared database.
 
-import os
 import sys
 from pathlib import Path
-
-import psycopg
 
 
 ROOT = Path(__file__).resolve().parent
@@ -161,7 +158,11 @@ def make_0147_down_drop(source):
 
 
 def main():
-    dsn = sys.argv[1] if len(sys.argv) > 1 else os.environ.get("DATABASE_URL", "")
+    if len(sys.argv) != 2 or not sys.argv[1].strip() or sys.argv[1].startswith("-"):
+        raise SystemExit("Pass an explicit disposable test database DSN. This resets public tables.")
+    import psycopg
+
+    dsn = sys.argv[1]
     conn = psycopg.connect(dsn, autocommit=True)
 
     def print_notice(diagnostic):
