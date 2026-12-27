@@ -186,6 +186,17 @@ class FailClosedTests(unittest.TestCase):
             record(logs=[{"ts": "2026-12-25T17:59:59Z", "event": "before_t0"}]),
             "fixture log timestamps move backwards")
 
+    def test_nonfinite_startup_seconds_are_refused(self) -> None:
+        for value in (float("nan"), float("inf"), float("-inf")):
+            with self.subTest(value=value):
+                self.assert_refused(record(startup_seconds=value),
+                                    "fixture startup_seconds must be finite")
+        # Even valid JSON can overflow to infinity when decoded as a float.
+        sample = record(startup_seconds="overflow")
+        raw = json.dumps({"synthetic": True, "scenarios": [sample]}).encode()
+        with self.assertRaisesRegex(contract.StartupContractError, "must be finite"):
+            contract.evaluate_fixture_bytes(raw.replace(b'"overflow"', b"1e999"))
+
     def test_file_level_failures(self) -> None:
         for raw, reason in ((b"\xff\xfe{}", "fixture file is not UTF-8"),
                             (b"not json", "fixture file is not JSON"),

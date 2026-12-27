@@ -33,6 +33,7 @@ from __future__ import annotations
 
 import datetime as _dt
 import json
+import math
 import sys
 from typing import Any
 
@@ -96,6 +97,8 @@ def contract_error(record: Any) -> str | None:
     if t0 is None:
         return "fixture t0_utc timestamp is missing or malformed"
     seconds = record.get("startup_seconds")
+    if isinstance(seconds, float) and not math.isfinite(seconds):
+        return "fixture startup_seconds must be finite"
     if not isinstance(seconds, (int, float)) or isinstance(seconds, bool) or seconds < 0:
         return "fixture startup_seconds is missing or not a non-negative number"
     dependencies = record.get("dependencies")
