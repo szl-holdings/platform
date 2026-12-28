@@ -13,8 +13,10 @@ import { cn } from '../utils';
 import { SESSION_REVOCATION_EVENT } from '../session-revocation';
 import {
   accountView,
+  billingAccountMismatch,
   type BillingReadSession,
   billingReadRequest,
+  rejectBillingSession,
   checkoutPollInterval,
   checkoutReturn,
   CHECKOUT_WINDOW_MS,
@@ -77,10 +79,16 @@ function useBillingReadback(demo: boolean, session: BillingReadSession | undefin
       window.clearTimeout(expiry);
       window.clearTimeout(timeout);
     };
-    const revoke = () => {
+    const retire = (status: 401 | 403) => {
       revoked.current = session;
       stop();
-      setResult({ state: 'unavailable', reason: readError(401), retry: false });
+      setResult({ state: 'unavailable', reason: readError(status), retry: false });
+    };
+    const revoke = () => retire(401);
+    const reject = (status: 401 | 403 = 401) => {
+      if (disposed) return;
+      retire(status);
+      rejectBillingSession(session, status);
     };
     const unsubscribe = onAuthCleared(revoke);
     window.addEventListener(SESSION_REVOCATION_EVENT, revoke);
@@ -101,12 +109,14 @@ function useBillingReadback(demo: boolean, session: BillingReadSession | undefin
       try {
         // The generic platform client refreshes a different credential and includes cookies.
         const readRequest = billingReadRequest(session, attempt, controller.signal);
-        if (!session || !readRequest) return unavailable(readError(401));
+        if (!session || !readRequest) return reject();
         const response = await fetch(readRequest.url, readRequest.init);
         if (disposed || controller.signal.aborted) return;
+        if (response.status === 401 || response.status === 403) return reject(response.status);
         if (response.status !== 200) return unavailable(readError(response.status));
         const data: unknown = await response.json();
         if (disposed || controller.signal.aborted) return;
+        if (billingAccountMismatch(data, session.accountId)) return reject(403);
         const value = accountView(data, attempt, Date.now(), session.accountId);
         if (!value) return unavailable(readError());
         window.clearTimeout(expiry);

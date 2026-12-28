@@ -1686,3 +1686,19 @@ Normal Tab traversal reached both labeled mobile scroll regions, and ArrowRight 
   - viewport: `390 x 844` (full-page PNG)
   - artifact_sha256: `1bedcc40e783946e365b37281a5363f428eafb072b38cc36b4169a7f06611aab`
   - sidecar: [a11oy-command-evidence-demo-2026-11-17-3b3dfa63251f.json](../docs/assets/screenshots/current/a11oy-command-evidence-demo-2026-11-17-3b3dfa63251f.json)
+
+
+## Billing session rejection and recovery • 2026-12-28
+
+Workcell stack-I1qg7yDs · Captured by Codex at `fea0f5e25aa7cff8337408a1644bf5ffd758297d`.
+
+Isolated Linux remote, Node 24.24.0, Chrome 154.0.8037.92, Playwright 1.66.1, esbuild 0.28.1. Live mounted shared React components in a test frame. Intercepted HTTP fixtures and minimal shell CSS. The first account read receives HTTP 401. A user retry starts a fresh session and reads an empty snapshot. Each viewport observed two exchanges, two reads and zero page errors. No live billing or checkout. This verifies the shared client behavior only. Product shell appearance and authenticated staging remain separate.
+
+[Capture metadata](../docs/assets/screenshots/current/billing-session-2026-12-28.json) · [Reproduction script](billing-session-capture-2026-12-28.cjs). From the repository root of the source revision, supply Playwright and esbuild through NODE_PATH and use Chrome at /usr/bin/google-chrome. Run `node - ../bill-proof-v50pg3t8 < audit/billing-session-capture-2026-12-28.cjs` with the script from this evidence commit and a fresh destination.
+
+| Image | Route | Viewport | Captured UTC | SHA-256 |
+|---|---|---|---|---|
+| [billing-recovered-1280-2026-12-28.png](../docs/assets/screenshots/current/billing-recovered-1280-2026-12-28.png) | `https://fixture.test/billing` | 1280 × 830 | 2026-12-28T02:20:17.904Z | `08c357ae5757e7f6f96fd73fc57692bd373b3a88c4c9be404f118b89e1281a33` |
+| [billing-recovered-390-2026-12-28.png](../docs/assets/screenshots/current/billing-recovered-390-2026-12-28.png) | `https://fixture.test/billing` | 390 × 830 | 2026-12-28T02:20:17.639Z | `af4beddc93a7152ca668445038b072e73bc1541258cff222c3ac3b8c116a18e7` |
+| [billing-rejected-1280-2026-12-28.png](../docs/assets/screenshots/current/billing-rejected-1280-2026-12-28.png) | `https://fixture.test/billing` | 1280 × 830 | 2026-12-28T02:20:17.834Z | `c534738633367dc6a6bbb84c85dbded447b8af60d120651e7c26e847bec76c25` |
+| [billing-rejected-390-2026-12-28.png](../docs/assets/screenshots/current/billing-rejected-390-2026-12-28.png) | `https://fixture.test/billing` | 390 × 830 | 2026-12-28T02:20:17.562Z | `10718b2fbfab49a462e6148e69622ab9e9d5ea7afdb379765eddaaf5732fb6b0` |
