@@ -13,8 +13,10 @@ import { cn } from '../utils';
 import { SESSION_REVOCATION_EVENT } from '../session-revocation';
 import {
   accountView,
+  billingAccountMismatch,
   type BillingReadSession,
   billingReadRequest,
+  rejectBillingSession,
   checkoutPollInterval,
   checkoutReturn,
   CHECKOUT_WINDOW_MS,
@@ -22,7 +24,7 @@ import {
   SNAPSHOT_TTL_MS,
 } from './billing-readback';
 
-function isBillingDemoMode(): boolean {
+export function isBillingDemoMode(): boolean {
   try {
     const env = (import.meta as unknown as { env?: Record<string, unknown> }).env;
     return env?.VITE_BILLING_DEMO_MODE === 'true' || env?.VITE_BILLING_DEMO_MODE === true;
@@ -77,10 +79,16 @@ function useBillingReadback(demo: boolean, session: BillingReadSession | undefin
       window.clearTimeout(expiry);
       window.clearTimeout(timeout);
     };
-    const revoke = () => {
+    const retire = (status: 401 | 403) => {
       revoked.current = session;
       stop();
-      setResult({ state: 'unavailable', reason: readError(401), retry: false });
+      setResult({ state: 'unavailable', reason: readError(status), retry: false });
+    };
+    const revoke = () => retire(401);
+    const reject = (status: 401 | 403 = 401) => {
+      if (disposed) return;
+      retire(status);
+      rejectBillingSession(session, status);
     };
     const unsubscribe = onAuthCleared(revoke);
     window.addEventListener(SESSION_REVOCATION_EVENT, revoke);
@@ -101,12 +109,14 @@ function useBillingReadback(demo: boolean, session: BillingReadSession | undefin
       try {
         // The generic platform client refreshes a different credential and includes cookies.
         const readRequest = billingReadRequest(session, attempt, controller.signal);
-        if (!session || !readRequest) return unavailable(readError(401));
+        if (!session || !readRequest) return reject();
         const response = await fetch(readRequest.url, readRequest.init);
         if (disposed || controller.signal.aborted) return;
+        if (response.status === 401 || response.status === 403) return reject(response.status);
         if (response.status !== 200) return unavailable(readError(response.status));
         const data: unknown = await response.json();
         if (disposed || controller.signal.aborted) return;
+        if (billingAccountMismatch(data, session.accountId)) return reject(403);
         const value = accountView(data, attempt, Date.now(), session.accountId);
         if (!value) return unavailable(readError());
         window.clearTimeout(expiry);
@@ -147,10 +157,9 @@ function formatDate(ts: number): string {
 
 function statusColor(status: string): string {
   if (status === 'active' || status === 'paid') return '#22c55e';
-  if (status === 'trialing') return '#3b82f6';
+  if (status === 'trialing') return '#93c5fd';
   if (status === 'past_due') return '#f59e0b';
-  if (status === 'canceled') return '#6b7280';
-  return '#6b7280';
+  return '#cbd5e1';
 }
 
 export interface BillingAccountProps {
@@ -164,8 +173,10 @@ export interface BillingAccountProps {
 }
 
 export function BillingAccount({ customerEmail, ...props }: BillingAccountProps) {
-  // A changed customer hint only resets local state. The server selects the account.
-  return <AccountPanel key={customerEmail} {...props} />;
+  // A checkout selector belongs only to the initial account. A new identity
+  // starts with the cleaned URL, no prior attempt, and a fresh polling budget.
+  const scope = JSON.stringify([customerEmail, props.billingSession?.accountId]);
+  return <AccountPanel key={scope} {...props} />;
 }
 
 function AccountPanel({
@@ -204,7 +215,7 @@ function AccountPanel({
             <p className="text-[13px] font-semibold" style={{ color: '#f59e0b' }}>
               Demo mode active
             </p>
-            <p className="text-[12px] mt-0.5" style={{ color: 'rgba(245,158,11,0.7)' }}>
+            <p className="text-[12px] mt-0.5" style={{ color: '#fcd34d' }}>
               Billing readback is disabled in demo mode. No live payment or subscription status is claimed.
             </p>
           </div>
@@ -221,7 +232,7 @@ function AccountPanel({
           <AlertCircle className="w-5 h-5 text-yellow-400 shrink-0" />
           <div>
             <div className="text-sm font-semibold text-white">Checkout return received</div>
-            <div className="text-xs" style={{ color: 'rgba(255,255,255,0.5)' }}>
+            <div className="text-xs" style={{ color: 'rgba(255,255,255,0.75)' }}>
               This redirect does not confirm payment.{' '}
               {snapshot?.attempt
                 ? 'Attempt status reported by the service: ' + snapshot.attempt + '. Settlement is unverified.'
@@ -243,16 +254,16 @@ function AccountPanel({
       )}
 
       <div
-        className="rounded-2xl p-6 border"
+        className="rounded-2xl p-4 sm:p-6 border"
         style={{
           background: 'rgba(255,255,255,0.03)',
           borderColor: 'rgba(255,255,255,0.08)',
         }}
       >
-        <div className="flex items-start justify-between gap-4 mb-5">
+        <div className="flex flex-wrap items-start justify-between gap-3 mb-5">
           <div>
             <h2 className="text-base font-semibold text-white mb-0.5">Current Plan</h2>
-            <p className="text-[13px]" style={{ color: 'rgba(255,255,255,0.45)' }}>
+            <p className="text-[13px]" style={{ color: 'rgba(255,255,255,0.75)' }}>
               {productName} subscription
             </p>
           </div>
@@ -261,10 +272,10 @@ function AccountPanel({
               type="button"
               disabled
               title="The billing portal is unavailable until its connection is verified."
-              className="flex items-center gap-1.5 text-[12px] font-medium px-3 py-1.5 rounded-lg transition-all disabled:opacity-60"
+              className="flex items-center gap-1.5 text-[12px] font-medium px-3 py-1.5 rounded-lg disabled:cursor-not-allowed"
               style={{
                 background: `${accentColor}18`,
-                color: accentColor,
+                color: '#cbd5e1',
                 border: `1px solid ${accentColor}30`,
               }}
             >
@@ -281,19 +292,19 @@ function AccountPanel({
           </div>
         ) : result.state === 'pending' ? (
           <div className="flex items-center gap-2 py-4">
-            <RefreshCw className="w-4 h-4 motion-safe:animate-spin" style={{ color: 'rgba(255,255,255,0.3)' }} />
-            <span className="text-sm" style={{ color: 'rgba(255,255,255,0.4)' }}>
+            <RefreshCw className="w-4 h-4 motion-safe:animate-spin" style={{ color: 'rgba(255,255,255,0.75)' }} />
+            <span className="text-sm" style={{ color: 'rgba(255,255,255,0.75)' }}>
               Loading subscription…
             </span>
           </div>
         ) : (
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div>
-              <div className="text-[11px] uppercase tracking-wider mb-1" style={{ color: 'rgba(255,255,255,0.35)' }}>Plan</div>
+              <div className="text-[11px] uppercase tracking-wider mb-1" style={{ color: 'rgba(255,255,255,0.75)' }}>Plan</div>
               <div className="text-sm font-semibold text-white">{planName}</div>
             </div>
             <div>
-              <div className="text-[11px] uppercase tracking-wider mb-1" style={{ color: 'rgba(255,255,255,0.35)' }}>Status</div>
+              <div className="text-[11px] uppercase tracking-wider mb-1" style={{ color: 'rgba(255,255,255,0.75)' }}>Status</div>
               <div
                 className="text-sm font-semibold flex items-center gap-1.5"
                 style={{ color: statusColor(sub?.status ?? 'unknown') }}
@@ -310,7 +321,7 @@ function AccountPanel({
 
         {sub?.state === 'empty' && (
           <div className="mt-5 pt-5 border-t" style={{ borderColor: 'rgba(255,255,255,0.06)' }}>
-            <p className="text-[13px] mb-3" style={{ color: 'rgba(255,255,255,0.5)' }}>
+            <p className="text-[13px] mb-3" style={{ color: 'rgba(255,255,255,0.75)' }}>
               There are no subscriptions in this account snapshot.
             </p>
             <button
@@ -322,8 +333,8 @@ function AccountPanel({
                   window.location.href = pricingUrl;
                 }
               }}
-              className="flex items-center gap-2 text-sm font-semibold px-4 py-2 rounded-xl text-white transition-all hover:opacity-90"
-              style={{ background: accentColor }}
+              className="flex items-center gap-2 text-sm font-semibold min-h-11 px-4 py-2 rounded-xl text-white transition-colors"
+              style={{ background: `${accentColor}20`, border: `1px solid ${accentColor}` }}
             >
               <Zap className="w-4 h-4" />
               View Plans
@@ -334,7 +345,7 @@ function AccountPanel({
       </div>
 
       <div
-        className="rounded-2xl p-6 border"
+        className="rounded-2xl p-4 sm:p-6 border"
         style={{
           background: 'rgba(255,255,255,0.03)',
           borderColor: 'rgba(255,255,255,0.08)',
@@ -349,13 +360,13 @@ function AccountPanel({
           </div>
         ) : result.state === 'pending' ? (
           <div className="flex items-center gap-2 py-4">
-            <RefreshCw className="w-4 h-4 motion-safe:animate-spin" style={{ color: 'rgba(255,255,255,0.3)' }} />
-            <span className="text-sm" style={{ color: 'rgba(255,255,255,0.4)' }}>
+            <RefreshCw className="w-4 h-4 motion-safe:animate-spin" style={{ color: 'rgba(255,255,255,0.75)' }} />
+            <span className="text-sm" style={{ color: 'rgba(255,255,255,0.75)' }}>
               Loading invoices…
             </span>
           </div>
         ) : invoices?.length === 0 ? (
-          <p className="text-[13px]" style={{ color: 'rgba(255,255,255,0.35)' }}>
+          <p className="text-[13px]" style={{ color: 'rgba(255,255,255,0.75)' }}>
             No invoices reported.
           </p>
         ) : (
@@ -363,23 +374,23 @@ function AccountPanel({
             {invoices?.map((inv, index) => (
               <div
                 key={index}
-                className="flex items-center justify-between py-2.5 px-3 rounded-xl"
+                className="flex flex-wrap items-center justify-between gap-2 py-2.5 px-3 rounded-xl"
                 style={{ background: 'rgba(255,255,255,0.03)' }}
               >
                 <div className="flex items-center gap-3">
-                  <FileText className="w-4 h-4" style={{ color: 'rgba(255,255,255,0.35)' }} />
+                  <FileText className="w-4 h-4" style={{ color: 'rgba(255,255,255,0.75)' }} />
                   <div>
                     <div className="text-[13px] font-medium text-white">
                       {inv.amount}
                     </div>
-                    <div className="text-[11px]" style={{ color: 'rgba(255,255,255,0.35)' }}>
+                    <div className="text-[11px]" style={{ color: 'rgba(255,255,255,0.75)' }}>
                       Received {formatDate(inv.created)}
                     </div>
                   </div>
                 </div>
-                <div className="flex items-center gap-3">
+                <div className="flex min-w-0 items-center gap-3">
                   <span
-                    className="text-[11px] font-medium px-2 py-0.5 rounded-full"
+                    className="text-[11px] break-words font-medium px-2 py-0.5 rounded-full"
                     style={{
                       background: `${statusColor(inv.status)}20`,
                       color: statusColor(inv.status),

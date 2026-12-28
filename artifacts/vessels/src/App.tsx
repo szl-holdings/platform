@@ -1,5 +1,5 @@
 import { readEnvFeatureFlags } from '@szl-holdings/config';
-import { UsageIndicator } from '@szl-holdings/shared-ui/billing';
+import { BillingLayout, UsageIndicator } from '@szl-holdings/shared-ui/billing';
 import { PolicyModeBadge } from '@szl-holdings/design-system/proof/policy-mode-badge';
 
 /**
@@ -1427,6 +1427,16 @@ function AppContent({
       clearSentryUser();
     }
   }, [user?.id]);
+  if (location === '/account/billing' || location === '/account/billing/') {
+    return (
+      <PrivateAppGuard appName="Vessels" accentColor={VESSELS_BRAND_ACCENT}>
+        <BillingLayout productName="Vessels" homeHref={import.meta.env.BASE_URL}>
+          <DashboardRouter />
+        </BillingLayout>
+      </PrivateAppGuard>
+    );
+  }
+
   const isDashboard =
     location.startsWith('/dashboard') ||
     location.startsWith('/fleet') ||
@@ -1530,6 +1540,8 @@ function DemoPersonaModeBridgeWired() {
 function App() {
   const { open: cmdOpen, setOpen: setCmdOpen } = useCommandPalette(vesselsCommands);
   useSessionRevocationToast();
+  const [path] = useLocation();
+  const billing = path.replace(/\/$/, '') === `${import.meta.env.BASE_URL.replace(/\/$/, '')}/account/billing`;
 
   return (
     <AppModeProvider>
@@ -1542,16 +1554,16 @@ function App() {
               <DemoPersonaProvider>
                 <DemoPersonaModeBridgeWired />
                 <QueryClientProvider client={queryClient}>
-                  <StaleIndicator accentColor={VESSELS_BRAND_ACCENT} />
+                  {!billing && <StaleIndicator accentColor={VESSELS_BRAND_ACCENT} />}
                   <AuthProvider>
                     <WouterRouter base={import.meta.env.BASE_URL.replace(/\/$/, '')}>
                       <AppContent cmdOpen={cmdOpen} setCmdOpen={setCmdOpen} />
                     </WouterRouter>
                   </AuthProvider>
-                  <AgentCopilot config={helmsmanConfig} />
-                  <McpOverlay domain="vessels" />
+                  {!billing && <AgentCopilot config={helmsmanConfig} />}
+                  {!billing && <McpOverlay domain="vessels" />}
                 </QueryClientProvider>
-                <DemoPersonaSwitcher />
+                {!billing && <DemoPersonaSwitcher />}
               </DemoPersonaProvider>
             </DemoModeProvider>
           </SandboxModeProvider>

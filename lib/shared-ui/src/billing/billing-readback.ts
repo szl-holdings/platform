@@ -106,6 +106,11 @@ function invoiceView(value: unknown, asOf: number) {
   return invoices.slice(0, 10);
 }
 
+export function billingAccountMismatch(value: unknown, expected: string): boolean {
+  return record(value) && record(value.account) && identifier(value.account.id) &&
+    value.account.id !== expected;
+}
+
 export function accountView(
   value: unknown, expectedAttempt: string | null, now: number, expectedAccount?: string,
 ) {
@@ -140,14 +145,28 @@ export function readError(status?: number | 'unconfigured') {
 export type BillingReadSession = Readonly<{
   accountId: string;
   getToken: () => string | null;
+  /** The platform proxy also verifies the signed browser login on every read. */
+  transport?: 'platform';
+  /** Retire only this read session when the account endpoint rejects it. */
+  onRejected?: (status: 401 | 403) => void;
 }>;
+
+// Keep only object identity. A rejected session stays retired across route
+// remounts, and the host can replace it with a fresh session for the same account.
+const rejected = new WeakSet<BillingReadSession>();
+
+export function rejectBillingSession(session: BillingReadSession, status: 401 | 403 = 401) {
+  if (rejected.has(session)) return;
+  rejected.add(session);
+  session.onRejected?.(status);
+}
 
 export function billingReadRequest(
   session: BillingReadSession | undefined,
   attempt: string | null,
   signal: AbortSignal,
 ) {
-  if (!session || !identifier(session.accountId) || signal.aborted) return null;
+  if (!session || rejected.has(session) || !identifier(session.accountId) || signal.aborted) return null;
   if (attempt !== null && !/^[A-Za-z0-9_-]{1,128}$/.test(attempt)) return null;
   const token = session.getToken();
   if (typeof token !== 'string' || !/^szl_sess_[A-Za-z0-9_-]{16,512}$/.test(token)) return null;
@@ -156,7 +175,7 @@ export function billingReadRequest(
     method: 'GET',
     mode: 'same-origin',
     redirect: 'error',
-    credentials: 'omit',
+    credentials: session.transport === 'platform' ? 'same-origin' : 'omit',
     referrerPolicy: 'no-referrer',
     cache: 'no-store',
     signal,
@@ -167,4 +186,36 @@ export function billingReadRequest(
     },
   };
   return { url, init };
+}
+
+/** expiresAtSeconds comes from the issuer's expires_at, in Unix seconds. */
+export type BillingHostSession = BillingReadSession & Readonly<{ expiresAtSeconds: number }>;
+
+export function bindBillingSession(
+  activeAccountId: string | undefined,
+  session: BillingHostSession | undefined,
+  revoked: WeakSet<BillingHostSession>,
+): BillingReadSession | undefined {
+  if (!session || !identifier(activeAccountId) || typeof session.getToken !== 'function') return;
+  const expires = session.expiresAtSeconds;
+  const transport = session.transport;
+  if (!Number.isSafeInteger(expires)) return;
+  // The Worker issues one-hour sessions. Also reject millisecond timestamps
+  // and implausible future lifetimes before allocating a browser timer.
+  const current = () => {
+    const remaining = expires * 1000 - Date.now();
+    return !revoked.has(session) && !rejected.has(session) && activeAccountId === session.accountId &&
+      expires === session.expiresAtSeconds && transport === session.transport &&
+      remaining > 0 && remaining <= 3_605_000;
+  };
+  if (!current()) return;
+  return {
+    accountId: activeAccountId,
+    transport,
+    getToken: () => current() ? session.getToken() : null,
+    onRejected: (status) => {
+      revoked.add(session);
+      rejectBillingSession(session, status);
+    },
+  };
 }
