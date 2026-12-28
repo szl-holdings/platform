@@ -10,3 +10,5 @@ export { UsageIndicator } from './UsageIndicator';
 export type { UsageIndicatorProps } from './UsageIndicator';
 export { BillingSessionProvider, useBillingReadSession } from './BillingSessionProvider';
 export type { BillingHostSession, BillingReadSession } from './billing-readback';
+export { PlatformBillingAccess, BILLING_ACCOUNT_CHANGED } from './PlatformBillingAccount';
+export { BillingLayout } from './BillingLayout';
