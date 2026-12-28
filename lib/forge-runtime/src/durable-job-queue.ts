@@ -70,6 +70,7 @@ type JobHandler<T = unknown> = (job: DurableJob<T>, ctx: JobExecutionContext) =>
 export interface JobExecutionContext {
   spawnChild: <T>(type: string, payload: T, opts?: DurableJobOptions) => Promise<DurableJob<T>>;
   log: (msg: string, data?: Record<string, unknown>) => void;
+  /** Await before further work. A rejected renewal means this attempt must stop. */
   heartbeat: () => Promise<void>;
 }
 
@@ -554,31 +555,48 @@ export class DurableJobQueue {
       return;
     }
 
+    // Once this attempt loses its lease, even a handler that catches the
+    // rejection cannot report success or schedule a retry for the new owner.
+    let leaseLost = false;
     const ctx: JobExecutionContext = {
       spawnChild: async <T>(type: string, payload: T, opts?: DurableJobOptions) => {
+        if (leaseLost) throw new Error('Durable job lease lost');
         return this.enqueue(type, payload, { ...opts, parentJobId: job.id });
       },
       log: (msg: string, data?: Record<string, unknown>) => {
         logger.info({ jobId: job.id, jobType: job.type, ...data }, `[job] ${msg}`);
       },
       heartbeat: async () => {
-        await pool.query(
-          `UPDATE durable_jobs
-           SET last_heartbeat_at = NOW(),
-               lease_expires_at = NOW() + INTERVAL '60 seconds'
-           WHERE job_id = $1
-             AND status = 'running'
-             AND worker_id = $2
-             AND lease_epoch = $3
-             AND lease_expires_at > NOW()`,
-          [job.id, this.workerId, epoch],
-        );
+        if (leaseLost) throw new Error('Durable job lease lost');
+        try {
+          const renewed = await pool.query(
+            `UPDATE durable_jobs
+             SET last_heartbeat_at = NOW(),
+                 lease_expires_at = NOW() + INTERVAL '60 seconds'
+             WHERE job_id = $1
+               AND status = 'running'
+               AND worker_id = $2
+               AND lease_epoch = $3
+               AND lease_expires_at > NOW()`,
+            [job.id, this.workerId, epoch],
+          );
+          if (renewed.rowCount === 1) return;
+        } catch {
+          // A rejected query may have committed without returning its acknowledgement.
+          // Leave recovery to lease expiry, just as for a zero-row renewal.
+        }
+        leaseLost = true;
+        if (this.leaseEpochs.get(job.id) === epoch) this.leaseEpochs.delete(job.id);
+        logger.warn({ jobId: job.id, runId, epoch }, 'DurableJobQueue: heartbeat could not confirm ownership');
+        throw new Error('Durable job lease lost');
       },
     };
 
     try {
       await handler(job, ctx);
+      if (leaseLost) return;
     } catch (err) {
+      if (leaseLost) return;
       await this.handleFailure(job, runId, epoch, pool, err, start);
       return;
     }
