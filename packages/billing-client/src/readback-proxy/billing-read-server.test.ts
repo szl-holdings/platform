@@ -289,7 +289,7 @@ test('tampering, cookie switch, revoked login and wrong account never read the l
   assert.equal((await f.read(token, { 'x-szl-expected-account': 'other' })).status, 403);
   f.state.login = () => Response.json({ user: null });
   assert.equal((await f.read(token)).status, 401);
-  assert.equal(f.calls.filter((c) => c.url.startsWith(billing)).length, 1);
+  assert.equal(f.calls.filter((c) => new URL(c.url).origin === billing).length, 1);
 });
 
 test('expired tickets require a fresh exchange even when login still works', async (t) => {
@@ -298,7 +298,7 @@ test('expired tickets require a fresh exchange even when login still works', asy
   const { body } = await f.issue();
   t.mock.timers.tick(120000);
   assert.equal((await f.read(body.token)).status, 401);
-  assert.equal(f.calls.filter((c) => c.url.startsWith(billing)).length, 1);
+  assert.equal(f.calls.filter((c) => new URL(c.url).origin === billing).length, 1);
 });
 
 test('stale or cross-account upstream snapshots and outage responses are withheld', async () => {
