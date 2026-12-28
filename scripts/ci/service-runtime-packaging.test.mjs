@@ -515,7 +515,19 @@ function assertExportTarget(target, manifestPath, exportName) {
   assert.match(target.workspace, /^\.\/src\/.+\.tsx?$/);
   assert.match(target.types, /^\.\/dist\/.+\.d\.ts$/);
   assert.match(target.import, /^\.\/dist\/.+\.js$/);
-  assert.deepEqual(Object.keys(target), ['development', 'workspace', 'types', 'import']);
+  const keys = Object.keys(target);
+  const esmOnly = ['development', 'workspace', 'types', 'import'];
+  const withRequire = ['development', 'workspace', 'types', 'import', 'require'];
+  if (keys.includes('require')) {
+    assert.equal(
+      target.require,
+      target.import,
+      manifestPath + ' ' + exportName + ' require must resolve to the compiled import target',
+    );
+    assert.deepEqual(keys, withRequire);
+  } else {
+    assert.deepEqual(keys, esmOnly);
+  }
 }
 
 async function assertProductionEntrypoints() {
