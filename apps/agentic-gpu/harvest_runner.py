@@ -447,7 +447,7 @@ def _sovereign_hint_for(base: str) -> str:
         return "sovereign:false (local endpoint not reachable)"
     inv = vllm_backend.ollama_inventory(base)
     if inv is None:
-        return "sovereign:unknown (model list answered; /api/tags did not report model locality)"
+        return "sovereign:unknown (/v1/models answered; /api/tags did not report model locality)"
     local = ", ".join(sorted(inv["local"]))
     remote = ", ".join(f"{name} -> {host}" for name, host in sorted(inv["remote"].items()))
     if inv["local"] and inv["remote"]:

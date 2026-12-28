@@ -160,6 +160,18 @@ class CloudModelSovereignty(LoopbackHTTP):
                 self.assertTrue(backend.ollama_model_locality(self.base, name)
                                 .startswith("remote:"))
 
+    def test_uninstalled_cloud_model_is_absent(self):
+        self.responses["/api/tags"] = _tags(_LOCAL)
+        self.assertEqual(backend.ollama_model_locality(self.base, "kimi-k3.1-pro:cloud"), "absent")
+
+    def test_any_remote_field_marks_the_model_remote(self):
+        for entry in ({"name": "a:latest", "remote_host": ""},
+                      {"name": "a:latest", "remote_model": ""},
+                      {"name": "a:latest", "remote_model": "a"}):
+            with self.subTest(entry=entry):
+                self.responses["/api/tags"] = _tags(entry)
+                self.assertTrue(backend.ollama_model_locality(self.base, "a").startswith("remote:"))
+
     def test_cloud_tag_is_remote_when_tags_are_unreadable(self):
         self.assertTrue(backend.ollama_model_locality(self.base, "kimi-k3.1-pro:cloud")
                         .startswith("remote:"))
@@ -221,22 +233,13 @@ class CloudModelSovereignty(LoopbackHTTP):
         self.assertNotIn("not reachable", resident.posture)
 
     def test_daemon_rechecks_locality_each_step(self):
-        choice = self._ollama_choice("kimi-k3.1-pro:cloud", _LOCAL, _KIMI)
-        kwargs = backend.daemon_kwargs(choice=choice)
-        resident = daemon.ResidentDaemon(endpoint=kwargs["endpoint"], probe=kwargs["probe"])
-        self.responses["/api/tags"] = _tags(_LOCAL, dict(_KIMI, remote_host=None,
-                                                         remote_model=None,
-                                                         name="kimi-k3.1-pro:latest",
-                                                         model="kimi-k3.1-pro:latest"))
-        resident._update_posture()
-        self.assertFalse(resident.serving_local)
-        local_choice = self._ollama_choice("khipu-q4km-eval:latest", _LOCAL)
-        resident = self._daemon_posture(local_choice)
+        resident = self._daemon_posture(self._ollama_choice("khipu-q4km-eval:latest", _LOCAL))
         self.assertTrue(resident.serving_local)
-        self.responses["/api/tags"] = _tags(_KIMI)
-        resident._update_posture()
-        self.assertFalse(resident.serving_local)
-
+        for tags, local in (((_KIMI,), False), ((_LOCAL,), True), ((), False)):
+            with self.subTest(tags=[t["name"] for t in tags]):
+                self.responses["/api/tags"] = _tags(*tags)
+                resident._update_posture()
+                self.assertIs(resident.serving_local, local)
 
 class HarvestHealthModelLocality(LoopbackHTTP):
     """GET /healthz must not print sovereign:true for cloud-offloaded models."""
@@ -276,6 +279,7 @@ class HarvestHealthModelLocality(LoopbackHTTP):
     def test_unreported_locality_is_unknown(self):
         hint = self._hint(None)
         self.assertTrue(hint.startswith("sovereign:unknown"), hint)
+        self.assertIn("/v1/models answered", hint)
 
     def test_redirected_model_list_is_not_serving(self):
         self.responses["/login"] = (200, None)

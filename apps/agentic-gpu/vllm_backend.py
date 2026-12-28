@@ -233,7 +233,8 @@ def ollama_inventory(base: Optional[str],
 
     Returns `{"local": [names], "remote": {name: host}}`, or None when the
     endpoint does not report model locality (not Ollama, error, redirect, bad
-    JSON). A model with `remote_host`/`remote_model` or a cloud tag is remote.
+    JSON). A model that carries a `remote_host` or `remote_model` field (any
+    value; installed weights carry neither) or a cloud tag is remote.
     """
     if not base:
         return None
@@ -250,8 +251,8 @@ def ollama_inventory(base: Optional[str],
         if not isinstance(name, str) or not name:
             return None
         host = entry.get("remote_host")
-        if host or entry.get("remote_model") or _has_cloud_tag(name):
-            remote[name] = host if isinstance(host, str) and host else "ollama cloud tag"
+        if host is not None or entry.get("remote_model") is not None or _has_cloud_tag(name):
+            remote[name] = host if isinstance(host, str) and host else "unreported remote host"
         else:
             local.append(name)
     return {"local": local, "remote": remote}
@@ -263,15 +264,11 @@ def ollama_model_locality(base: Optional[str], model: str,
 
     `"local"` (installed weights), `"remote:<host>"` (cloud offload), `"absent"`
     (not installed) or `"unknown"` (locality not reported). A cloud-tagged name
-    is remote without asking the server. Never raises.
+    is never local: it is remote when the list is unreadable. Never raises.
     """
-    if _has_cloud_tag(model):
-        inv = ollama_inventory(base, timeout)
-        host = (inv or {}).get("remote", {}).get(model)
-        return f"remote:{host or 'ollama cloud tag'}"
     inv = ollama_inventory(base, timeout)
     if inv is None:
-        return "unknown"
+        return "remote:ollama cloud tag" if _has_cloud_tag(model) else "unknown"
     names = {model, model + ":latest"} if ":" not in model else {model}
     for name, host in inv["remote"].items():
         if name in names:
