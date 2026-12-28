@@ -142,14 +142,26 @@ export type BillingReadSession = Readonly<{
   getToken: () => string | null;
   /** The platform proxy also verifies the signed browser login on every read. */
   transport?: 'platform';
+  /** Retire only this read session when the account endpoint rejects it. */
+  onRejected?: () => void;
 }>;
+
+// Keep only object identity. A rejected session stays retired across route
+// remounts, and the host can replace it with a fresh session for the same account.
+const rejected = new WeakSet<BillingReadSession>();
+
+export function rejectBillingSession(session: BillingReadSession) {
+  if (rejected.has(session)) return;
+  rejected.add(session);
+  session.onRejected?.();
+}
 
 export function billingReadRequest(
   session: BillingReadSession | undefined,
   attempt: string | null,
   signal: AbortSignal,
 ) {
-  if (!session || !identifier(session.accountId) || signal.aborted) return null;
+  if (!session || rejected.has(session) || !identifier(session.accountId) || signal.aborted) return null;
   if (attempt !== null && !/^[A-Za-z0-9_-]{1,128}$/.test(attempt)) return null;
   const token = session.getToken();
   if (typeof token !== 'string' || !/^szl_sess_[A-Za-z0-9_-]{16,512}$/.test(token)) return null;
@@ -187,10 +199,18 @@ export function bindBillingSession(
   // and implausible future lifetimes before allocating a browser timer.
   const current = () => {
     const remaining = expires * 1000 - Date.now();
-    return !revoked.has(session) && activeAccountId === session.accountId &&
+    return !revoked.has(session) && !rejected.has(session) && activeAccountId === session.accountId &&
       expires === session.expiresAtSeconds && transport === session.transport &&
       remaining > 0 && remaining <= 3_605_000;
   };
   if (!current()) return;
-  return { accountId: activeAccountId, transport, getToken: () => current() ? session.getToken() : null };
+  return {
+    accountId: activeAccountId,
+    transport,
+    getToken: () => current() ? session.getToken() : null,
+    onRejected: () => {
+      revoked.add(session);
+      rejectBillingSession(session);
+    },
+  };
 }

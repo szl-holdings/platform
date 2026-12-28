@@ -74,7 +74,10 @@ function AuthenticatedAccount({ children }: Props) {
         const remaining = result.expiresAtMs - Date.now();
         if (remaining <= 0) return expire();
         timer = window.setTimeout(expire, remaining);
-        setView({ state: 'ready', session: result.session });
+        const onRejected = () => {
+          if (active === controller && !controller.signal.aborted) revoke();
+        };
+        setView({ state: 'ready', session: { ...result.session, onRejected } });
       });
     };
     const change = () => {

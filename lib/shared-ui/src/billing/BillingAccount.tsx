@@ -15,6 +15,7 @@ import {
   accountView,
   type BillingReadSession,
   billingReadRequest,
+  rejectBillingSession,
   checkoutPollInterval,
   checkoutReturn,
   CHECKOUT_WINDOW_MS,
@@ -82,6 +83,11 @@ function useBillingReadback(demo: boolean, session: BillingReadSession | undefin
       stop();
       setResult({ state: 'unavailable', reason: readError(401), retry: false });
     };
+    const reject = () => {
+      if (disposed) return;
+      revoke();
+      rejectBillingSession(session);
+    };
     const unsubscribe = onAuthCleared(revoke);
     window.addEventListener(SESSION_REVOCATION_EVENT, revoke);
     const attempt = checkout.attemptId;
@@ -101,9 +107,10 @@ function useBillingReadback(demo: boolean, session: BillingReadSession | undefin
       try {
         // The generic platform client refreshes a different credential and includes cookies.
         const readRequest = billingReadRequest(session, attempt, controller.signal);
-        if (!session || !readRequest) return unavailable(readError(401));
+        if (!session || !readRequest) return reject();
         const response = await fetch(readRequest.url, readRequest.init);
         if (disposed || controller.signal.aborted) return;
+        if (response.status === 401) return reject();
         if (response.status !== 200) return unavailable(readError(response.status));
         const data: unknown = await response.json();
         if (disposed || controller.signal.aborted) return;
