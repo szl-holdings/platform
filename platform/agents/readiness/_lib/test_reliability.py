@@ -2,12 +2,13 @@
 from __future__ import annotations
 
 import base64
+import urllib.error
 import importlib.util
 import json
 import os
 import unittest
 from pathlib import Path
-from unittest.mock import patch
+from unittest.mock import ANY, patch
 
 EXECUTOR = Path(__file__).resolve().parent.parent / "readiness-reliability" / "executor.py"
 SPEC = importlib.util.spec_from_file_location("readiness_reliability_under_test", EXECUTOR)
@@ -242,7 +243,7 @@ class MissingOperatorAuthorizationTests(unittest.TestCase):
     def test_valid_allowed_a11oy_operator_still_signs_and_verifies(self) -> None:
         result, _, signer = self.one_iteration(
             "a11oy", "https://szlholdings-a11oy.hf.space", "fixture-token")
-        signer.assert_called_once_with("https://szlholdings-a11oy.hf.space", "fixture-token")
+        signer.assert_called_once_with("https://szlholdings-a11oy.hf.space", "fixture-token", sign_failures=ANY)
         self.assertEqual(result["khipu_sign"]["attempts"], 1)
         self.assertEqual(result["khipu_verify"]["attempts"], 1)
         self.assertNotIn("state", result["khipu_sign"])
@@ -251,7 +252,7 @@ class MissingOperatorAuthorizationTests(unittest.TestCase):
     def test_other_flagship_still_probes_signing_without_operator_token(self) -> None:
         result, _, signer = self.one_iteration(
             "sentra", "https://szlholdings-sentra.hf.space")
-        signer.assert_called_once_with("https://szlholdings-sentra.hf.space", None)
+        signer.assert_called_once_with("https://szlholdings-sentra.hf.space", None, sign_failures=ANY)
         self.assertEqual(result["khipu_sign"]["attempts"], 1)
         self.assertEqual(result["khipu_verify"]["attempts"], 1)
         self.assertNotIn("state", result["khipu_sign"])
@@ -276,6 +277,44 @@ class MissingOperatorAuthorizationTests(unittest.TestCase):
         self.assertEqual(row["verdict"], "RED")
         self.assertEqual(row["reason"], "OPERATOR_AUTH_UNAVAILABLE")
         self.assertEqual(row["endpoints"]["khipu_sign"]["success_rate"], 0.0)
+
+
+class SigningDiagnosticsTest(unittest.TestCase):
+    def test_counts_are_bounded_and_preserve_failed_samples(self):
+        marker = "private-response-details"
+        outcomes = [
+            urllib.error.HTTPError("https://fixture.invalid", 429, marker, {}, None),
+            FakeResponse(marker, 503), TimeoutError(marker),
+            FakeResponse(b"X" * (reliability.MAX_RESPONSE_BYTES + 1)),
+            FakeResponse({"error": marker}), FakeResponse(ENVELOPE),
+        ]
+        replies = []
+        for outcome in outcomes:
+            replies.extend([FakeResponse(), outcome])
+            if outcome is outcomes[-1]:
+                replies.append(FakeResponse({"verified": True}))
+            replies.append(FakeResponse())
+        with patch.object(reliability._OPENER, "open", side_effect=replies) as requests, \
+                patch.object(reliability.time, "time", side_effect=[0] * 7 + [1000]), \
+                patch.object(reliability.time, "sleep"), \
+                patch.object(reliability, "WINDOW_SECONDS", 60):
+            result = reliability.probe_flagship("https://fixture.invalid", "amaru")
+        self.assertEqual(result["khipu_sign"]["failure_counts"], {
+            "http_429": 1, "http_503": 1, "transport": 1, "oversize": 1, "invalid_envelope": 1,
+        })
+        self.assertNotIn(marker, json.dumps(result))
+        self.assertEqual(requests.call_count, 19)
+        self.assertEqual(result["khipu_sign"]["attempts"], 6)
+        self.assertEqual(result["khipu_verify"]["samples"], 6)
+        self.assertEqual(result["khipu_verify"]["attempts"], 1)
+        self.assertEqual(result["khipu_sign"]["success_rate"], round(1 / 6, 5))
+        self.assertEqual(reliability.verdict(result), "RED")
+
+    def test_unknown_status_does_not_become_a_dynamic_key(self):
+        counts = reliability.Counter()
+        for status in (0, 601, True, "not-a-code", None):
+            reliability._failure(counts, status)
+        self.assertEqual(counts, {"transport": 5})
 
 
 if __name__ == "__main__":
