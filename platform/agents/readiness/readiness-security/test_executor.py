@@ -97,6 +97,27 @@ class SecurityReadinessTest(unittest.TestCase):
             ):
                 self.assertEqual(security.list_repos()["status"], "EMPTY_OR_INVALID")
 
+    def test_inventory_requires_unique_repository_identities_before_archive_filter(self) -> None:
+        active = {"nameWithOwner": REPO, "isArchived": False}
+        for name, archived in ((REPO, False), (REPO.upper(), False),
+                               ("szl-holdings/EXAMPLE", True), ("szl-holdings/", False),
+                               ("szl-holdings/example team", False), ("szl-holdings/K", False)):
+            rows = [active, {"nameWithOwner": name, "isArchived": archived}]
+            result = subprocess.CompletedProcess([], 0, json.dumps(rows), "")
+            with self.subTest(name=name, archived=archived), patch.object(
+                security.subprocess, "run", return_value=result,
+            ):
+                self.assertEqual(security.list_repos(), {"status": "EMPTY_OR_INVALID", "repos": []})
+
+    def test_valid_inventory_preserves_repository_spelling_and_archive_status(self) -> None:
+        current = "szl-holdings/Example_2.0"
+        rows = [{"nameWithOwner": current}, {"nameWithOwner": REPO, "isArchived": True}]
+        result = subprocess.CompletedProcess([], 0, json.dumps(rows), "")
+        with patch.object(security.subprocess, "run", return_value=result):
+            self.assertEqual(security.list_repos(), {
+                "status": "OBSERVED", "repos": [current], "archived": [REPO],
+            })
+
     def test_default_branch_and_exact_head_are_observed(self) -> None:
         responses = {
             f"repos/{REPO}": (0, json.dumps({"default_branch": "main"})),

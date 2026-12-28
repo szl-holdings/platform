@@ -152,6 +152,8 @@ jobs:
         env:
           QUEUE_TEST_DATABASE_URL: postgresql://postgres:queue_test_only@127.0.0.1:${{ job.services.queue_postgres.ports[5432] }}/postgres
         run: node --experimental-transform-types --test scripts/ci/durable-queue-outbox-redrive.test.mjs
+      - name: Rehearse durable queue cutover with a private PostgreSQL socket
+        run: bash scripts/ci/durable-queue-cutover.test.sh
       - name: Run test suite
         run: pnpm run test
 
