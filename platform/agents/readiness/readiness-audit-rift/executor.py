@@ -213,8 +213,8 @@ def latest_peer_receipt(agent: str) -> dict | None:
             env = json.load(stream)
         body = json.loads(base64.b64decode(env["payload"]).decode())
         return {"file": latest, "envelope": env, "body": body}
-    except Exception as exc:
-        return {"error": f"{type(exc).__name__}: {exc}"}
+    except Exception:
+        return {"error": "receipt retrieval or decoding failed"}
 
 
 def reverify_signature(agent: str, env: dict) -> bool | None:
@@ -428,8 +428,8 @@ def audit_peer(agent: str) -> dict:
                 finding["claimed_rows"] = claimed
                 finding["independent_rows"] = observed
                 finding["over_claimed"] = observed != claimed
-    except Exception as exc:
-        finding["resample_error"] = f"{type(exc).__name__}: {exc}"
+    except Exception:
+        finding["resample_error"] = "independent claim recheck failed"
         finding["status"] = "RESAMPLE-ERROR"
         return finding
 

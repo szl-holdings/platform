@@ -35,6 +35,11 @@ point in time: a source that changed after the peer ran can produce `FLAGGED` or
 `FLAGGED`, `NO-RECEIPT`, `FETCH-ERROR`, `RESAMPLE-ERROR`, `UNVERIFIED`, and any
 unrecognized status prevent a `GREEN` meta-verdict and appear in `flagged_agents`.
 An unsigned receipt is `UNVERIFIED`; an invalid signature is `FLAGGED`.
+Receipt retrieval or decoding failures use the fixed public detail
+`receipt retrieval or decoding failed`. Independent recheck exceptions use
+`independent claim recheck failed`. These fields do not include exception
+class names, messages, provider response text, or local file details. They
+retain `FETCH-ERROR` and `RESAMPLE-ERROR` respectively; neither permits `GREEN`.
 Cryptographic validity is checked against the configured fleet signing key;
 the public key carried in the envelope must match that authority. A valid
 signature does not establish receipt freshness or verify the underlying claim.

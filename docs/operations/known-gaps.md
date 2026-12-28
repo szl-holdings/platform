@@ -1825,3 +1825,22 @@ and identify the corrected source. See the
 and [CI proof successor](../../audit/A11OY_DASHBOARD_EVIDENCE_STATES_20261117.md#ci-correction-and-current-proof-successor).
 These local UI and keyboard checks do not close the live integration or admission
 gaps above. Public-candidate exclusion and operational deployment BLOCKED remain.
+
+
+### READINESS-AUDIT-RIFT-DIAGNOSTICS-20261228 - bounded public failure reasons
+
+**MEASURED, local source candidate:** audit-rift's receipt retrieval and
+independent recheck handlers copied exception class names and messages into
+public findings. The candidate replaces those values with fixed reasons.
+`FETCH-ERROR`, `RESAMPLE-ERROR`, AMBER aggregation, signature admission and
+successful rechecks retain their existing behavior. Offline negative controls
+reproduce the leak and exception-rendering failure; the repaired tests pass.
+
+This closes only the demonstrated diagnostic exposure in these two handlers.
+The pnpm typecheck remains unmeasured: this partial source mirror has pnpm
+11.25.0, while the repository requires 10.26.1, and the engine guard rejects
+both baseline and candidate commands. Ten real-signature test cases are skipped
+because PyNaCl is absent. Full workspace checks, hosted exact-head review,
+valid signing/publication authority and live receipt evidence remain separate
+gates. No deployment or operational readiness is asserted. See the
+[scoped proof](../../audit/READINESS_AUDIT_RIFT_DIAGNOSTICS_20261228.md).
