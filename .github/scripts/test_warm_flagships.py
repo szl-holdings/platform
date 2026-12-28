@@ -366,8 +366,9 @@ class ReportBoundaryTests(unittest.TestCase):
             self.assertNotIn(f"szlholdings-{retired}.hf.space", workflow)
 
     def test_both_workflow_matrices_list_exactly_the_roster(self) -> None:
-        # A matrix organ absent from ROSTER fails argparse only in a scheduled
-        # job, and a ROSTER organ absent from a matrix is silently unmonitored.
+        # A matrix organ absent from ROSTER fails argparse only at run time,
+        # never in this contract test, and a ROSTER organ absent from a matrix
+        # is silently unmonitored.
         workflow = (ROOT / ".github/workflows/warm-flagships.yml").read_text(encoding="utf-8")
         pr_job = workflow[workflow.index("\n  probe-pull-request:\n"):workflow.index("\n  warm:\n")]
         warm_job = workflow[workflow.index("\n  warm:\n"):workflow.index("\n  wake-receipt:\n")]
