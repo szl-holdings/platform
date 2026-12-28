@@ -441,6 +441,24 @@ def run_once(
 _LAST_TICK: Optional[dict] = None
 
 
+def _sovereign_hint_for(base: str) -> str:
+    import vllm_backend
+    if not vllm_backend.probe_ollama(base):
+        return "sovereign:false (local endpoint not reachable)"
+    inv = vllm_backend.ollama_inventory(base)
+    if inv is None:
+        return "sovereign:unknown (model list answered; /api/tags did not report model locality)"
+    local = ", ".join(sorted(inv["local"]))
+    remote = ", ".join(f"{name} -> {host}" for name, host in sorted(inv["remote"].items()))
+    if inv["local"] and inv["remote"]:
+        return f"sovereign:mixed (local: {local}; cloud-offloaded: {remote})"
+    if inv["local"]:
+        return f"sovereign:true (local ollama serves: {local})"
+    if inv["remote"]:
+        return f"sovereign:false (every model is cloud-offloaded: {remote})"
+    return "sovereign:false (ollama answers but has no models installed)"
+
+
 def health() -> dict:
     """Return a {ok, posture, soak, last_tick, sovereign_hint} health dict.
 
@@ -456,9 +474,11 @@ def health() -> dict:
     sovereign_hint = "sovereign:unknown"
     # The local model server is configuration ($SZL_OLLAMA_ENDPOINT, validated by
     # vllm_backend). Unset or invalid means not serving, and nothing is probed.
+    # An answering Ollama also proxies :cloud models, so sovereignty comes from
+    # where its models run (/api/tags), not from the model list answering.
+    import vllm_backend
     try:
-        from vllm_backend import OLLAMA_ENDPOINT_ENV, endpoint_from_env
-        base = endpoint_from_env(OLLAMA_ENDPOINT_ENV)
+        base = vllm_backend.endpoint_from_env(vllm_backend.OLLAMA_ENDPOINT_ENV)
     except ValueError as exc:
         base = None
         sovereign_hint = f"sovereign:false (SZL_OLLAMA_ENDPOINT refused: {exc})"
@@ -466,17 +486,7 @@ def health() -> dict:
         if base is None:
             sovereign_hint = "sovereign:false (local endpoint not configured: set SZL_OLLAMA_ENDPOINT)"
     if base is not None:
-        try:
-            import urllib.request
-            req = urllib.request.Request(
-                f"{base}/models",
-                headers={"User-Agent": "harvest_runner/healthz"},
-            )
-            with urllib.request.urlopen(req, timeout=2) as r:
-                if r.status == 200:
-                    sovereign_hint = "sovereign:true (local ollama serves)"
-        except Exception:
-            sovereign_hint = "sovereign:false (local endpoint not reachable)"
+        sovereign_hint = _sovereign_hint_for(base)
 
     return {
         "ok": _LAST_TICK is not None,
