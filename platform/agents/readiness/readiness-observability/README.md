@@ -30,7 +30,8 @@ still leaves trace propagation unknown.
 A configured collector must return a complete OTLP JSON export envelope
 (`resourceSpans` only) at `GET /recent`. This is the accepted probe input,
 not a claim that the deployed collector supports this readback. For the fresh
-request ID, require exactly one server span named `GET /healthz` with the
+request ID, require exactly one server span named `GET /healthz` for v2 organs, `a11oy GET /healthz` for
+A11oy or `killinchu GET /healthz` for Killinchu. Require the
 expected resource `service.name`, request parent, a fresh child ID, and
 timestamps within the observation window. Hosts need synchronized clocks.
 Batches of unrelated traces are allowed. The narrow profile can reject
@@ -45,6 +46,8 @@ Redirects, ambiguous JSON, truncated or oversized responses (more than
 65,536 bytes), and mere ID mentions cannot pass. Unknown collector configuration
 still gives `null`. With a collector configured, `false` means continuity
 was not demonstrated, including failures of the endpoint or readback format.
+Reject contradictory service, method, route or HTTP status attributes.
+The metrics path still inspects complete samples in the first 65,536 bytes.
 This sample cannot establish durable retention or fleet readiness.
 
 ## How it runs

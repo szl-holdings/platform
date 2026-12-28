@@ -105,11 +105,14 @@ class _NoRedirect(urllib.request.HTTPRedirectHandler):
 
 
 def _get(url: str, headers: dict | None = None, timeout: float = 6.0,
-         echo: list[str] | None = None) -> tuple[int, str]:
+         echo: list[str] | None = None, metrics: bool = False) -> tuple[int, str]:
     try:
         req = urllib.request.Request(url, headers=headers or {})
         with urllib.request.build_opener(_NoRedirect()).open(req, timeout=timeout) as resp:
             data = resp.read(65537)
+            if metrics:
+                # Only complete LF-terminated samples in the bounded prefix count.
+                return resp.status, data[:65536].decode('utf-8', 'replace')
             if echo is not None:
                 echo.extend(resp.headers.get_all('traceparent', []))
             if len(data) > 65536 or (resp.length is not None and resp.length != 0):
@@ -176,6 +179,29 @@ def _nanos(value):
     return value
 
 
+def _health_span(span, service):
+    prefixed = service in ('a11oy', 'killinchu')
+    if span['name'] != (f'{service} GET /healthz' if prefixed else 'GET /healthz'):
+        return False
+    strings = {'http.method': 'GET', 'http.request.method': 'GET',
+               'http.route': '/healthz', 'url.path': '/healthz', 'szl.service': service}
+    seen = set()
+    for attr in _items(span, 'attributes') if 'attributes' in span else []:
+        key, value = attr['key'], attr['value']
+        if not isinstance(key, str) or key in seen:
+            return False
+        seen.add(key)
+        if key in strings and value != {'stringValue': strings[key]}:
+            return False
+        if key in ('http.status_code', 'http.response.status_code'):
+            if not isinstance(value, dict) or set(value) != {'intValue'}:
+                return False
+            code = value['intValue']
+            if not ((type(code) is int and code == 200) or code == '200'):
+                return False
+    return True
+
+
 def _observed(body, service, trace_id, parent, child, started):
     """Require one fresh OTLP health span, with all evidence on the same record."""
     try:
@@ -198,7 +224,7 @@ def _observed(body, service, trace_id, parent, child, started):
                     sid = span['spanId']
                     if (not re.fullmatch('[0-9a-f]{16}', sid) or sid in (parent, '0' * 16)
                             or (child is not None and sid != child)
-                            or span['parentSpanId'] != parent or span['name'] != 'GET /healthz'
+                            or span['parentSpanId'] != parent or not _health_span(span, service)
                             or type(span['kind']) is not int or span['kind'] != 2):
                         return False
                     status = span.get('status', {})
@@ -234,7 +260,7 @@ def check_flagship(base: str, service: str | None = None) -> dict:
                     landed = True
                     break
     # metrics counters
-    ms, mbody = _get(f"{base}/metrics")
+    ms, mbody = _get(f"{base}/metrics", metrics=True)
     counters = observed_counters(mbody) if ms == 200 else \
         {c: False for c in REQUIRED_COUNTERS}
     return {

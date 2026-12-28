@@ -162,7 +162,14 @@ class TraceEvidenceTest(unittest.TestCase):
     def test_matching_span_and_ack(self):
         for service in ('amaru', 'rosie', 'sentra', 'killinchu', 'a11oy'):
             with self.subTest(service=service):
-                payload = self.payload(self.span(traceId='d' * 32), self.span(), name=service)
+                span = self.span()
+                if service in ('a11oy', 'killinchu'):
+                    span.update(name=f'{service} GET /healthz', attributes=[
+                        {'key': 'http.method', 'value': {'stringValue': 'GET'}},
+                        {'key': 'http.route', 'value': {'stringValue': '/healthz'}},
+                        {'key': 'szl.service', 'value': {'stringValue': service}},
+                        {'key': 'http.status_code', 'value': {'intValue': '200'}}])
+                payload = self.payload(self.span(traceId='d' * 32), span, name=service)
                 self.assertIs(self.observed(payload, service=service), True)
 
     def test_wrong_service_partial_or_ambiguous_evidence(self):
@@ -203,6 +210,36 @@ class TraceEvidenceTest(unittest.TestCase):
                         dict(echoes=[self.echo.replace(self.trace, 'd' * 32)])):
             with self.subTest(changes=changes):
                 self.assertFalse(self.observed(valid, **changes))
+
+    def test_reject_contradictory_http_attributes_and_service_prefix(self):
+        for key, value in [('http.method', 'POST'), ('http.request.method', 'HEAD'),
+                           ('http.route', '/other'), ('url.path', '/metrics'),
+                           ('szl.service', 'rosie'), ('http.status_code', 503),
+                           ('http.response.status_code', 400)]:
+            attr = {'key': key, 'value': {'intValue' if isinstance(value, int) else 'stringValue': value}}
+            with self.subTest(key=key):
+                self.assertFalse(self.observed(self.payload(self.span(attributes=[attr]))))
+        for name in ('GET /healthz', 'killinchu GET /healthz'):
+            self.assertFalse(self.observed(self.payload(self.span(name=name), name='a11oy'),
+                                           service='a11oy'))
+
+    def test_metrics_prefix_does_not_relax_complete_collector_reads(self):
+        import io
+        from http.client import HTTPResponse
+        from unittest.mock import Mock
+        data = b'http_requests_total 3\n' + b'#' * 65536
+        raw = b'HTTP/1.1 200 OK\r\nContent-Length: %d\r\n\r\n' % len(data) + data
+        for metrics in (True, False):
+            sock = Mock()
+            sock.makefile.return_value = io.BytesIO(raw)
+            response = HTTPResponse(sock)
+            response.begin()
+            with patch.object(observability.urllib.request, 'build_opener') as opener:
+                opener.return_value.open.return_value = response
+                status, text = observability._get('https://fixture.invalid', metrics=metrics)
+            self.assertEqual(status, 200)
+            self.assertEqual(len(text), 65536 if metrics else 0)
+            self.assertEqual(observability.observed_counters(text)['http_requests_total'], metrics)
 
 
 if __name__ == '__main__':
