@@ -138,9 +138,12 @@ export function readError(status?: number | 'unconfigured') {
 /** Issued by the host's authenticated account flow. Replace the object at sign-out
  * or account change. The short-lived credential stays out of URLs and cache keys. */
 export type BillingReadSession = Readonly<{
+  invalidate?: () => void;
   accountId: string;
   getToken: () => string | null;
 }>;
+
+const SESSION_TOKEN = /^szl_sess_[A-Za-z0-9_-]{16,512}$/;
 
 export function billingReadRequest(
   session: BillingReadSession | undefined,
@@ -150,7 +153,7 @@ export function billingReadRequest(
   if (!session || !identifier(session.accountId) || signal.aborted) return null;
   if (attempt !== null && !/^[A-Za-z0-9_-]{1,128}$/.test(attempt)) return null;
   const token = session.getToken();
-  if (typeof token !== 'string' || !/^szl_sess_[A-Za-z0-9_-]{16,512}$/.test(token)) return null;
+  if (typeof token !== 'string' || !SESSION_TOKEN.test(token)) return null;
   const url = '/api/billing/account' + (attempt ? '?checkout_attempt_id=' + encodeURIComponent(attempt) : '');
   const init: RequestInit = {
     method: 'GET',
@@ -167,4 +170,58 @@ export function billingReadRequest(
     },
   };
   return { url, init };
+}
+
+export type BillingHostSession = Readonly<{
+  current: () => BillingReadSession | undefined;
+  subscribe: (notify: () => void) => () => void;
+  revoke: () => void;
+}>;
+
+/**
+ * Consume the response of the trusted host's successful account exchange.
+ * The expected account is a local consistency check. The Worker authenticates
+ * each read. Never put the exchange body in React state or browser storage.
+ */
+export function bindBillingReadSession(
+  accountId: string,
+  issued: unknown,
+  onRevoke: (revoke: () => void) => () => void,
+): BillingHostSession | null {
+  if (!identifier(accountId) || !record(issued) ||
+      ('account_id' in issued && issued.account_id !== accountId) ||
+      !nonnegative(issued.expires_at) || typeof issued.token !== 'string' ||
+      !SESSION_TOKEN.test(issued.token)) return null;
+  const deadline = issued.expires_at * 1000;
+  const remaining = deadline - Date.now();
+  // The account session lifetime in szl-billing is one hour.
+  if (remaining <= 0 || remaining > 3_600_000) return null;
+
+  let token: string | null = issued.token;
+  const listeners = new Set<() => void>();
+  const revoke = () => {
+    if (token === null) return;
+    token = null;
+    clearTimeout(expiry);
+    detach();
+    const pending = [...listeners];
+    listeners.clear();
+    for (const notify of pending) notify();
+  };
+  const expiry = setTimeout(revoke, remaining);
+  let detach: () => void = () => {};
+  detach = onRevoke(revoke);
+  if (token === null) detach();
+
+  const getToken = () => Date.now() < deadline ? token : null;
+  const session = Object.freeze({ accountId, getToken, invalidate: revoke });
+  const current = () => getToken() === null ? undefined : session;
+  return Object.freeze({
+    current,
+    revoke,
+    subscribe(notify: () => void) {
+      if (current()) listeners.add(notify);
+      return () => { listeners.delete(notify); };
+    },
+  });
 }

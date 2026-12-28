@@ -14,6 +14,8 @@ import { SESSION_REVOCATION_EVENT } from '../session-revocation';
 import {
   accountView,
   type BillingReadSession,
+  type BillingHostSession,
+  bindBillingReadSession,
   billingReadRequest,
   checkoutPollInterval,
   checkoutReturn,
@@ -104,6 +106,7 @@ function useBillingReadback(demo: boolean, session: BillingReadSession | undefin
         if (!session || !readRequest) return unavailable(readError(401));
         const response = await fetch(readRequest.url, readRequest.init);
         if (disposed || controller.signal.aborted) return;
+        if (response.status === 401) session.invalidate?.();
         if (response.status !== 200) return unavailable(readError(response.status));
         const data: unknown = await response.json();
         if (disposed || controller.signal.aborted) return;
@@ -163,9 +166,45 @@ export interface BillingAccountProps {
   onNavigate?: (href: string) => void;
 }
 
-export function BillingAccount({ customerEmail, ...props }: BillingAccountProps) {
+// Supplying null intentionally fences off any outer host or direct session.
+const BillingHost = React.createContext<BillingHostSession | null | undefined>(undefined);
+export function BillingSessionProvider({ value, children }: {
+  value: BillingHostSession | null;
+  children: React.ReactNode;
+}) {
+  return <BillingHost.Provider value={value ?? null}>{children}</BillingHost.Provider>;
+}
+const emptySnapshot = () => undefined;
+const noSubscription = () => () => {};
+
+/**
+ * Call once after the authenticated host completes an account exchange, outside
+ * render. Revoke the old handle before switching accounts or signing out. The
+ * handle also observes sign-out while the billing route is unmounted.
+ */
+export function createBillingSession(accountId: string, issued: unknown): BillingHostSession | null {
+  if (typeof window === 'undefined') return null;
+  return bindBillingReadSession(accountId, issued, revoke => {
+    const unsubscribe = onAuthCleared(revoke);
+    window.addEventListener(SESSION_REVOCATION_EVENT, revoke);
+    window.addEventListener('pagehide', revoke);
+    return () => {
+      unsubscribe();
+      window.removeEventListener(SESSION_REVOCATION_EVENT, revoke);
+      window.removeEventListener('pagehide', revoke);
+    };
+  });
+}
+
+export function BillingAccount({ customerEmail, billingSession, ...props }: BillingAccountProps) {
+  const host = React.useContext(BillingHost);
+  const active = React.useSyncExternalStore(
+    host?.subscribe ?? noSubscription, host?.current ?? emptySnapshot, emptySnapshot,
+  );
   // A changed customer hint only resets local state. The server selects the account.
-  return <AccountPanel key={customerEmail} {...props} />;
+  const selected = host === undefined ? billingSession : active;
+  return <AccountPanel key={customerEmail} {...props} billingSession={selected}
+    expired={Boolean(host && !active)} />;
 }
 
 function AccountPanel({
@@ -174,10 +213,14 @@ function AccountPanel({
   productName = 'Platform',
   className,
   billingSession,
+  expired,
   onNavigate,
-}: BillingAccountProps) {
+}: BillingAccountProps & { expired: boolean }) {
   const demoMode = isBillingDemoMode();
-  const { result, received, retry } = useBillingReadback(demoMode, billingSession);
+  const { result: readback, received, retry } = useBillingReadback(demoMode, billingSession);
+  const result: Readback = expired && !demoMode
+    ? { state: 'unavailable', reason: readError(401), retry: false }
+    : readback;
 
   const snapshot = result.state === 'reported' ? result.value : null;
   const sub = snapshot?.subscription;
