@@ -58,7 +58,7 @@ All counts are derived from the platform metrics registry. **Do not edit this fi
 
 | Metric | Count |
 |--------|-------|
-| Database tables (Drizzle pgTable) | 1067 |
+| Database tables (Drizzle pgTable) | 1068 |
 | Schema files | 197 |
 | Schema domains | 10 |
 
