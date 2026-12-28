@@ -84,6 +84,23 @@ The agent emits one Khipu receipt; it does not modify the observed repositories.
 A GitHub 403 rate-limit response or HTTP 429 trips a circuit. The remaining
 repositories are marked `NOT_ATTEMPTED_RATE_LIMIT` without more GitHub calls.
 
+## One follow-up observation during collection
+
+At the end of a complete inventory, revisit up to six AMBER rows whose
+only reasons are `RUN_IN_PROGRESS` or `RUN_LIST_CHANGED`. Never retry
+a failed control, an absent run, a malformed page, an invalid timestamp or
+an unavailable inventory. No follow-up starts after a rate limit, 60 seconds
+of follow-up work or minute 23 of collection. An in-flight provider call can
+still run up to its own timeout. There is no sleep or second publication.
+
+Read the default branch and head again before and after a full, independent
+workflow observation. A changed head or a different previously observed run
+ID cannot replace a hold with a pass. A newly observed failure is RED.
+The optional `workflow_recheck` field retains initial reason codes and
+the follow-up outcome. Rows outside the budget keep their first result.
+All first-pass policy, release, signature and inventory requirements still
+apply. This is a bounded observation, not an atomic estate snapshot.
+
 ## Verdict and receipt contract
 
 The receipt payload has `inventory.status`, `archived_excluded`,

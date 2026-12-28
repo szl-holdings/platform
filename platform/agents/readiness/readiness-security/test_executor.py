@@ -529,6 +529,92 @@ class SecurityReadinessTest(unittest.TestCase):
         self.assertEqual(verdict, "RED")
         self.assertIn("SECURITY.md:NO_CONTACT", reasons)
 
+    def _observe(self, first, second, *, heads=None, count=1, inventory="OBSERVED"):
+        head = {"status": "OBSERVED", "default_branch": "main", "head_sha": HEAD}
+        repos = [f"szl-holdings/example-{n}" for n in range(count)]
+        policy = {"status": "OBSERVED", "has_contact": True}
+        signature = {"status": "VERIFIED", "verified": True}
+        with (
+            patch.object(security, "list_repos", return_value={"status": inventory, "repos": repos}),
+            patch.object(security, "repo_head", return_value=head, side_effect=heads) as read_head,
+            patch.object(security, "workflow_status", side_effect=[first] * count + [second] * count) as runs,
+            patch.object(security, "security_md", return_value=policy),
+            patch.object(security, "cosign_latest", return_value=signature),
+            patch.object(security.khipu, "emit", return_value={"receipt": {"signed": True}}) as emit,
+        ):
+            self.assertEqual(security.main(), 0)
+        emit.assert_called_once()
+        return emit.call_args.args[1], runs.call_count, read_head.call_count
+
+    @staticmethod
+    def _workflows(state, run_id=42):
+        controls = {key: {"status": "SUCCESS", "run_id": i + 1}
+                    for i, key in enumerate(security.REQUIRED_WORKFLOWS)}
+        controls["sbom"] = {"status": state, "run_id": run_id}
+        return {"controls": controls}
+
+    def test_unsettled_controls_require_complete_stable_second_observation(self):
+        for first in (self._workflows("RUN_IN_PROGRESS"),
+                      security._unavailable_workflows("RUN_LIST_CHANGED")):
+            with self.subTest(first=first):
+                data, calls, reads = self._observe(first, self._workflows("SUCCESS"))
+                self.assertEqual((calls, reads), (2, 3))
+                self.assertEqual(data["overall_verdict"], "GREEN")
+                row = data["repos"][0]
+                self.assertEqual(row["missing_controls"], [])
+                self.assertTrue(row["workflow_recheck"]["initial"])
+                self.assertEqual(row["workflow_recheck"]["status"], "CONFIRMED")
+
+    def test_unsettled_never_promotes_a_moved_head_or_disappearing_run(self):
+        head = {"status": "OBSERVED", "default_branch": "main", "head_sha": HEAD}
+        changed = dict(head, head_sha=OLD)
+        for heads, run_id, expected in (([head, changed], 42, 1), ([head, head, changed], 42, 2),
+                                        ([head, head, head], 41, 2), ([head, head, head], 43, 2)):
+            with self.subTest(heads=heads, run_id=run_id):
+                data, calls, _ = self._observe(self._workflows("RUN_IN_PROGRESS"),
+                                               self._workflows("SUCCESS", run_id), heads=heads)
+                self.assertEqual(calls, expected)
+                self.assertEqual(data["overall_verdict"], "HOLD")
+                self.assertEqual(data["repos"][0]["workflows"]["controls"]["sbom"]["run_id"], 42)
+
+    def test_unsettled_second_failure_is_red_and_another_pending_result_stays_held(self):
+        for status, verdict in (("RUN_NOT_SUCCESS", "RED"), ("RUN_IN_PROGRESS", "HOLD"),
+                                ("RUN_LIST_CHANGED", "HOLD"), ("READ_FAILED", "HOLD")):
+            with self.subTest(status=status):
+                data, calls, _ = self._observe(self._workflows("RUN_IN_PROGRESS"), self._workflows(status))
+                self.assertEqual((calls, data["overall_verdict"]), (2, verdict))
+
+    def test_no_retry_of_terminal_or_unrelated_conditions(self):
+        for state, verdict in (("RUN_NOT_SUCCESS", "RED"), ("INVALID_RUN_TIMESTAMP", "HOLD"),
+                               ("STALE_RUN", "HOLD"), ("RUN_LIST_DUPLICATE", "HOLD"),
+                               ("NO_CURRENT_HEAD_RUN", "HOLD"), ("SUCCESS", "GREEN")):
+            with self.subTest(state=state):
+                data, calls, _ = self._observe(self._workflows(state), self._workflows("SUCCESS"))
+                self.assertEqual((calls, data["overall_verdict"]), (1, verdict))
+                self.assertNotIn("workflow_recheck", data["repos"][0])
+        data, calls, _ = self._observe(self._workflows("RUN_IN_PROGRESS"),
+                                       self._workflows("SUCCESS"), inventory="INVALID_RESPONSE")
+        self.assertEqual((calls, data["overall_verdict"]), (1, "HOLD"))
+
+    def test_unsettled_budget_preserves_remaining_holds(self):
+        pending = self._workflows("RUN_IN_PROGRESS")
+        data, calls, _ = self._observe(pending, self._workflows("SUCCESS"), count=7)
+        self.assertEqual((calls, data["overall_verdict"]), (13, "HOLD"))
+        self.assertNotIn("workflow_recheck", data["repos"][-1])
+
+    def test_unsettled_recheck_never_starts_after_deadline_or_rate_limit(self):
+        row = {"verdict": "AMBER", "missing_controls": ["workflow:sbom:RUN_IN_PROGRESS"]}
+        for limited, deadline in ((True, 12), (False, 10)):
+            with (
+                self.subTest(limited=limited),
+                patch.object(security, "_RATE_LIMITED", limited),
+                patch.object(security.time, "monotonic", return_value=10),
+                patch.object(security, "repo_head") as read_head,
+            ):
+                security._recheck_unsettled([row], deadline)
+                read_head.assert_not_called()
+                self.assertNotIn("workflow_recheck", row)
+
     def test_inventory_failure_emits_a_hold_receipt(self) -> None:
         with patch.object(security, "list_repos", return_value={"status": "READ_FAILED", "repos": []}), \
                 patch.object(security.khipu, "emit", return_value={"receipt": {"signed": True}}) as emit:
