@@ -57,8 +57,8 @@ class SixSpaceRosterTests(unittest.TestCase):
     def test_the_fleet_registry_is_unchanged_and_covered(self) -> None:
         self.assertEqual([fl["name"] for fl in khipu.FLAGSHIPS],
                          ["a11oy", "amaru", "sentra", "killinchu", "rosie"])
-        self.assertTrue(set(fl["name"] for fl in khipu.FLAGSHIPS)
-                        <= set(contract.SIX_SPACES))
+        self.assertLessEqual(
+            {fl["name"] for fl in khipu.FLAGSHIPS}, set(contract.SIX_SPACES))
 
     def test_startup_deadline_is_sixty_seconds(self) -> None:
         self.assertEqual(contract.STARTUP_DEADLINE_SECONDS, 60.0)
