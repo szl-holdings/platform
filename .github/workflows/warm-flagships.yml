@@ -3,6 +3,12 @@
 # de-duplicated incident per organ. The controller requires repeated HTTP
 # evidence, treats network-only failures as UNKNOWN, and closes an existing
 # incident only after repeated HTTP 200 recovery evidence.
+#
+# Both matrices below must list exactly warm_flagships.ROSTER (tested). Folded
+# Spaces are not probed: SZLHOLDINGS/sentra is recorded as folded in
+# szl-holdings/a11oy static/shared/public-estate-contract.v1.json (foldExecution
+# 2026-11-15-batch2) and docs/series-a/hf-space-keep-list.yaml, so its non-public
+# answer is expected and must never open an incident. History: ROSTER comment.
 name: warm-flagships
 
 on:
@@ -83,8 +89,6 @@ jobs:
             probe: https://szlholdings-killinchu.hf.space/healthz
           - organ: terra
             probe: https://szlholdings-terra.hf.space/healthz
-          - organ: sentra
-            probe: https://szlholdings-sentra.hf.space/healthz
           - organ: counsel
             probe: https://szlholdings-counsel.hf.space/healthz
           - organ: finance
@@ -143,8 +147,6 @@ jobs:
             probe: https://szlholdings-killinchu.hf.space/healthz
           - organ: terra
             probe: https://szlholdings-terra.hf.space/healthz
-          - organ: sentra
-            probe: https://szlholdings-sentra.hf.space/healthz
           - organ: counsel
             probe: https://szlholdings-counsel.hf.space/healthz
           - organ: finance
