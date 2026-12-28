@@ -1825,3 +1825,27 @@ and identify the corrected source. See the
 and [CI proof successor](../../audit/A11OY_DASHBOARD_EVIDENCE_STATES_20261117.md#ci-correction-and-current-proof-successor).
 These local UI and keyboard checks do not close the live integration or admission
 gaps above. Public-candidate exclusion and operational deployment BLOCKED remain.
+
+### 2026-12-28 folded Sentra Space removed from flagship probes
+
+Lane `warm-flagships-sentra` removes `sentra` from the warm-flagships roster
+and from both workflow matrices. szl-holdings/a11oy records `SZLHOLDINGS/sentra`
+as disposition FOLD with `governedKeep: false` and lists it in
+`foldExecution.2026-11-15-batch2` (`static/shared/public-estate-contract.v1.json`).
+`docs/series-a/hf-space-keep-list.yaml` keeps it out of the ten public keepers
+and plans its capability under Killinchu `/defend` (MIGRATION_REQUIRED). The
+probe opened incidents #1050, #1058, #1078, #1084 and #1173. Each closed only
+after anonymous HTTP 200 returned. On #1050 the operator made the Space public
+to clear the alert. A new controller test requires both matrices to equal the
+roster exactly.
+
+Open gaps, all owner decisions:
+
+- **Live drift (MEASURED 2026-12-28T21:33:55Z, Hub API read):** the Space was
+  `private: false`, runtime `RUNNING`. This does not match its fold record.
+  Once this change lands, nothing pages on it, so a public outage would go
+  unalerted until it is folded again or kept on purpose.
+- **Conflicting a11oy records:** `governance/owner-directives/2026-09-04-sentra.yaml`
+  (FLAGSHIP_KEPT) and `governance/public-estate.v1.json` (`public: true`) are
+  older than the 2026-11-15 fold record. They still disagree with it.
+- **Not built:** no probe covers the planned Killinchu `/defend` route.
