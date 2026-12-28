@@ -229,3 +229,71 @@ test('reclaim on the same worker leaves the newer run and outbox intact', async 
   const events = await client.query("SELECT lease_epoch, event_type, payload FROM job_outbox WHERE job_id = 'reclaim'");
   assert.deepEqual(events.rows, [{ lease_epoch: 2, event_type: 'completed', payload: { run_id: runs.rows[1].id } }]);
 });
+
+test('only the current attempt can spawn a child before the next heartbeat', async (t) => {
+  const { client, schema } = await fixture(t);
+  const queue = attach(client, schema);
+  queue.configureQueue('parents', { concurrency: 2 });
+  const attempts = [];
+  const published = [];
+  queue.setPublishFn((_channel, event, data) => {
+    if (event === 'enqueued') published.push(data.id);
+  });
+  queue.register('parent', async (_job, ctx) => {
+    const hold = Promise.withResolvers();
+    attempts.push({ ctx, release: hold.resolve });
+    await hold.promise;
+  });
+  await client.query("INSERT INTO durable_jobs (job_id, type, queue) VALUES ('p', 'parent', 'parents')");
+  await queue.pollQueue('parents');
+  try {
+    await client.query("UPDATE durable_jobs SET lease_expires_at = NOW() - INTERVAL '1 second' WHERE job_id = 'p'");
+    await queue.recoverStaleJobs();
+    await queue.pollQueue('parents');
+    assert.equal(attempts.length, 2);
+    await assert.rejects(attempts[0].ctx.spawnChild('stale', {}), /Durable job lease lost/);
+    await assert.rejects(attempts[0].ctx.heartbeat(), /Durable job lease lost/);
+    assert.equal(queue.leaseEpochs.get('p'), 2);
+    const child = await attempts[1].ctx.spawnChild('valid', { n: 1 }, {
+      parentJobId: 'unrelated', dependsOn: ['p'], queue: 'children',
+    });
+    assert.equal(child.parentJobId, 'p');
+    assert.equal(child.status, 'waiting');
+    assert.deepEqual(published, [child.id]);
+    const rows = await client.query("SELECT job_id, parent_job_id FROM durable_jobs WHERE job_id <> 'p'");
+    assert.deepEqual(rows.rows, [{ job_id: child.id, parent_job_id: 'p' }]);
+  } finally {
+    queue.isShuttingDown = true;
+    for (const attempt of attempts) attempt.release();
+    await Promise.all(queue.activeJobs.values());
+  }
+  // A retained context cannot submit after completion either.
+  await assert.rejects(attempts[1].ctx.spawnChild('late', {}), /Durable job lease lost/);
+  assert.equal(published.length, 1);
+});
+
+test('child admission uses wall time even when transaction time predates expiry', async (t) => {
+  const { client, schema } = await fixture(t);
+  const queue = attach(client, schema);
+  const hold = Promise.withResolvers();
+  let attempt;
+  queue.register('parent', async (_job, ctx) => {
+    attempt = ctx;
+    await hold.promise;
+  });
+  await client.query("INSERT INTO durable_jobs (job_id, type, queue) VALUES ('p', 'parent', 'parents')");
+  await queue.pollQueue('parents');
+  queue.isShuttingDown = true;
+  try {
+    await client.query('BEGIN');
+    await client.query("UPDATE durable_jobs SET lease_expires_at = NOW() + INTERVAL '1 millisecond' WHERE job_id = 'p'");
+    await client.query('SELECT pg_sleep(0.02)');
+    await assert.rejects(attempt.spawnChild('expired', {}), /Durable job lease lost/);
+    assert.equal(queue.leaseEpochs.has('p'), false);
+    assert.equal((await client.query("SELECT 1 FROM durable_jobs WHERE parent_job_id = 'p'")).rowCount, 0);
+  } finally {
+    await client.query('ROLLBACK');
+    hold.resolve();
+    await Promise.all(queue.activeJobs.values());
+  }
+});

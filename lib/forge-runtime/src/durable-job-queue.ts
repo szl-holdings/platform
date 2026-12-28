@@ -276,8 +276,16 @@ export class DurableJobQueue {
     payload: T,
     options: DurableJobOptions = {},
   ): Promise<DurableJob<T>> {
-    const pool = await this.getPool();
+    return this.insertJob(await this.getPool(), type, payload, options);
+  }
 
+  private async insertJob<T>(
+    pool: AnyPool,
+    type: string,
+    payload: T,
+    options: DurableJobOptions,
+    lease?: { epoch: number; lost: () => never },
+  ): Promise<DurableJob<T>> {
     const jobId = `${type}-${Date.now()}-${randomUUID().slice(0, 8)}`;
     const queue = options.queue ?? 'default';
     const priorityStr = options.priority ?? 'normal';
@@ -288,16 +296,24 @@ export class DurableJobQueue {
     const dependsOn = options.dependsOn === undefined ? [] : options.dependsOn;
     validateDependencies(dependsOn);
 
-    // Return and publish the state visible at insertion, even when the
-    // parent finished before this child existed. Polls still recheck it.
-
+    // A handler may outlive a lease before its next heartbeat. Lock the
+    // exact claim and check wall time *after* any lock wait. Ordinary enqueue
+    // accepts a parent ID as metadata without requiring a running parent.
+    const owner = lease
+      ? `, owner AS MATERIALIZED (
+           SELECT lease_expires_at FROM durable_jobs
+           WHERE job_id = $9 AND status = 'running'
+             AND worker_id = $12 AND lease_epoch = $13
+           FOR UPDATE
+         )`
+      : '';
     const result = await pool.query(
       `WITH initial AS (
          SELECT CASE WHEN ${DEPENDENCY_FAILED} THEN 'cancelled'
                      WHEN ${DEPENDENCIES_COMPLETE} THEN 'pending'
                      ELSE 'waiting' END AS status
          FROM (SELECT $10::jsonb AS depends_on) AS child
-       )
+       )${owner}
        INSERT INTO durable_jobs
          (job_id, type, queue, priority, payload, status, max_retries, retry_delay_ms,
           scheduled_at, parent_job_id, depends_on, metadata, error, created_at, updated_at)
@@ -305,6 +321,7 @@ export class DurableJobQueue {
               CASE WHEN initial.status = 'cancelled' THEN 'dependency failed or dead-lettered' END,
               NOW(), NOW()
        FROM initial
+       ${lease ? 'CROSS JOIN owner WHERE owner.lease_expires_at > clock_timestamp()' : ''}
        RETURNING *`,
       [
         jobId,
@@ -318,9 +335,11 @@ export class DurableJobQueue {
         options.parentJobId ?? null,
         JSON.stringify(dependsOn),
         JSON.stringify(options.metadata ?? {}),
+        ...(lease ? [this.workerId, lease.epoch] : []),
       ],
     );
 
+    if (lease && (result.rowCount !== 1 || !result.rows[0])) lease.lost();
     const job = this.rawRowToJob<T>(result.rows[0]!);
 
     logger.debug({ jobId, type, queue, priority: priorityStr }, 'DurableJobQueue: job enqueued');
@@ -557,11 +576,18 @@ export class DurableJobQueue {
 
     // Once this attempt loses its lease, even a handler that catches the
     // rejection cannot report success or schedule a retry for the new owner.
+    const parentJobId = job.id;
     let leaseLost = false;
+    const loseLease = (): never => {
+      leaseLost = true;
+      if (this.leaseEpochs.get(parentJobId) === epoch) this.leaseEpochs.delete(parentJobId);
+      logger.warn({ jobId: parentJobId, runId, epoch }, 'DurableJobQueue: could not confirm ownership');
+      throw new Error('Durable job lease lost');
+    };
     const ctx: JobExecutionContext = {
       spawnChild: async <T>(type: string, payload: T, opts?: DurableJobOptions) => {
         if (leaseLost) throw new Error('Durable job lease lost');
-        return this.enqueue(type, payload, { ...opts, parentJobId: job.id });
+        return this.insertJob(pool, type, payload, { ...opts, parentJobId }, { epoch, lost: loseLease });
       },
       log: (msg: string, data?: Record<string, unknown>) => {
         logger.info({ jobId: job.id, jobType: job.type, ...data }, `[job] ${msg}`);
@@ -585,10 +611,7 @@ export class DurableJobQueue {
           // A rejected query may have committed without returning its acknowledgement.
           // Leave recovery to lease expiry, just as for a zero-row renewal.
         }
-        leaseLost = true;
-        if (this.leaseEpochs.get(job.id) === epoch) this.leaseEpochs.delete(job.id);
-        logger.warn({ jobId: job.id, runId, epoch }, 'DurableJobQueue: heartbeat could not confirm ownership');
-        throw new Error('Durable job lease lost');
+        loseLease();
       },
     };
 
