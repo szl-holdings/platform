@@ -82,8 +82,9 @@ for (const outcome of ['completed', 'retry', 'dead_letter']) {
   });
 }
 
-for (const rowCount of [0, null, 2]) {
-  test('unconfirmed explicit heartbeat stops the attempt (rows=' + rowCount + ')', async () => {
+for (const outcome of [0, null, 2, 'caught rejection', 'uncaught rejection']) {
+  const bubble = outcome === 0 || outcome === 'uncaught rejection';
+  test('unconfirmed explicit heartbeat stops the attempt (' + outcome + ')', async () => {
     const queue = new DurableJobQueue();
     const statements = [];
     const errors = [];
@@ -94,7 +95,8 @@ for (const rowCount of [0, null, 2]) {
       async query(sql) {
         if (sql.includes('WITH claimed AS')) return { rows: [claimedJob(1)], rowCount: 1 };
         statements.push(sql);
-        return { rows: [], rowCount };
+        if (typeof outcome === 'string') throw new Error('lost acknowledgement');
+        return { rows: [], rowCount: outcome };
       },
     };
     queue.register('fixture', async (_job, ctx) => {
@@ -103,7 +105,8 @@ for (const rowCount of [0, null, 2]) {
         continued = true;
       } catch (err) {
         errors.push(err.message);
-        if (rowCount === 0) throw err;
+        await queue.updateHeartbeats();
+        if (bubble) throw err;
         // A handler catching lease loss cannot restore ownership by trying again.
         try { await ctx.spawnChild('child', {}); } catch (lost) { errors.push(lost.message); }
         try { await ctx.heartbeat(); } catch (again) { errors.push(again.message); }
@@ -114,7 +117,7 @@ for (const rowCount of [0, null, 2]) {
     await Promise.all(queue.activeJobs.values());
     assert.equal(continued, false);
     assert.equal(childEnqueued, false);
-    assert.deepEqual(errors, Array(rowCount === 0 ? 1 : 3).fill('Durable job lease lost'));
+    assert.deepEqual(errors, Array(bubble ? 1 : 3).fill('Durable job lease lost'));
     assert.equal(statements.length, 1, 'no completion, retry or outbox write after lease loss');
     assert.match(statements[0], /SET last_heartbeat_at/);
     assert.equal(queue.activeJobs.size, 0);

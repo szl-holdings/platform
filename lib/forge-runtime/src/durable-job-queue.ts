@@ -568,22 +568,27 @@ export class DurableJobQueue {
       },
       heartbeat: async () => {
         if (leaseLost) throw new Error('Durable job lease lost');
-        const renewed = await pool.query(
-          `UPDATE durable_jobs
-           SET last_heartbeat_at = NOW(),
-               lease_expires_at = NOW() + INTERVAL '60 seconds'
-           WHERE job_id = $1
-             AND status = 'running'
-             AND worker_id = $2
-             AND lease_epoch = $3
-             AND lease_expires_at > NOW()`,
-          [job.id, this.workerId, epoch],
-        );
-        if (renewed.rowCount !== 1) {
-          leaseLost = true;
-          logger.warn({ jobId: job.id, runId, epoch }, 'DurableJobQueue: heartbeat lost its lease');
-          throw new Error('Durable job lease lost');
+        try {
+          const renewed = await pool.query(
+            `UPDATE durable_jobs
+             SET last_heartbeat_at = NOW(),
+                 lease_expires_at = NOW() + INTERVAL '60 seconds'
+             WHERE job_id = $1
+               AND status = 'running'
+               AND worker_id = $2
+               AND lease_epoch = $3
+               AND lease_expires_at > NOW()`,
+            [job.id, this.workerId, epoch],
+          );
+          if (renewed.rowCount === 1) return;
+        } catch {
+          // A rejected query may have committed without returning its acknowledgement.
+          // Leave recovery to lease expiry, just as for a zero-row renewal.
         }
+        leaseLost = true;
+        if (this.leaseEpochs.get(job.id) === epoch) this.leaseEpochs.delete(job.id);
+        logger.warn({ jobId: job.id, runId, epoch }, 'DurableJobQueue: heartbeat could not confirm ownership');
+        throw new Error('Durable job lease lost');
       },
     };
 
