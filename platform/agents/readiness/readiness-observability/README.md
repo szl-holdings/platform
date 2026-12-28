@@ -25,6 +25,28 @@ not establish counter type, freshness, monotonicity or operational readiness;
 unsupported exposition forms remain unproven. Missing collector configuration
 still leaves trace propagation unknown.
 
+## Trace evidence
+
+A configured collector must return a complete OTLP JSON export envelope
+(`resourceSpans` only) at `GET /recent`. This is the accepted probe input,
+not a claim that the deployed collector supports this readback. For the fresh
+request ID, require exactly one server span named `GET /healthz` with the
+expected resource `service.name`, request parent, a fresh child ID, and
+timestamps within the observation window. Hosts need synchronized clocks.
+Batches of unrelated traces are allowed. The narrow profile can reject
+multi-span traces. An unsupported response cannot establish propagation.
+
+Require HTTP 200 on the original health and collector requests. For Amaru,
+Rosie and Sentra, additionally require `szl.organ.healthz/v2`, the matching
+organ, status `ok`, true `trace_context` and `span_exported`, and a single
+sampled traceparent with the exact exported child ID. Other flagships use
+the request and span association without assuming that organ response schema.
+Redirects, ambiguous JSON, truncated or oversized responses (more than
+65,536 bytes), and mere ID mentions cannot pass. Unknown collector configuration
+still gives `null`. With a collector configured, `false` means continuity
+was not demonstrated, including failures of the endpoint or readback format.
+This sample cannot establish durable retention or fleet readiness.
+
 ## How it runs
 - **Hourly** via `.github/workflows/readiness-observability.yml` (cron `40 * * * *`).
 - **Manually**: `python platform/agents/readiness/readiness-observability/executor.py`
