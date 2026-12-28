@@ -87,13 +87,13 @@
       "computed": "2026-07-25"
     },
     "pg_table_call_sites": {
-      "count": 1067,
+      "count": 1068,
       "command": "Count pgTable( call sites in tracked lib/db/src/schema/**/*.ts files",
       "computed": "2026-07-25",
       "note": "A source call-site count, not a claim about currently provisioned database tables."
     },
     "migration_files": {
-      "count": 149,
+      "count": 151,
       "command": "Count tracked lib/db/drizzle/*.sql files",
       "computed": "2026-07-25",
       "note": "Includes duplicate sequence numbers from parallel branches; this is a file count, not an applied-migration count."
