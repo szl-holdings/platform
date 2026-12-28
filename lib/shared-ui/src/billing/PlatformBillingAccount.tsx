@@ -49,11 +49,12 @@ function AuthenticatedAccount({ children }: Props) {
       clear();
       setView({ state: 'failed', message });
     };
-    const revoke = () => {
+    const retire = (status: 401 | 403) => {
       revoked = true;
-      fail(readError(401));
+      fail(readError(status));
       discardCheckout();
     };
+    const revoke = () => retire(401);
     const suspend = () => {
       if (revoked) return;
       clear();
@@ -74,8 +75,8 @@ function AuthenticatedAccount({ children }: Props) {
         const remaining = result.expiresAtMs - Date.now();
         if (remaining <= 0) return expire();
         timer = window.setTimeout(expire, remaining);
-        const onRejected = () => {
-          if (active === controller && !controller.signal.aborted) revoke();
+        const onRejected = (status: 401 | 403) => {
+          if (active === controller && !controller.signal.aborted) retire(status);
         };
         setView({ state: 'ready', session: { ...result.session, onRejected } });
       });

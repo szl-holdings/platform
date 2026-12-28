@@ -106,6 +106,11 @@ function invoiceView(value: unknown, asOf: number) {
   return invoices.slice(0, 10);
 }
 
+export function billingAccountMismatch(value: unknown, expected: string): boolean {
+  return record(value) && record(value.account) && identifier(value.account.id) &&
+    value.account.id !== expected;
+}
+
 export function accountView(
   value: unknown, expectedAttempt: string | null, now: number, expectedAccount?: string,
 ) {
@@ -143,17 +148,17 @@ export type BillingReadSession = Readonly<{
   /** The platform proxy also verifies the signed browser login on every read. */
   transport?: 'platform';
   /** Retire only this read session when the account endpoint rejects it. */
-  onRejected?: () => void;
+  onRejected?: (status: 401 | 403) => void;
 }>;
 
 // Keep only object identity. A rejected session stays retired across route
 // remounts, and the host can replace it with a fresh session for the same account.
 const rejected = new WeakSet<BillingReadSession>();
 
-export function rejectBillingSession(session: BillingReadSession) {
+export function rejectBillingSession(session: BillingReadSession, status: 401 | 403 = 401) {
   if (rejected.has(session)) return;
   rejected.add(session);
-  session.onRejected?.();
+  session.onRejected?.(status);
 }
 
 export function billingReadRequest(
@@ -208,9 +213,9 @@ export function bindBillingSession(
     accountId: activeAccountId,
     transport,
     getToken: () => current() ? session.getToken() : null,
-    onRejected: () => {
+    onRejected: (status) => {
       revoked.add(session);
-      rejectBillingSession(session);
+      rejectBillingSession(session, status);
     },
   };
 }
