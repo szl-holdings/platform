@@ -47,8 +47,12 @@ def main():
             lost = False
         except psycopg.Error:
             lost = True
-        try: victim.close()
-        except Exception: pass
+        try:
+            victim.close()
+        except psycopg.Error:
+            # The backend was deliberately terminated. Preserve the rollback result.
+            if not lost:
+                raise
         return lost
 
     def claim(c):
