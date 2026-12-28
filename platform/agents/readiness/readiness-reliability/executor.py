@@ -27,10 +27,12 @@ Author: Yachay <yachay@szlholdings.dev>
 from __future__ import annotations
 
 import base64
+from collections import Counter
 import json
 import os
 import sys
 import time
+import urllib.error
 import urllib.parse
 import urllib.request
 from typing import Any
@@ -69,6 +71,13 @@ class _NoRedirect(urllib.request.HTTPRedirectHandler):
 _OPENER = urllib.request.build_opener(_NoRedirect())
 
 
+def _failure(failures: Counter[str] | None, status: object = None) -> None:
+    """Fixed vocabulary only. Never include a URL, exception, header or body."""
+    if failures is not None:
+        reason = f"http_{status}" if type(status) is int and 100 <= status <= 599 else "transport"
+        failures[reason] += 1
+
+
 def _request(
     url: str,
     *,
@@ -76,6 +85,7 @@ def _request(
     body: bytes | None = None,
     headers: dict[str, str] | None = None,
     timeout: float = 5.0,
+    failures: Counter[str] | None = None,
 ) -> tuple[bool, float, bytes | None]:
     start = time.perf_counter()
     try:
@@ -84,8 +94,18 @@ def _request(
             raw = resp.read(MAX_RESPONSE_BYTES + 1)
             status = getattr(resp, "status", None)
             ok = type(status) is int and 200 <= status < 300 and len(raw) <= MAX_RESPONSE_BYTES
+            if not ok and failures is not None:
+                if type(status) is int and 200 <= status < 300:
+                    failures["oversize"] += 1
+                else:
+                    _failure(failures, status)
             return ok, (time.perf_counter() - start) * 1000.0, raw if ok else None
+    except urllib.error.HTTPError as exc:
+        _failure(failures, exc.code)
+        exc.close()
+        return False, (time.perf_counter() - start) * 1000.0, None
     except Exception:
+        _failure(failures)
         return False, (time.perf_counter() - start) * 1000.0, None
 
 
@@ -161,16 +181,20 @@ def _trusted_a11oy_token(flagship: str, base: str) -> str | None:
     return token
 
 
-def _probe_sign_verify(base: str, token: str | None = None) -> dict[str, tuple[bool, float | None, bool]]:
+def _probe_sign_verify(base: str, token: str | None = None, *,
+                       sign_failures: Counter[str] | None = None) -> dict[str, tuple[bool, float | None, bool]]:
     sign_headers = {"Accept": "application/json", "Content-Type": "application/json"}
     if token:
         sign_headers["Authorization"] = f"Bearer {token}"
     sign_ok, sign_ms, sign_raw = _request(
-        f"{base}/khipu/sign", method="POST", body=PROBE_BYTES, headers=sign_headers
+        f"{base}/khipu/sign", method="POST", body=PROBE_BYTES, headers=sign_headers,
+        failures=sign_failures,
     )
     envelope = _extract_signed_envelope(sign_raw) if sign_ok else None
     structural_ok = envelope is not None
     if not structural_ok:
+        if sign_ok and sign_failures is not None:
+            sign_failures["invalid_envelope"] += 1
         return {
             "khipu_sign": (False, sign_ms, True),
             "khipu_verify": (False, None, False),
@@ -214,6 +238,7 @@ def probe_flagship(base: str, flagship: str = "") -> dict:
     endpoints = ("healthz", "khipu_sign", "khipu_verify", "metrics")
     counts = {name: [0, 0, 0, []] for name in endpoints}  # ok, samples, attempts, latencies
     token = _trusted_a11oy_token(flagship, base)
+    sign_failures: Counter[str] = Counter()
     deadline = time.time() + WINDOW_SECONDS
     while time.time() < deadline:
         health_ok, health_ms, _ = _request(f"{base}/healthz")
@@ -227,7 +252,7 @@ def probe_flagship(base: str, flagship: str = "") -> dict:
                 "khipu_verify": (False, None, False),
             }
         else:
-            signing = _probe_sign_verify(base, token)
+            signing = _probe_sign_verify(base, token, sign_failures=sign_failures)
         for name, sample in signing.items():
             _record(counts, name, *sample)
         metrics_ok, metrics_ms, _ = _request(f"{base}/metrics")
@@ -246,6 +271,8 @@ def probe_flagship(base: str, flagship: str = "") -> dict:
             # Explicit absence is not a transport failure, and never counts as
             # successful verification or a skipped/green admission.
             results[name]["state"] = "NOT_ATTEMPTED_AUTH_UNAVAILABLE"
+    if sign_failures:
+        results["khipu_sign"]["failure_counts"] = dict(sign_failures)
     return results
 
 
