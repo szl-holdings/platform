@@ -46,6 +46,9 @@ class ReceiptAdmissionTest(unittest.TestCase):
 
     def signed(self, body):
         data = json.dumps(body, sort_keys=True, separators=(",", ":")).encode()
+        return self.signed_bytes(data)
+
+    def signed_bytes(self, data):
         return {"signed": True, "payloadType": "application/vnd.szl.khipu+json",
                 "payload": base64.b64encode(data).decode(),
                 "payloadSha256": hashlib.sha256(data).hexdigest(),
@@ -205,6 +208,55 @@ class ReceiptAdmissionTest(unittest.TestCase):
             gate.fetch_bound_receipt(
                 "receipts/readiness-security/2026-12-02/2026-12-02T00-30-01Z-" + "a" * 64 + ".json",
                 lambda _: {"wrong_type": True})
+
+    def test_malformed_signed_identities_have_explicit_holds(self):
+        for agent, field, key in (("readiness-security", "repos", "repo"),
+                                  ("readiness-reliability", "flagships", "flagship")):
+            for value in (None, [], {}, "", "  "):
+                payload = self.payload(agent)
+                row = payload[field][0]
+                if value is None:
+                    del row[key]
+                else:
+                    row[key] = value
+                env = self.signed(self.body(agent, payload=payload))
+                with self.subTest(agent=agent, value=value), self.assertRaises(gate.Hold):
+                    self._verify_uploaded_fixture(env, agent=agent)
+
+    def test_non_platform_repos_require_distinct_named_identities(self):
+        other = "szl-holdings/other"
+        for names in ((None,), ("  ",), ("wrong/owner",), ("szl-holdings/",),
+                      (other, other), (other, other.upper())):
+            payload = self.payload("readiness-security")
+            for name in names:
+                payload["repos"].append({**payload["repos"][0], "repo": name})
+            payload["repo_count"] = len(payload["repos"])
+            with self.subTest(names=names), self.assertRaises(gate.Hold):
+                self._verify_uploaded_fixture(self.signed(self.body(payload=payload)))
+
+        payload = self.payload("readiness-security")
+        payload["repos"].append({**payload["repos"][0], "repo": other})
+        payload["repo_count"] = 2
+        self.assertEqual(self._verify_uploaded_fixture(self.signed(self.body(payload=payload))),
+                         "2026-12-02T00:30:00Z")
+
+    @staticmethod
+    def malformed_json(obj):
+        text = json.dumps(obj)
+        yield "UTF-16", text.encode("utf-16")
+        yield "duplicate member", ('{"meta":{"a":1,"a":2},' + text[1:]).encode()
+        for token in ("NaN", "Infinity", "-Infinity", "1e999"):
+            yield token, ('{"number":' + token + ',' + text[1:]).encode()
+
+    def test_receipt_and_signed_body_require_unambiguous_utf8_json(self):
+        body = self.body()
+        for target, obj in (("envelope", self.signed(body)), ("body", body)):
+            for case, raw in self.malformed_json(obj):
+                with self.subTest(target=target, case=case), self.assertRaises(gate.Hold):
+                    if target == "envelope":
+                        self._verify_uploaded_fixture(None, raw=raw)
+                    else:
+                        self._verify_uploaded_fixture(self.signed_bytes(raw))
 
     def test_invalid_path_never_calls_fetch(self):
         for path in ("../receipt", "receipts/unknown/2026-12-02/" + "a" * 64 + ".json",
