@@ -1,0 +1,182 @@
+{
+  "contract_id": "szl.platform.evidence-factory.p4-db/v1",
+  "status": "STAGED_LOCAL_ONLY",
+  "target": {
+    "repo": "szl-holdings/platform",
+    "migration_dir": "lib/db/drizzle",
+    "drizzle_schema_file": "lib/db/src/schema/job_queue.ts",
+    "base_main": "84f017042d24f8c680caf6a85d7f5f1e9c7e1788"
+  },
+  "migration_numbering": {
+    "main_head_last": [
+      "0146_eval_registry_foundation (orphan, not in journal)",
+      "0146_zero_trust_auth_hardening"
+    ],
+    "reserved_by_open_pr_1195": [
+      "0147_durable_job_lease_fence",
+      "0148_job_outbox_publish_claim"
+    ],
+    "staged_here": [
+      "0149_schema_version_gate",
+      "0150_evidence_factory_fenced_jobs_outbox",
+      "0151_evidence_factory_resource_quotas"
+    ]
+  },
+  "boot_schema_gate": {
+    "module": "python/schema_version_gate.py",
+    "entrypoints": [
+      "check_schema_version(manifest_path, repo_root=None) -> GateResult",
+      "require_schema_version(...) raises GateError"
+    ],
+    "cli": "python3 python/schema_version_gate.py --manifest contracts/schema_contract_manifest.json [--repo-root <checkout>]",
+    "manifest": "contracts/schema_contract_manifest.json",
+    "exit_codes": {
+      "0": "SCHEMA_OK",
+      "3": "any failure (fail closed)"
+    },
+    "codes": [
+      "SCHEMA_OK",
+      "SCHEMA_MANIFEST_INVALID",
+      "SCHEMA_TRACKER_MISSING",
+      "SCHEMA_CHECKSUM_MISMATCH",
+      "SCHEMA_BEHIND",
+      "SCHEMA_UNKNOWN_AHEAD"
+    ],
+    "http_when_not_ok": 503,
+    "reads": [
+      "drizzle.__drizzle_migrations",
+      "public.__manual_migrations"
+    ],
+    "writes": "none (session forced read-only)"
+  },
+  "jobs": {
+    "table": "evidence_factory.jobs",
+    "primary_key": [
+      "tenant_id",
+      "job_id"
+    ],
+    "idempotency": "UNIQUE (tenant_id, idempotency_key)",
+    "status_values": [
+      "QUEUED",
+      "RUNNING",
+      "COMPLETED",
+      "DEAD_LETTER",
+      "CANCELLED"
+    ],
+    "fence": {
+      "column": "lease_generation",
+      "rule": "increments on every successful claim, including reclaim of an expired lease; heartbeat/complete/dead-letter/evidence advance must match lease_generation and lease_owner"
+    },
+    "functions": {
+      "submit_job": "evidence_factory.submit_job(tenant_id, idempotency_key, job_id, job_type, payload jsonb) -> (job_id, inserted, status, evidence_state)",
+      "claim_job": "evidence_factory.claim_job(tenant_id, job_id, worker, lease_seconds) -> (claimed, lease_generation, lease_expires_at); empty result = not claimed",
+      "heartbeat_job": "evidence_factory.heartbeat_job(tenant_id, job_id, worker, expected_generation, lease_seconds) -> rows updated (0 = fenced)",
+      "complete_job": "evidence_factory.complete_job(tenant_id, job_id, worker, expected_generation, result jsonb) -> rows updated (0 = fenced); inserts outbox row in same statement",
+      "dead_letter_job": "evidence_factory.dead_letter_job(tenant_id, job_id, worker, expected_generation, error) -> rows updated (0 = fenced)",
+      "advance_evidence_state": "evidence_factory.advance_evidence_state(tenant_id, job_id, expected_generation, from, to, actor) -> rows updated; raises EVIDENCE_TRANSITION_INVALID on a non-edge"
+    },
+    "fenced_write_rule": "0 rows updated means the worker is stale; treat as rejection, never as success"
+  },
+  "evidence_states": {
+    "column": "evidence_factory.jobs.evidence_state",
+    "values_in_order": [
+      "PUBLISHED",
+      "RUNNING",
+      "EVALUATED",
+      "EXECUTION_AUTHORIZED",
+      "VERIFIED"
+    ],
+    "separate_timestamps": [
+      "published_at",
+      "running_at",
+      "evaluated_at",
+      "execution_authorized_at",
+      "verified_at"
+    ],
+    "history_table": "evidence_factory.evidence_state_history",
+    "allowed_edges": [
+      "PUBLISHED->RUNNING",
+      "RUNNING->EVALUATED",
+      "EVALUATED->EXECUTION_AUTHORIZED",
+      "EXECUTION_AUTHORIZED->VERIFIED"
+    ],
+    "ui_rule": "render each state from its own timestamp; never collapse into one green badge; execution status (jobs.status) is a separate field",
+    "note": "evidence_state RUNNING means evidence collection started; jobs.status RUNNING means a worker holds the lease. They are independent columns."
+  },
+  "outbox": {
+    "table": "evidence_factory.outbox",
+    "idempotency": "UNIQUE (tenant_id, idempotency_key)",
+    "columns": [
+      "outbox_id",
+      "tenant_id",
+      "idempotency_key",
+      "aggregate_type",
+      "aggregate_id",
+      "event_type",
+      "payload_json",
+      "status",
+      "attempt_count",
+      "available_at",
+      "dispatched_at"
+    ],
+    "status_values": [
+      "PENDING",
+      "DISPATCHING",
+      "DISPATCHED",
+      "FAILED"
+    ],
+    "event_types": [
+      "evidence_job.submitted",
+      "evidence_job.evidence_state",
+      "evidence_job.completed",
+      "evidence_job.dead_letter"
+    ],
+    "dispatch": {
+      "claim_outbox": "evidence_factory.claim_outbox(dispatcher, limit) -> setof outbox (FOR UPDATE SKIP LOCKED)",
+      "mark_outbox_dispatched": "evidence_factory.mark_outbox_dispatched(outbox_id, dispatcher) -> rows updated (0 = claim lost)"
+    },
+    "atomicity": "submit, completion, dead-letter and evidence transitions insert their outbox row in the same statement/transaction; rollback leaves no orphan row"
+  },
+  "quotas": {
+    "tables": [
+      "evidence_factory.tenant_quotas",
+      "evidence_factory.tenant_quota_usage",
+      "evidence_factory.quota_reservations"
+    ],
+    "limits": [
+      "max_concurrent_active_jobs",
+      "daily_job_budget",
+      "daily_compute_seconds_budget",
+      "artifact_byte_quota"
+    ],
+    "functions": {
+      "quota_reserve": "evidence_factory.quota_reserve(tenant_id, idempotency_key, job_id, concurrent_jobs, jobs, compute_seconds, artifact_bytes) -> (ok, code, reservation_id, detail)",
+      "quota_commit": "evidence_factory.quota_commit(tenant_id, reservation_id, actual_compute_seconds default null, actual_artifact_bytes default null) -> (ok, code, detail)",
+      "quota_release": "evidence_factory.quota_release(tenant_id, reservation_id) -> (ok, code, detail)"
+    },
+    "python_adapter": "python/quota_guard.py: reserve(), commit(), release() -> QuotaResult(ok, code, reservation_id, detail, http_status)",
+    "codes": {
+      "OK": 200,
+      "IDEMPOTENT_REPLAY": 200,
+      "QUOTA_EXCEEDED": 429,
+      "TENANT_NOT_FOUND": 404,
+      "RESERVATION_NOT_FOUND": 404,
+      "RESERVATION_RELEASED": 409,
+      "IDEMPOTENCY_CONFLICT": 409,
+      "INVALID_ARGUMENT": 400,
+      "DB_ERROR": 503
+    },
+    "locking": "SELECT ... FOR UPDATE on evidence_factory.tenant_quota_usage row for the tenant",
+    "daily_window": "UTC date",
+    "existing_tables_left_untouched": [
+      "quota_configs",
+      "quota_violations",
+      "ai_tenant_budgets",
+      "ai_usage_records"
+    ]
+  },
+  "frontend_status_read_model": {
+    "query": "SELECT tenant_id, job_id, status, evidence_state, lease_generation, published_at, running_at, evaluated_at, execution_authorized_at, verified_at, completed_at FROM evidence_factory.jobs WHERE tenant_id = $1 AND job_id = $2",
+    "fields_are_independent": true
+  }
+}

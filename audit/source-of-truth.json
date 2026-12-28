@@ -93,9 +93,9 @@
       "note": "A source call-site count, not a claim about currently provisioned database tables."
     },
     "migration_files": {
-      "count": 149,
+      "count": 152,
       "command": "Count tracked lib/db/drizzle/*.sql files",
-      "computed": "2026-07-25",
+      "computed": "2026-12-26",
       "note": "Includes duplicate sequence numbers from parallel branches; this is a file count, not an applied-migration count."
     },
     "rollback_scripts": {
