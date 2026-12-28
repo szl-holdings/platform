@@ -43,6 +43,7 @@ API_LIST_LIMIT = 1000
 # RUN_LIST_LIMIT_REACHED/HOLD instead of passing partial evidence.
 RUN_WINDOW_MAX_DAYS = 45
 PLATFORM_REPO = "szl-holdings/platform"
+REPO_NAME = re.compile(r"szl-holdings/[a-z0-9_.-]+", re.ASCII | re.IGNORECASE)
 PLATFORM_SECRET_WORKFLOW = "security.yml"
 PLATFORM_SECRET_JOB = "Secret Scan (Gitleaks)"
 PLATFORM_SECRET_STEP = "Run Gitleaks — detect committed secrets"
@@ -131,10 +132,10 @@ def list_repos() -> dict:
         if len(rows) >= INVENTORY_LIMIT:
             return {"status": "LIMIT_REACHED", "repos": []}
         names = [row["nameWithOwner"] for row in rows]
-        if any(not isinstance(name, str) or not name.lower().startswith("szl-holdings/")
-               or name.count("/") != 1 for name in names):
+        if any(not isinstance(name, str) or not REPO_NAME.fullmatch(name) for name in names):
             return {"status": "EMPTY_OR_INVALID", "repos": []}
-        if len(set(names)) != len(names):
+        # GitHub identities are case-insensitive, including across archive states.
+        if len({name.lower() for name in names}) != len(names):
             return {"status": "EMPTY_OR_INVALID", "repos": []}
         # Archived repositories can never run workflow controls (GitHub freezes
         # Actions for archived repositories), so they are excluded from the
