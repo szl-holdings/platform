@@ -64,7 +64,6 @@ for (const outcome of ['completed', 'retry', 'dead_letter']) {
     queue.isShuttingDown = true; // suppress callback polling after resolution
     const tracked = queue.activeJobs.size;
     const all = [...queue.activeJobs.values()];
-    await attempts[0].ctx.heartbeat();
     attempts[0].release();
     await old;
     const survivors = queue.activeJobs.size;
@@ -73,12 +72,52 @@ for (const outcome of ['completed', 'retry', 'dead_letter']) {
     attempts[1].release();
     await Promise.all(all);
     assert.deepEqual(calls, [
-      ['heartbeat', 1], [outcome, 1], ['timer', ['same'], [2]], ['heartbeat', 2], ['completed', 2],
+      [outcome, 1], ['timer', ['same'], [2]], ['heartbeat', 2], ['completed', 2],
     ]);
     assert.equal(tracked, 2);
     assert.equal(survivors, 1);
     assert.equal(queue.activeJobs.size, 0);
     assert.equal(queue.leaseEpochs.size, 0);
+    assert.equal(queue.queueConcurrency.get('race'), 0);
+  });
+}
+
+for (const rowCount of [0, null, 2]) {
+  test('unconfirmed explicit heartbeat stops the attempt (rows=' + rowCount + ')', async () => {
+    const queue = new DurableJobQueue();
+    const statements = [];
+    const errors = [];
+    let childEnqueued = false;
+    queue.enqueue = async () => { childEnqueued = true; };
+    let continued = false;
+    queue.pool = {
+      async query(sql) {
+        if (sql.includes('WITH claimed AS')) return { rows: [claimedJob(1)], rowCount: 1 };
+        statements.push(sql);
+        return { rows: [], rowCount };
+      },
+    };
+    queue.register('fixture', async (_job, ctx) => {
+      try {
+        await ctx.heartbeat();
+        continued = true;
+      } catch (err) {
+        errors.push(err.message);
+        if (rowCount === 0) throw err;
+        // A handler catching lease loss cannot restore ownership by trying again.
+        try { await ctx.spawnChild('child', {}); } catch (lost) { errors.push(lost.message); }
+        try { await ctx.heartbeat(); } catch (again) { errors.push(again.message); }
+      }
+    });
+    await queue.pollQueue('race');
+    queue.isShuttingDown = true;
+    await Promise.all(queue.activeJobs.values());
+    assert.equal(continued, false);
+    assert.equal(childEnqueued, false);
+    assert.deepEqual(errors, Array(rowCount === 0 ? 1 : 3).fill('Durable job lease lost'));
+    assert.equal(statements.length, 1, 'no completion, retry or outbox write after lease loss');
+    assert.match(statements[0], /SET last_heartbeat_at/);
+    assert.equal(queue.activeJobs.size, 0);
     assert.equal(queue.queueConcurrency.get('race'), 0);
   });
 }

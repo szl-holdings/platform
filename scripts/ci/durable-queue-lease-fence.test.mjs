@@ -133,7 +133,7 @@ test('stale worker heartbeat and completion are rejected after a newer lease', a
   assert.equal(Number(afterB.rows[0].lease_epoch), 2);
   assert.equal(afterB.rows[0].worker_id, workerB.workerId);
 
-  await aHeartbeat();
+  await assert.rejects(aHeartbeat(), /Durable job lease lost/);
   const afterHeartbeat = await client.query("SELECT status, worker_id, lease_epoch FROM durable_jobs WHERE job_id = 'job-race'");
   assert.equal(afterHeartbeat.rows[0].status, 'completed');
   assert.equal(afterHeartbeat.rows[0].worker_id, workerB.workerId);
@@ -208,7 +208,7 @@ test('reclaim on the same worker leaves the newer run and outbox intact', async 
     assert.equal(attempts.length, 2);
     // A stale heartbeat must leave the replacement's timestamp untouched.
     await client.query("UPDATE durable_jobs SET last_heartbeat_at = NULL WHERE job_id = 'reclaim'");
-    await attempts[0].ctx.heartbeat();
+    await assert.rejects(attempts[0].ctx.heartbeat(), /Durable job lease lost/);
     const after = await client.query("SELECT last_heartbeat_at FROM durable_jobs WHERE job_id = 'reclaim'");
     assert.equal(after.rows[0].last_heartbeat_at, null);
     attempts[0].release();

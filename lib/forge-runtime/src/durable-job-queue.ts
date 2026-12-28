@@ -70,6 +70,7 @@ type JobHandler<T = unknown> = (job: DurableJob<T>, ctx: JobExecutionContext) =>
 export interface JobExecutionContext {
   spawnChild: <T>(type: string, payload: T, opts?: DurableJobOptions) => Promise<DurableJob<T>>;
   log: (msg: string, data?: Record<string, unknown>) => void;
+  /** Await before further work. A rejected renewal means this attempt must stop. */
   heartbeat: () => Promise<void>;
 }
 
@@ -554,15 +555,20 @@ export class DurableJobQueue {
       return;
     }
 
+    // Once this attempt loses its lease, even a handler that catches the
+    // rejection cannot report success or schedule a retry for the new owner.
+    let leaseLost = false;
     const ctx: JobExecutionContext = {
       spawnChild: async <T>(type: string, payload: T, opts?: DurableJobOptions) => {
+        if (leaseLost) throw new Error('Durable job lease lost');
         return this.enqueue(type, payload, { ...opts, parentJobId: job.id });
       },
       log: (msg: string, data?: Record<string, unknown>) => {
         logger.info({ jobId: job.id, jobType: job.type, ...data }, `[job] ${msg}`);
       },
       heartbeat: async () => {
-        await pool.query(
+        if (leaseLost) throw new Error('Durable job lease lost');
+        const renewed = await pool.query(
           `UPDATE durable_jobs
            SET last_heartbeat_at = NOW(),
                lease_expires_at = NOW() + INTERVAL '60 seconds'
@@ -573,12 +579,19 @@ export class DurableJobQueue {
              AND lease_expires_at > NOW()`,
           [job.id, this.workerId, epoch],
         );
+        if (renewed.rowCount !== 1) {
+          leaseLost = true;
+          logger.warn({ jobId: job.id, runId, epoch }, 'DurableJobQueue: heartbeat lost its lease');
+          throw new Error('Durable job lease lost');
+        }
       },
     };
 
     try {
       await handler(job, ctx);
+      if (leaseLost) return;
     } catch (err) {
+      if (leaseLost) return;
       await this.handleFailure(job, runId, epoch, pool, err, start);
       return;
     }
