@@ -8194,12 +8194,28 @@ CREATE TABLE "durable_jobs" (
 	"error" text,
 	"result" jsonb,
 	"worker_id" text,
+	"lease_epoch" integer DEFAULT 0 NOT NULL,
+	"lease_expires_at" timestamp,
 	"parent_job_id" text,
 	"depends_on" jsonb DEFAULT '[]'::jsonb NOT NULL,
 	"metadata" jsonb DEFAULT '{}'::jsonb NOT NULL,
 	"created_at" timestamp DEFAULT now() NOT NULL,
 	"updated_at" timestamp DEFAULT now() NOT NULL,
 	CONSTRAINT "durable_jobs_job_id_unique" UNIQUE("job_id")
+);
+--> statement-breakpoint
+CREATE TABLE "job_outbox" (
+	"id" bigserial PRIMARY KEY NOT NULL,
+	"job_id" text NOT NULL,
+	"lease_epoch" integer NOT NULL,
+	"event_type" text NOT NULL,
+	"payload" jsonb DEFAULT '{}'::jsonb NOT NULL,
+	"created_at" timestamp DEFAULT now() NOT NULL,
+	"published_at" timestamp,
+	"publish_claim" text,
+	"publish_claimed_at" timestamp,
+	"publish_attempts" integer DEFAULT 0 NOT NULL,
+	CONSTRAINT "job_outbox_job_id_lease_epoch_event_type_key" UNIQUE("job_id","lease_epoch","event_type")
 );
 --> statement-breakpoint
 CREATE TABLE "job_runs" (
@@ -8212,7 +8228,8 @@ CREATE TABLE "job_runs" (
 	"status" text DEFAULT 'running' NOT NULL,
 	"error" text,
 	"duration_ms" bigint,
-	"metadata" jsonb DEFAULT '{}'::jsonb NOT NULL
+	"metadata" jsonb DEFAULT '{}'::jsonb NOT NULL,
+	"lease_epoch" integer
 );
 --> statement-breakpoint
 CREATE TABLE "job_schedules" (
@@ -19644,6 +19661,7 @@ CREATE INDEX "durable_jobs_queue_status_idx" ON "durable_jobs" USING btree ("que
 CREATE INDEX "durable_jobs_type_idx" ON "durable_jobs" USING btree ("type");--> statement-breakpoint
 CREATE INDEX "durable_jobs_parent_idx" ON "durable_jobs" USING btree ("parent_job_id");--> statement-breakpoint
 CREATE INDEX "durable_jobs_created_at_idx" ON "durable_jobs" USING btree ("created_at");--> statement-breakpoint
+CREATE INDEX "job_outbox_unpublished_idx" ON "job_outbox" USING btree ("created_at") WHERE published_at IS NULL;--> statement-breakpoint
 CREATE INDEX "job_runs_job_id_idx" ON "job_runs" USING btree ("job_id");--> statement-breakpoint
 CREATE INDEX "job_runs_started_at_idx" ON "job_runs" USING btree ("started_at");--> statement-breakpoint
 CREATE INDEX "job_schedules_enabled_next_run_idx" ON "job_schedules" USING btree ("enabled","next_run_at");--> statement-breakpoint
