@@ -1,0 +1,57 @@
+-- Run via psql -X -f, with the independently approved endpoint, database and roles.
+-- Undefined psql inputs cause a syntax error before DDL. Failures roll back on exit.
+\set ON_ERROR_STOP on
+BEGIN;
+SET LOCAL lock_timeout = '5s';
+SET LOCAL search_path = pg_catalog, public, pg_temp;
+SELECT :'HOST' = :'expected_host'
+       AND current_database() = :'expected_database'
+       AND current_user = :'expected_owner'
+       AND session_user = current_user
+       AND :'runtime_role' <> current_user
+       AND EXISTS (
+         SELECT 1 FROM pg_roles
+         WHERE rolname = :'runtime_role' AND rolcanlogin
+           AND NOT (rolsuper OR rolcreaterole OR rolcreatedb OR rolreplication OR rolbypassrls)
+       ) AS target_ok \gset
+\if :target_ok
+\else
+  DO $$ BEGIN RAISE EXCEPTION 'AEF target or runtime role mismatch'; END $$;
+\endif
+
+SELECT set_config('aef.evidence_runtime_role', :'runtime_role', true) AS configured_role \gset
+SELECT pg_advisory_xact_lock(hashtext('aef_evidence_ledger'));
+-- Put public first only for the reviewed DDL. CREATE must resolve to public.
+SET LOCAL search_path = public, pg_temp;
+SELECT to_regclass('public.aef_evidence_ledger') IS NULL AS fresh \gset
+\if :fresh
+  \ir sql/0002_aef_evidence_ledger.sql
+\endif
+-- Older 0002 installations lack the archive referenced by 0003's GRANT.
+\ir sql/0004_aef_evidence_ledger_archive.sql
+\ir sql/0003_aef_evidence_runtime_role.sql
+
+SET LOCAL search_path = pg_catalog, public, pg_temp;
+DO $$
+DECLARE
+  writer name := current_setting('aef.evidence_runtime_role');
+  ledger regclass := 'public.aef_evidence_ledger';
+  archive regclass := 'public.aef_evidence_ledger_archive';
+BEGIN
+  IF EXISTS (
+    SELECT 1 FROM pg_class
+    WHERE oid IN (ledger, archive)
+      AND (relkind <> 'r' OR pg_has_role(writer, relowner, 'MEMBER'))
+  ) OR NOT has_schema_privilege(writer, 'public', 'USAGE')
+    OR NOT has_table_privilege(writer, ledger, 'SELECT')
+    OR NOT has_table_privilege(writer, ledger, 'INSERT')
+    OR NOT has_table_privilege(writer, archive, 'SELECT')
+    OR has_table_privilege(writer, ledger, 'UPDATE,DELETE,TRUNCATE,TRIGGER,REFERENCES')
+    OR has_table_privilege(writer, archive, 'INSERT,UPDATE,DELETE,TRUNCATE,TRIGGER,REFERENCES')
+    OR has_any_column_privilege(writer, ledger, 'UPDATE,REFERENCES')
+    OR has_any_column_privilege(writer, archive, 'INSERT,UPDATE,REFERENCES')
+  THEN
+    RAISE EXCEPTION 'AEF runtime requires append-only ledger and read-only archive privileges';
+  END IF;
+END $$;
+COMMIT;

@@ -1825,3 +1825,10 @@ and identify the corrected source. See the
 and [CI proof successor](../../audit/A11OY_DASHBOARD_EVIDENCE_STATES_20261117.md#ci-correction-and-current-proof-successor).
 These local UI and keyboard checks do not close the live integration or admission
 gaps above. Public-candidate exclusion and operational deployment BLOCKED remain.
+
+### AEF-01a219d0 - append-only runtime and recovery
+
+The append path no longer requests UPDATE rights to read the chain head.
+The isolated PostgreSQL drill covers migration, concurrent writes, restart,
+restore and rollback. Production still requires an independently bound AEF
+target, a live runtime probe and a witnessed post-migration recovery.
