@@ -22,6 +22,14 @@ The runtime requires SELECT and INSERT on the ledger and SELECT on the
 archive. A transaction advisory lock serializes cooperating appends.
 Both tables must exist for the startup probe.
 
+Startup checks the indexed entry, request and tenant IDs against the payload.
+It also checks that parsing does not add defaults or discard JSON fields.
+An idempotent retry requires the original payload and the same indexed IDs.
+A mismatch aborts the entire batch. Run `bash packages/db-migrations/test-aef-ledger.sh`
+in an isolated Linux environment to exercise these checks on restored copies.
+If an older row needs a schema change, hold promotion and review that history
+before migration. Do not rewrite an entry to make the probe pass.
+
 ## What exists today
 
 Development and test requests write one `EvidenceEntry` per returned item or

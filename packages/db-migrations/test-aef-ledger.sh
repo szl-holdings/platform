@@ -59,8 +59,18 @@ const entry = (i) => EvidenceEntrySchema.parse({
   entryId: 'id-' + i, requestId: 'request-' + i, tenantId: 'tenant-' + (i % 2),
   chunkId: 'chunk', sourceId: 'source', finalScore: 1, policyAllow: i % 2 === 0,
   requestedAt: '2026-01-01T00:00:00.000Z',
+  approvalDecision: { approvalRequestId: 'approval-' + i, verdict: 'reviewed', decidedAt: '2026-01-01' },
 });
-try {
+async function verify() {
+  if (process.argv[2] === 'reject-drift') {
+    // Exercise a retry independently of startup. A new row preceding the
+    // corrupt duplicate in this transaction must be rolled back as well.
+    await assert.rejects(store.appendBatchAsync([entry(13), entry(0)]), /replay does not match/);
+    await assert.rejects(store.probe(), /digest chain verification failed/);
+    assert.equal(store.count(), 0);
+    console.log('Rejected drift on replay and restore, cache still empty');
+    return;
+  }
   await store.probe();
   if (process.argv[2] === 'append') {
     await Promise.all(Array.from({ length: 12 }, (_, i) => store.appendAsync(entry(i))));
@@ -71,6 +81,9 @@ try {
   assert.equal(store.count(), 12);
   assert.equal(store.query({ tenantId: 'tenant-1', policyAllow: false }).length, 6);
   console.log(process.argv[2], 'verified 12 synthetic rows under the runtime role');
+}
+try {
+  await verify();
 } finally {
   await store.close();
 }
@@ -86,6 +99,20 @@ sha256sum -c "$lab/ledger.sha256"
 createdb restored
 pg_restore --exit-on-error --single-transaction -d restored "$lab/ledger.dump"
 PGDATABASE=restored node --import tsx "$lab/check.mjs" restore
+# Fork the same restored database for each independent negative control.
+reject_drift() {
+  local db=$1 assignment=$2
+  createdb -T restored "$db"
+  PGDATABASE="$db" sql -c "UPDATE aef_evidence_ledger SET $assignment WHERE entry_id = 'id-0'"
+  PGDATABASE="$db" node --import tsx "$lab/check.mjs" reject-drift
+  [[ $(PGDATABASE="$db" sql -c 'SELECT count(*) FROM aef_evidence_ledger') == 12 ]]
+  echo "Verified rollback for $db"
+}
+reject_drift tenant_drift "tenant_id = 'other'"
+reject_drift request_drift "request_id = 'other'"
+reject_drift extra_field "entry_json = jsonb_set(entry_json, '{unexpected}', 'true')"
+reject_drift nested_field "entry_json = jsonb_set(entry_json, '{approvalDecision,unexpected}', 'true')"
+reject_drift missing_default "entry_json = entry_json - 'boostApplied'"
 # A deliberately corrupted restored copy must fail the actual chain verifier.
 PGDATABASE=restored sql -c "UPDATE aef_evidence_ledger SET previous_sha256 = repeat('0', 64) WHERE ledger_sequence = 2"
 if PGDATABASE=restored node --import tsx "$lab/check.mjs" check > "$lab/corruption.log" 2>&1; then
