@@ -54,7 +54,8 @@ appended to the runs dataset:
 ```
 SZLHOLDINGS/readiness-runs
   receipts/<agent>/<UTC-date>/<UTC-timestamp>-<envelope-sha256>.json
-  dr-dumps/<flagship>/<ts>.ndjson      (READINESS-DR backups)
+SZLHOLDINGS/readiness-dr-archives (private)
+  dr-dumps/<flagship>/<ts>.ndjson      (validated NDJSON only)
 ```
 
 The digest suffix is SHA-256 of the exact envelope bytes uploaded to the Hub.

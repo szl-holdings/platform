@@ -704,6 +704,7 @@ class FleetWorkflowContractTest(unittest.TestCase):
 
     def test_named_lanes_retain_the_public_receipt(self) -> None:
         retained = {
+            "readiness-dr",
             "readiness-security",
             "readiness-compliance",
             "readiness-reliability",
@@ -726,7 +727,10 @@ class FleetWorkflowContractTest(unittest.TestCase):
                 self.assertGreaterEqual(path_at, 0)
                 self.assertLess(path_at, executor)
                 self.assertLess(executor, upload)
-                self.assertIn("actions: write", text)
+                if agent == "readiness-dr":
+                    self.assertNotIn("actions: write", text)
+                else:
+                    self.assertIn("actions: write", text)
                 self.assertIn("if: always()", text)
                 self.assertIn("if-no-files-found: warn", text)
                 self.assertIn("retention-days: 14", text)

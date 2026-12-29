@@ -7,6 +7,7 @@ real Ed25519 signing and verification with fresh, in-memory synthetic keys.
 from __future__ import annotations
 
 import base64
+import hashlib
 import importlib.util
 import json
 import os
@@ -443,6 +444,29 @@ class ClaimRecheckTest(unittest.TestCase):
         self.assertEqual(finding["status"], "VERIFIED")
         self.assertEqual(finding["independent_rows"], 2)
         hub.assert_called_once_with(self.DUMP_PATH)
+
+    def test_private_dr_recheck_binds_bytes_and_has_no_public_fallback(self):
+        payload = self.dr()
+        upload = payload["flagships"][0]["upload"]
+        upload.update(storage=audit.dr_archive.STORAGE, verified=True, revision="a" * 40,
+                      sha256=hashlib.sha256(self.DUMP).hexdigest(), bytes=len(self.DUMP))
+        with patch.object(audit.dr_archive, "private_client") as client, \
+                patch.object(audit.dr_archive, "readback", return_value=self.DUMP) as read:
+            finding, _, _, public = self.run_audit("readiness-dr", payload)
+            self.assertEqual(finding["status"], "VERIFIED")
+            read.assert_called_once_with(client.return_value, self.DUMP_PATH, "a" * 40)
+            public.assert_not_called()
+            read.return_value = self.DUMP + b" "
+            self.assertEqual(self.run_audit("readiness-dr", payload)[0]["status"], "FLAGGED")
+            read.side_effect = OSError("sensitive details")
+            finding, _, _, public = self.run_audit("readiness-dr", payload)
+            self.assertEqual(finding["status"], "RESAMPLE-ERROR")
+            self.assertNotIn("sensitive details", json.dumps(finding))
+            public.assert_not_called()
+            upload["storage"] = "other"
+            finding, _, _, public = self.run_audit("readiness-dr", payload)
+            self.assertEqual(finding["status"], "UNVERIFIED")
+            public.assert_not_called()
 
     def test_dr_row_mismatch_or_unrestorable_dump_is_flagged(self) -> None:
         finding, _, _, _ = self.run_audit("readiness-dr", self.dr(rows=3), dataset=[self.DUMP])

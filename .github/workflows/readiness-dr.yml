@@ -1,6 +1,6 @@
 name: READINESS-DR
 
-# Backs up Unay LMDB stores and proves restore.
+# Validate and privately archive supplied NDJSON. Report missing coverage.
 # Doctrine v11 (LOCKED) 749/14/163. Additive readiness agent — read-only.
 # Author: Yachay <yachay@szlholdings.dev>
 
@@ -62,6 +62,7 @@ jobs:
 
       - name: Run READINESS-DR
         env:
+          READINESS_RECEIPT_PATH: ${{ github.workspace }}/readiness-receipt.json
           HF_TOKEN: ${{ secrets.HF_TOKEN }}
           KHIPU_SIGNING_KEY_B64: ${{ secrets.KHIPU_SIGNING_KEY_B64 }}
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -72,3 +73,12 @@ jobs:
           ROSIE_URL: ${{ vars.ROSIE_URL }}
           OTEL_COLLECTOR_URL: ${{ vars.OTEL_COLLECTOR_URL }}
         run: python platform/agents/readiness/readiness-dr/executor.py
+
+      - name: Retain readiness receipt
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: readiness-dr-receipt
+          path: readiness-receipt.json
+          if-no-files-found: warn
+          retention-days: 14
