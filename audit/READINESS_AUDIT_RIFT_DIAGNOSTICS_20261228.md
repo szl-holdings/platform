@@ -55,11 +55,11 @@ This is a scoped fleet check, not complete repository or fleet coverage.
 
 | Check | Exit | Observed result |
 |---|---:|---|
-| Baseline `python -B -m unittest discover -s platform/agents/readiness/_lib -p test_audit_rift.py -v` | 0 | 57 tests: 47 passed, 10 skipped. |
+| Baseline `python -B -m unittest discover -s platform/agents/readiness/_lib -p test_audit_rift.py -v` | 0 | 57 audit-rift test cases: 47 passed, 10 skipped. |
 | Final new diagnostic tests against unchanged executor, same command with `-k PublicDiagnosticTest` | 1 | 6 methods; 15 failing assertions/subcases reproduce the original failure. Valid receipt selection control passes. |
-| Candidate audit-rift command | 0 | 63 tests: 53 passed, 10 skipped. |
-| Baseline scoped `python -B -m unittest discover -s platform/agents/readiness/_lib -p 'test_*.py' -v` | 0 | 106 tests: 96 passed, 10 skipped. |
-| Candidate scoped discovery | 0 | 112 tests: 102 passed, 10 skipped. |
+| Candidate audit-rift command | 0 | 63 audit-rift test cases: 53 passed, 10 skipped. |
+| Baseline scoped `python -B -m unittest discover -s platform/agents/readiness/_lib -p 'test_*.py' -v` | 0 | 106 selected readiness test cases: 96 passed, 10 skipped. |
+| Candidate scoped discovery | 0 | 112 selected readiness test cases: 102 passed, 10 skipped. |
 | Baseline and candidate `pnpm typecheck` | 1 each | Engine guard: expected pnpm 10.26.1; available 11.25.0. Typechecking did not run. Node is v24.24.0. |
 
 Before the seven peer executor fixtures were fetched, scoped discovery in both
@@ -87,3 +87,16 @@ only synthetic canaries are added; no credentials, environment contents or
 private keys are recorded. Existing authority and publication gates remain
 unchanged. Route smoke and screenshot capture are not applicable to this
 Python diagnostic change.
+
+## Scoped result clarification for PR #1225
+
+Workcell: `READINESS-AUDIT-RIFT-DIAGNOSTICS-SCOPE-20261228`.
+The four aggregate result cells now identify the audit-rift or selected
+readiness suite explicitly. They preserve the original executed, passed and
+skipped counts, commands and source limits. These observations are local
+subsystem evidence, not repository-wide `platform_tests` measurements.
+The original unmerged candidate is retained at
+`bf0063e4a23d169299c8a172250d8fa173bd53c7`; no historical main-ledger entry is
+replaced. The truth scanner, allowlist, canonical metrics, signed-receipt gate
+and runtime implementation are unchanged. Full workspace qualification and
+authentic GREEN protected-base security evidence remain required.
