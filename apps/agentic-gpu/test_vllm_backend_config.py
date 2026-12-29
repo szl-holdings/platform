@@ -13,7 +13,9 @@ Proves the serving endpoints are configured, not hard-coded, and fail closed:
 Prints: ok:true checks:N
 """
 from __future__ import annotations
+import inspect
 import os
+import unittest
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -141,9 +143,20 @@ def test_daemon_probe_matches_the_selected_backend():
     ok("daemon probe is the selected backend's probe; fallback never reports live")
 
 
-if __name__ == "__main__":
+def _test_functions():
     for name, fn in sorted(globals().items()):
-        if name.startswith("test_") and callable(fn):
-            fn()
+        if (name.startswith("test_") and inspect.isfunction(fn)
+                and fn.__module__ == __name__):
+            yield fn
+
+
+def load_tests(loader, tests, pattern):
+    """Run the same standalone contracts under standard unittest discovery."""
+    tests.addTests(unittest.FunctionTestCase(fn) for fn in _test_functions())
+    return tests
+
+
+if __name__ == "__main__":
+    for fn in _test_functions():
+        fn()
     print(f"\nok:true checks:{checks}")
-    sys.exit(0)
