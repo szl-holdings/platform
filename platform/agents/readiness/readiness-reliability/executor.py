@@ -17,7 +17,12 @@ append a ledger entry or mutate durable/provider state. Missing credentials,
 unsigned responses, failed verification, and transport errors fail closed.
 When A11oy lacks a trusted operator token, the collector still samples
 healthz/metrics but records a RED signing hold with zero signing attempts;
-it does not send repeated unauthenticated signing POSTs.
+it does not send repeated unauthenticated signing POSTs. The amaru/rosie
+flagships are Hugging Face Protected Spaces whose gate concealment-404s
+unauthenticated probes before the origin, so their healthz/sign/verify/
+metrics probes authenticate at the HF layer with the org HF_TOKEN bearer;
+a missing, malformed, or origin-unbound token withholds the bearer and the
+probes fail closed exactly as they do today.
 
 Honest behaviour: if a flagship URL is not configured (no *_URL env), the
 flagship is reported as SKIPPED (not GREEN). No fabricated metrics.
@@ -46,6 +51,16 @@ MAX_RESPONSE_BYTES = 65_536
 _A11OY_AUTH_ORIGINS = {
     "https://a-11-oy.com",
     "https://szlholdings-a11oy.hf.space",
+}
+# Hugging Face Protected Spaces answer unauthenticated (and under-scoped)
+# probes with the platform's own fast 404 before the request reaches the
+# origin, so amaru/rosie can never turn GREEN anonymously. Their probes
+# authenticate at the HF layer with the org HF_TOKEN (the same secret and
+# workflow-env convention as the Hub publish path), bound per flagship to
+# its exact allowlisted HTTPS origin like the a11oy operator allowlist.
+_HF_SPACE_BEARER_ORIGINS = {
+    "amaru": "https://szlholdings-amaru.hf.space",
+    "rosie": "https://szlholdings-rosie.hf.space",
 }
 _PROBE_BODY = {
     "action": "readiness_reliability_probe",
@@ -161,9 +176,42 @@ def _trusted_a11oy_token(flagship: str, base: str) -> str | None:
     return token
 
 
-def _probe_sign_verify(base: str, token: str | None = None) -> dict[str, tuple[bool, float | None, bool]]:
+def _hf_space_bearer(flagship: str, base: str) -> str | None:
+    """Org bearer for Protected-Space flagships, bound to their exact origin.
+
+    Returns None for every other flagship, any non-allowlisted origin, and any
+    missing or malformed HF_TOKEN, so the probes stay anonymous and fail
+    closed rather than leaking the org credential.
+    """
+    if flagship not in _HF_SPACE_BEARER_ORIGINS:
+        return None
+    try:
+        parsed = urllib.parse.urlsplit(base)
+        port = parsed.port
+        origin = f"{parsed.scheme.lower()}://{(parsed.hostname or '').lower()}"
+    except ValueError:
+        return None
+    if parsed.scheme.lower() != "https" or parsed.username or parsed.password:
+        return None
+    if port not in (None, 443) or origin != _HF_SPACE_BEARER_ORIGINS[flagship]:
+        return None
+    token = os.environ.get("HF_TOKEN")
+    if not token or any(char.isspace() or ord(char) < 33 or ord(char) == 127 for char in token):
+        return None
+    return token
+
+
+def _probe_sign_verify(base: str, token: str | None = None,
+                       hf_bearer: str | None = None) -> dict[str, tuple[bool, float | None, bool]]:
     sign_headers = {"Accept": "application/json", "Content-Type": "application/json"}
+    verify_headers = {"Accept": "application/json", "Content-Type": "application/json"}
+    if hf_bearer:
+        # The Protected-Space gate sits in front of every route, including
+        # verify; the org bearer authenticates the Space, not the operation.
+        sign_headers["Authorization"] = f"Bearer {hf_bearer}"
+        verify_headers["Authorization"] = f"Bearer {hf_bearer}"
     if token:
+        # An origin operator credential always wins over the space bearer.
         sign_headers["Authorization"] = f"Bearer {token}"
     sign_ok, sign_ms, sign_raw = _request(
         f"{base}/khipu/sign", method="POST", body=PROBE_BYTES, headers=sign_headers
@@ -180,7 +228,7 @@ def _probe_sign_verify(base: str, token: str | None = None) -> dict[str, tuple[b
         f"{base}/khipu/verify",
         method="POST",
         body=verify_bytes,
-        headers={"Accept": "application/json", "Content-Type": "application/json"},
+        headers=verify_headers,
     )
     verified = verify_ok and (_json_object(verify_raw) or {}).get("verified") is True
     return {
@@ -214,9 +262,11 @@ def probe_flagship(base: str, flagship: str = "") -> dict:
     endpoints = ("healthz", "khipu_sign", "khipu_verify", "metrics")
     counts = {name: [0, 0, 0, []] for name in endpoints}  # ok, samples, attempts, latencies
     token = _trusted_a11oy_token(flagship, base)
+    hf_bearer = _hf_space_bearer(flagship, base)
+    space_headers = {"Authorization": f"Bearer {hf_bearer}"} if hf_bearer else None
     deadline = time.time() + WINDOW_SECONDS
     while time.time() < deadline:
-        health_ok, health_ms, _ = _request(f"{base}/healthz")
+        health_ok, health_ms, _ = _request(f"{base}/healthz", headers=space_headers)
         _record(counts, "healthz", health_ok, health_ms, True)
         # An authenticated A11oy signing operation cannot succeed without a
         # token bound to its exact allowlisted HTTPS origin. Keep recording
@@ -227,10 +277,10 @@ def probe_flagship(base: str, flagship: str = "") -> dict:
                 "khipu_verify": (False, None, False),
             }
         else:
-            signing = _probe_sign_verify(base, token)
+            signing = _probe_sign_verify(base, token, hf_bearer=hf_bearer)
         for name, sample in signing.items():
             _record(counts, name, *sample)
-        metrics_ok, metrics_ms, _ = _request(f"{base}/metrics")
+        metrics_ok, metrics_ms, _ = _request(f"{base}/metrics", headers=space_headers)
         _record(counts, "metrics", metrics_ok, metrics_ms, True)
         time.sleep(0.5)
     results: dict[str, dict] = {}
@@ -276,11 +326,19 @@ def main() -> int:
         operator_auth_unavailable = (
             fl["name"] == "a11oy" and _trusted_a11oy_token(fl["name"], base) is None
         )
+        hf_space_auth_unavailable = (
+            fl["name"] in _HF_SPACE_BEARER_ORIGINS and _hf_space_bearer(fl["name"], base) is None
+        )
         res = probe_flagship(base, flagship=fl["name"])
         observation = {"flagship": fl["name"], "verdict": verdict(res),
                        "endpoints": res}
         if operator_auth_unavailable:
             observation["reason"] = "OPERATOR_AUTH_UNAVAILABLE"
+        elif hf_space_auth_unavailable:
+            # The Protected-Space bearer is missing, malformed, or unbound to
+            # this origin: probes stay anonymous, the concealment-404s keep
+            # the verdict RED, and the receipt says why.
+            observation["reason"] = "HF_SPACE_AUTH_UNAVAILABLE"
         per_flagship.append(observation)
     payload = {
         "window_seconds": WINDOW_SECONDS,

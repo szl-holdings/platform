@@ -300,9 +300,70 @@ class EvidenceRetentionTests(unittest.TestCase):
                 self.assertEqual(report["issue_lifecycle"]["action"], action)
 
 
+class ProbeBearerTests(unittest.TestCase):
+    """The org HF_TOKEN bearer: attached when configured, absent otherwise."""
+
+    @staticmethod
+    def capture_response(requests):
+        def open_request(req, timeout):
+            requests.append(req)
+            response = MagicMock()
+            response.__enter__.return_value = response
+            response.status = 200
+            response.geturl.return_value = req.full_url
+            response.read.return_value = b'{"ok":true}'
+            return response
+        return open_request
+
+    def test_probe_sends_org_bearer_when_token_configured(self) -> None:
+        requests = []
+        with patch.dict(os.environ, {"HF_TOKEN": "hf-fixture-token"}, clear=True), \
+                patch.object(warm.urllib.request, "urlopen",
+                             side_effect=self.capture_response(requests)):
+            result = warm.probe_once(warm.ROSTER["amaru"], number=1, timeout=1)
+        self.assertEqual(result.http_status, 200)
+        self.assertEqual(requests[0].get_header("Authorization"), "Bearer hf-fixture-token")
+
+    def test_probe_omits_authorization_when_token_absent_or_blank(self) -> None:
+        for token in ("", "   "):
+            with self.subTest(token=repr(token)):
+                requests = []
+                with patch.dict(os.environ, {"HF_TOKEN": token}, clear=True), \
+                        patch.object(warm.urllib.request, "urlopen",
+                                     side_effect=self.capture_response(requests)):
+                    warm.probe_once(warm.ROSTER["rosie"], number=1, timeout=1)
+                self.assertIsNone(requests[0].get_header("Authorization"))
+
+    def test_authenticated_gate_404_is_still_real_unhealthy_evidence(self) -> None:
+        attempts = []
+        with patch.dict(os.environ, {"HF_TOKEN": "hf-fixture-token"}, clear=True):
+            for number in (1, 2, 3):
+                with patch.object(warm.urllib.request, "urlopen",
+                                  side_effect=warm.urllib.error.HTTPError(
+                                      warm.ROSTER["amaru"], 404, "Not Found", hdrs=None, fp=io.BytesIO(b"404 page"))):
+                    attempts.append(warm.probe_once(warm.ROSTER["amaru"], number=number, timeout=1))
+        self.assertEqual([attempt.http_status for attempt in attempts], [404, 404, 404])
+        self.assertEqual(warm.classify_attempts(attempts, confirmations=2), warm.UNHEALTHY)
+
+    def test_configured_bearer_never_reaches_the_report(self) -> None:
+        requests = []
+        with patch.dict(os.environ, {"HF_TOKEN": "hf-secret-fixture"}, clear=True), \
+                patch.object(warm.urllib.request, "urlopen",
+                             side_effect=self.capture_response(requests)), \
+                patch.object(warm.time, "sleep"):
+            report = warm.run_probe("amaru", url=warm.ROSTER["amaru"], attempts_count=3,
+                                    confirmations=2, timeout=1, interval=0)
+        self.assertEqual(report["state"], warm.HEALTHY)
+        self.assertEqual(len(requests), 3)
+        self.assertTrue(all(req.get_header("Authorization") == "Bearer hf-secret-fixture"
+                            for req in requests))
+        self.assertNotIn("hf-secret-fixture", json.dumps(report))
+
+
 class ReportBoundaryTests(unittest.TestCase):
-    def test_roster_is_exact_canonical_nine_and_uses_health_routes(self) -> None:
-        expected = {"a11oy", "killinchu", "terra", "sentra", "counsel", "finance", "vessels", "lyte", "david-leads"}
+    def test_roster_is_exact_canonical_eleven_and_uses_health_routes(self) -> None:
+        expected = {"a11oy", "amaru", "killinchu", "terra", "sentra", "counsel", "finance",
+                    "vessels", "lyte", "david-leads", "rosie"}
         self.assertEqual(set(warm.ROSTER), expected)
         for retired in {"anatomy", "immune", "szl-real-estate", "szl-atelier", "yarqa", "hatun-mcp"}:
             self.assertNotIn(retired, warm.ROSTER)
@@ -363,6 +424,14 @@ class ReportBoundaryTests(unittest.TestCase):
         self.assertNotIn("szlholdings-vessels.hf.space", workflow)
         for retired in ("anatomy", "immune", "szl-real-estate", "szl-atelier", "yarqa", "hatun-mcp"):
             self.assertNotIn(f"szlholdings-{retired}.hf.space", workflow)
+        # Both matrices (read-only pull-request probe and protected warm) cover
+        # every roster organ, including the Protected amaru/rosie Spaces.
+        for organ in ("amaru", "rosie"):
+            self.assertEqual(workflow.count(f"organ: {organ}"), 2)
+        # The org bearer is wired exactly once, into the protected warm job
+        # only: pull_request-triggered probe runs stay anonymous so the org
+        # secret is never exposed to a proposed controller's process tree.
+        self.assertEqual(workflow.count("HF_TOKEN: ${{ secrets.HF_TOKEN }}"), 1)
 
 
 if __name__ == "__main__":

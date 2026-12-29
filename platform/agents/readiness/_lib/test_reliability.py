@@ -123,6 +123,38 @@ class RequestContractTest(unittest.TestCase):
                 self.assertEqual(result["khipu_verify"], (False, None, False))
                 self.assertNotIn("secret", repr(result))
 
+    def test_hf_space_bearer_authenticates_both_sign_and_verify_posts(self) -> None:
+        requests = []
+
+        def open_request(req, timeout):
+            requests.append(req)
+            if req.full_url.endswith("/khipu/sign"):
+                return FakeResponse({"envelope": ENVELOPE})
+            return FakeResponse({"verified": True})
+
+        with patch.object(reliability._OPENER, "open", side_effect=open_request):
+            result = reliability._probe_sign_verify(
+                "https://example.test", None, hf_bearer="hf-fixture-token")
+        self.assertTrue(result["khipu_sign"][0])
+        self.assertTrue(result["khipu_verify"][0])
+        self.assertEqual([req.get_header("Authorization") for req in requests],
+                         ["Bearer hf-fixture-token", "Bearer hf-fixture-token"])
+
+    def test_operator_token_wins_over_hf_space_bearer_on_sign_only(self) -> None:
+        requests = []
+
+        def open_request(req, timeout):
+            requests.append(req)
+            if req.full_url.endswith("/khipu/sign"):
+                return FakeResponse({"envelope": ENVELOPE})
+            return FakeResponse({"verified": True})
+
+        with patch.object(reliability._OPENER, "open", side_effect=open_request):
+            reliability._probe_sign_verify(
+                "https://example.test", "op-fixture-token", hf_bearer="hf-fixture-token")
+        self.assertEqual(requests[0].get_header("Authorization"), "Bearer op-fixture-token")
+        self.assertEqual(requests[1].get_header("Authorization"), "Bearer hf-fixture-token")
+
     def test_network_error_is_a_bounded_failure(self) -> None:
         with patch.object(reliability._OPENER, "open", side_effect=OSError("private detail")):
             ok, latency, raw = reliability._request("https://example.test/healthz")
@@ -155,6 +187,118 @@ class CredentialScopeTest(unittest.TestCase):
             with self.subTest(token=token), \
                     patch.dict(os.environ, {"READINESS_OPERATOR_TOKEN": token}, clear=True):
                 self.assertIsNone(reliability._trusted_a11oy_token("a11oy", "https://a-11-oy.com"))
+
+
+class HfSpaceBearerTests(unittest.TestCase):
+    """The amaru/rosie Protected-Space bearer: bound, validated, fail-closed."""
+
+    def test_bearer_is_available_only_for_allowlisted_protected_origins(self) -> None:
+        with patch.dict(os.environ, {"HF_TOKEN": "hf-fixture-token"}, clear=True):
+            self.assertEqual(
+                reliability._hf_space_bearer("amaru", "https://szlholdings-amaru.hf.space"),
+                "hf-fixture-token")
+            self.assertEqual(
+                reliability._hf_space_bearer("rosie", "https://szlholdings-rosie.hf.space/path"),
+                "hf-fixture-token")
+            for name, base in (
+                ("amaru", "https://szlholdings-rosie.hf.space"),
+                ("rosie", "https://szlholdings-amaru.hf.space"),
+                ("sentra", "https://szlholdings-amaru.hf.space"),
+                ("a11oy", "https://szlholdings-amaru.hf.space"),
+                ("amaru", "https://evil.test"),
+                ("amaru", "http://szlholdings-amaru.hf.space"),
+                ("amaru", "https://user@szlholdings-amaru.hf.space"),
+                ("amaru", "https://szlholdings-amaru.hf.space:444"),
+            ):
+                with self.subTest(name=name, base=base):
+                    self.assertIsNone(reliability._hf_space_bearer(name, base))
+
+    def test_malformed_hf_token_is_not_used(self) -> None:
+        for token in ("", "with space", "line\nbreak", "\x7f"):
+            with self.subTest(token=token), \
+                    patch.dict(os.environ, {"HF_TOKEN": token}, clear=True):
+                self.assertIsNone(
+                    reliability._hf_space_bearer("amaru", "https://szlholdings-amaru.hf.space"))
+
+    def test_amaru_probe_authenticates_all_four_endpoints_with_the_bearer(self) -> None:
+        requests = []
+
+        def open_request(req, timeout):
+            requests.append(req)
+            if req.full_url.endswith("/khipu/sign"):
+                return FakeResponse({"envelope": ENVELOPE})
+            if req.full_url.endswith("/khipu/verify"):
+                return FakeResponse({"verified": True})
+            return FakeResponse({"ok": True})
+
+        with patch.dict(os.environ, {"HF_TOKEN": "hf-secret-fixture"}, clear=True), \
+                patch.object(reliability, "WINDOW_SECONDS", 1), \
+                patch.object(reliability.time, "time", side_effect=[0.0, 0.0, 2.0]), \
+                patch.object(reliability.time, "sleep"), \
+                patch.object(reliability._OPENER, "open", side_effect=open_request):
+            result = reliability.probe_flagship(
+                "https://szlholdings-amaru.hf.space", flagship="amaru")
+        self.assertEqual([req.get_method() for req in requests], ["GET", "POST", "POST", "GET"])
+        self.assertEqual([req.get_header("Authorization") for req in requests],
+                         ["Bearer hf-secret-fixture"] * 4)
+        for name in ("healthz", "khipu_sign", "khipu_verify", "metrics"):
+            self.assertEqual(result[name]["success_rate"], 1.0)
+        self.assertEqual(reliability.verdict(result), "GREEN")
+        self.assertNotIn("hf-secret-fixture", json.dumps(result))
+
+    def test_amaru_without_bearer_fails_closed_on_gate_404s(self) -> None:
+        with patch.dict(os.environ, {}, clear=True), \
+                patch.object(reliability, "WINDOW_SECONDS", 1), \
+                patch.object(reliability.time, "time", side_effect=[0.0, 0.0, 2.0]), \
+                patch.object(reliability.time, "sleep"), \
+                patch.object(reliability._OPENER, "open",
+                             return_value=FakeResponse({"error": "not found"}, status=404)):
+            result = reliability.probe_flagship(
+                "https://szlholdings-amaru.hf.space", flagship="amaru")
+        for name in ("healthz", "khipu_sign", "khipu_verify", "metrics"):
+            self.assertEqual(result[name]["success_rate"], 0.0)
+        self.assertEqual(reliability.verdict(result), "RED")
+
+    def test_missing_bearer_is_passed_as_none_and_not_suppressed(self) -> None:
+        signed = {"khipu_sign": (False, 30.0, True), "khipu_verify": (False, None, False)}
+        with patch.dict(os.environ, {}, clear=True), \
+                patch.object(reliability, "WINDOW_SECONDS", 1), \
+                patch.object(reliability.time, "time", side_effect=[0.0, 0.0, 2.0]), \
+                patch.object(reliability.time, "sleep"), \
+                patch.object(reliability, "_request",
+                             side_effect=[(False, 10.0, None), (False, 20.0, None)]) as reqs, \
+                patch.object(reliability, "_probe_sign_verify", return_value=signed) as signer:
+            reliability.probe_flagship("https://szlholdings-amaru.hf.space", flagship="amaru")
+        signer.assert_called_once_with("https://szlholdings-amaru.hf.space", None, hf_bearer=None)
+        self.assertEqual(reqs.call_count, 2)
+
+    def test_published_receipt_reasons_hf_space_auth_when_bearer_unavailable(self) -> None:
+        all_red = {
+            "healthz": {"success_rate": 0.0, "p99_ms": None},
+            "khipu_sign": {"success_rate": 0.0, "p99_ms": None},
+            "khipu_verify": {"success_rate": 0.0, "p99_ms": None},
+            "metrics": {"success_rate": 0.0, "p99_ms": None},
+        }
+        for env, origin, reason in (
+            ({}, "https://szlholdings-amaru.hf.space", "HF_SPACE_AUTH_UNAVAILABLE"),
+            ({"HF_TOKEN": "hf-fixture-token"}, "https://evil-proxy.test",
+             "HF_SPACE_AUTH_UNAVAILABLE"),
+            ({"HF_TOKEN": "hf-fixture-token"}, "https://szlholdings-amaru.hf.space", None),
+        ):
+            with self.subTest(reason=reason, origin=origin), \
+                    patch.dict(os.environ, env, clear=True), \
+                    patch.object(reliability.khipu, "FLAGSHIPS",
+                                 [{"name": "amaru", "url_env": "AMARU_URL"}]), \
+                    patch.object(reliability.khipu, "flagship_url", return_value=origin), \
+                    patch.object(reliability, "probe_flagship", return_value=all_red), \
+                    patch.object(reliability.khipu, "emit") as emitted:
+                self.assertEqual(reliability.main(), 0)
+            row = emitted.call_args.args[1]["flagships"][0]
+            self.assertEqual(row["verdict"], "RED")
+            if reason is None:
+                self.assertNotIn("reason", row)
+            else:
+                self.assertEqual(row["reason"], reason)
 
 
 class SamplingTest(unittest.TestCase):
@@ -242,7 +386,8 @@ class MissingOperatorAuthorizationTests(unittest.TestCase):
     def test_valid_allowed_a11oy_operator_still_signs_and_verifies(self) -> None:
         result, _, signer = self.one_iteration(
             "a11oy", "https://szlholdings-a11oy.hf.space", "fixture-token")
-        signer.assert_called_once_with("https://szlholdings-a11oy.hf.space", "fixture-token")
+        signer.assert_called_once_with("https://szlholdings-a11oy.hf.space", "fixture-token",
+                                        hf_bearer=None)
         self.assertEqual(result["khipu_sign"]["attempts"], 1)
         self.assertEqual(result["khipu_verify"]["attempts"], 1)
         self.assertNotIn("state", result["khipu_sign"])
@@ -251,7 +396,8 @@ class MissingOperatorAuthorizationTests(unittest.TestCase):
     def test_other_flagship_still_probes_signing_without_operator_token(self) -> None:
         result, _, signer = self.one_iteration(
             "sentra", "https://szlholdings-sentra.hf.space")
-        signer.assert_called_once_with("https://szlholdings-sentra.hf.space", None)
+        signer.assert_called_once_with("https://szlholdings-sentra.hf.space", None,
+                                        hf_bearer=None)
         self.assertEqual(result["khipu_sign"]["attempts"], 1)
         self.assertEqual(result["khipu_verify"]["attempts"], 1)
         self.assertNotIn("state", result["khipu_sign"])

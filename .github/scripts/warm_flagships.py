@@ -5,6 +5,11 @@ HEALTHY requires repeated HTTP 200 evidence and a final 200. UNHEALTHY requires
 repeated real non-200 HTTP responses with no 200. DNS/TLS/timeout/connection
 failures remain UNKNOWN. Pull-request runs are read-only; protected runs may
 reconcile only the matching GitHub availability incident.
+
+Protected Spaces answer unauthenticated probes with Hugging Face's own fast
+404, so probes send the org HF_TOKEN as an Authorization Bearer when it is
+configured in the environment. A missing token leaves the probe anonymous and
+fail-closed exactly as before; no non-200 response is ever suppressed.
 """
 from __future__ import annotations
 
@@ -33,6 +38,9 @@ ISSUE_MAX_PAGES = 10
 # Canonical monitored product and capability identities. Vessels is no longer a
 # standalone Space: its compatibility health contract is served by Killinchu.
 # The roster records product-plane health without recreating retired origins.
+# amaru and rosie are the Protected khipu capability Spaces: Hugging Face
+# concealment-404s their unauthenticated probes, so their health evidence is
+# only meaningful with the org HF_TOKEN bearer attached by probe_once.
 ROSTER: dict[str, str] = {
     "a11oy": "https://szlholdings-a11oy.hf.space/healthz",
     "killinchu": "https://szlholdings-killinchu.hf.space/healthz",
@@ -43,6 +51,8 @@ ROSTER: dict[str, str] = {
     "vessels": "https://szlholdings-killinchu.hf.space/api/vessels/healthz",
     "lyte": "https://szlholdings-lyte.hf.space/healthz",
     "david-leads": "https://szlholdings-david-leads.hf.space/healthz",
+    "amaru": "https://szlholdings-amaru.hf.space/healthz",
+    "rosie": "https://szlholdings-rosie.hf.space/healthz",
 }
 
 
@@ -76,10 +86,18 @@ def _safe_text(value: object, *, limit: int = 400) -> str:
 
 def probe_once(url: str, *, number: int, timeout: float) -> Attempt:
     started = time.monotonic()
+    headers = {"Accept": "application/json,text/plain,*/*", "User-Agent": USER_AGENT}
+    org_token = os.environ.get("HF_TOKEN", "").strip()
+    if org_token:
+        # Protected Spaces concealment-404 unauthenticated probes before the
+        # origin; the org bearer lets the probe through the gate. Non-200
+        # responses remain real UNHEALTHY evidence - nothing is suppressed,
+        # and the token value is never written to the report or logs.
+        headers["Authorization"] = f"Bearer {org_token}"
     request = urllib.request.Request(
         url,
         method="GET",
-        headers={"Accept": "application/json,text/plain,*/*", "User-Agent": USER_AGENT},
+        headers=headers,
     )
     try:
         with urllib.request.urlopen(request, timeout=timeout) as response:
