@@ -1,6 +1,6 @@
 # AEF Evidence Ledger
 
-## Current status: production candidate on PR #1138
+## Production candidate
 
 The Postgres-backed `@workspace/aef-evidence-ledger` implementation is the
 production candidate. It uses an append-only table, transaction-scoped advisory
@@ -16,12 +16,11 @@ retention deadline is live. Capacity exhaustion returns a retryable HTTP 429
 after the archive checkpoint is consumed, which keeps ordinary tenant traffic
 from turning a ledger quota into an unhandled server error.
 
-The migration grants only SELECT and INSERT to the role supplied through the
-`aef.evidence_runtime_role` session setting. If the setting is absent, it grants
-the role that applies the migration. The runtime role cannot update, delete, or
-truncate ledger rows. Migration `0004_aef_evidence_ledger_archive.sql` adds an
-operator-owned archive manifest with independent bundle digests and retention
-deadlines. Readiness requires both the ledger and archive manifest tables.
+Use the [ledger bootstrap](../../packages/db-migrations/aef-ledger.psql)
+with the [deployment checks](../../apps/alloy-embedding-api/RUNBOOK.md#production-evidence-ledger).
+The runtime requires SELECT and INSERT on the ledger and SELECT on the
+archive. A transaction advisory lock serializes cooperating appends.
+Both tables must exist for the startup probe.
 
 ## What exists today
 
@@ -31,14 +30,10 @@ tenant, profile, source/chunk, scores, policy outcome, model/runtime identity,
 and timestamps when those fields are available. The records are useful for
 contract tests and local inspection only.
 
-Current release holds include:
-
-- the PR is open and unmerged;
-- the forward-only archive manifest migration still needs to be applied to the production Neon branch;
-- the live Neon connector needs reauthentication for a fresh post-ledger snapshot;
-- ledger growth is bounded by total and per-tenant budgets and must be archived before a higher budget is approved or replenished;
-- settlement and production payment receipts remain disabled;
-- a fresh post-ledger restore readback is pending the Neon connector session.
+Before promotion, bind the AEF deployment to its approved database and roles,
+apply the migration, verify the live probe and test a post-ledger backup
+restore. Keep independently witnessed archive checkpoints for capacity
+changes. Payment settlement requires separate provider evidence.
 
 ## Production acceptance contract
 

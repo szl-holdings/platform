@@ -117,8 +117,10 @@ export class PostgresLedgerStore implements LedgerStore {
     try {
       await client.query('BEGIN');
       await client.query('SELECT pg_advisory_xact_lock(hashtext($1))', [CHAIN_LOCK_KEY]);
+      // The transaction advisory lock above serializes writers, including an empty ledger.
+      // A row lock would also require UPDATE, which the append-only runtime must lack.
       const previous = await client.query(
-        'SELECT entry_sha256 FROM aef_evidence_ledger ORDER BY ledger_sequence DESC LIMIT 1 FOR UPDATE',
+        'SELECT entry_sha256 FROM aef_evidence_ledger ORDER BY ledger_sequence DESC LIMIT 1',
       );
       const previousDigest = previous.rows[0]?.entry_sha256
         ? String(previous.rows[0].entry_sha256)

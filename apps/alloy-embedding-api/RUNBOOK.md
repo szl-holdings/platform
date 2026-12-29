@@ -65,22 +65,44 @@ The schema lives at `packages/db-migrations/sql/0001_aef_pgvector.sql`
 index, and the FTS gin index). Apply it directly:
 
 ```bash
-psql "$DATABASE_URL" -f packages/db-migrations/sql/0001_aef_pgvector.sql
-
-# Production evidence ledger migration. Apply this before starting the API
-# with a production runtime marker.
-# Set this to the exact role used by the API DATABASE_URL. If migrations and
-# runtime use the same URL, leave it unset and the current database role is used.
-if [ -n "${AEF_EVIDENCE_RUNTIME_ROLE:-}" ]; then
-  psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -v runtime_role="$AEF_EVIDENCE_RUNTIME_ROLE" -c "SET aef.evidence_runtime_role = :'runtime_role';" -f packages/db-migrations/sql/0002_aef_evidence_ledger.sql
-  psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -v runtime_role="$AEF_EVIDENCE_RUNTIME_ROLE" -c "SET aef.evidence_runtime_role = :'runtime_role';" -f packages/db-migrations/sql/0003_aef_evidence_runtime_role.sql
-  psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -v runtime_role="$AEF_EVIDENCE_RUNTIME_ROLE" -c "SET aef.evidence_runtime_role = :'runtime_role';" -f packages/db-migrations/sql/0004_aef_evidence_ledger_archive.sql
-else
-  psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f packages/db-migrations/sql/0002_aef_evidence_ledger.sql
-  psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f packages/db-migrations/sql/0003_aef_evidence_runtime_role.sql
-  psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f packages/db-migrations/sql/0004_aef_evidence_ledger_archive.sql
-fi
+# Development pgvector setup only
+psql -X -v ON_ERROR_STOP=1 "$DATABASE_URL" -f packages/db-migrations/sql/0001_aef_pgvector.sql
 ```
+
+### Production evidence ledger
+
+Use an independently approved project and branch from the AEF deployment
+record. Confirm that the runtime and migration connections resolve to the
+same database on that branch. Verify the direct endpoint in the provider
+inventory. A Platform backup target by itself cannot establish the AEF
+binding. Stop if any of these identities are unavailable or disagree.
+
+Use the approved migration service through libpq with TLS hostname
+verification and managed credentials. Supply the expected direct host,
+database and migration owner from the deployment record. The runtime role
+must be an existing separate login. Run from the repository root.
+
+```bash
+PGSERVICE="${AEF_MIGRATION_SERVICE:?}" PGSSLMODE=verify-full psql -X \
+  -v expected_host="${AEF_EXPECTED_HOST:?}" \
+  -v expected_database="${AEF_EXPECTED_DATABASE:?}" \
+  -v expected_owner="${AEF_MIGRATION_OWNER:?}" \
+  -v runtime_role="${AEF_EVIDENCE_RUNTIME_ROLE:?}" \
+  -f packages/db-migrations/aef-ledger.psql
+```
+
+The script checks the supplied host, database and roles before DDL. It
+cannot discover the deployment's intended project or branch. It uses one
+transaction and creates the archive before aligning grants on legacy ledgers.
+The final checks reject destructive ledger privileges and archive writes.
+Verify the deployed probe, append and replay a designated test request,
+then restore a post-migration backup in isolation and verify its chain.
+
+For a disposable regression on Linux, install the workspace dependencies and
+PostgreSQL server/client tools. Run `bash packages/db-migrations/test-aef-ledger.sh`
+as a non-root user. The script uses a new private Unix socket without TCP,
+retains its synthetic cluster and dump under the printed temporary path and
+stops the server on exit.
 
 Before raising either ledger budget, export the bounded sequence range for the
 tenant, independently hash the archive bundle, verify its first and last entry
