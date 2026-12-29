@@ -297,3 +297,73 @@ test('child admission uses wall time even when transaction time predates expiry'
     await Promise.all(queue.activeJobs.values());
   }
 });
+
+for (const operation of ['heartbeat', 'timer', 'completed', 'retry', 'dead_letter']) {
+  test(operation + ' cannot use a lease that expires while waiting for the job lock', async (t) => {
+    const { client, schema } = await fixture(t);
+    const queue = attach(client, schema);
+    const hold = Promise.withResolvers();
+    let context;
+    queue.register('wait', async (_job, ctx) => {
+      context = ctx;
+      await hold.promise;
+      if (operation === 'retry' || operation === 'dead_letter') throw new Error('fixture failure');
+    });
+    await client.query("INSERT INTO durable_jobs (job_id, type, max_retries) VALUES ('lease', 'wait', $1)",
+      [operation === 'dead_letter' ? 0 : 1]);
+    await queue.pollQueue('default');
+    queue.isShuttingDown = true;
+    const [execution] = queue.activeJobs.values();
+    assert.ok(context);
+    // A caught SQL failure must not masquerade as a zero-row rejection.
+    const query = queue.pool.query;
+    const counts = [];
+    queue.pool.query = async (sql, params) => {
+      const result = await query(sql, params);
+      counts.push(result.rowCount);
+      return result;
+    };
+    const blocker = new Client({ connectionString, connectionTimeoutMillis: 5000 });
+    let renewal;
+    try {
+      await blocker.connect();
+      await blocker.query('SET search_path TO ' + schema);
+      const { rows: [{ pid }] } = await client.query('SELECT pg_backend_pid() AS pid');
+      await client.query(`UPDATE durable_jobs SET last_heartbeat_at = NULL,
+        lease_expires_at = clock_timestamp() + INTERVAL '1 second'`);
+      await blocker.query('BEGIN');
+      await blocker.query('SELECT job_id FROM durable_jobs FOR UPDATE');
+      if (operation === 'heartbeat') renewal = assert.rejects(context.heartbeat(), /Durable job lease lost/);
+      else if (operation === 'timer') renewal = queue.updateHeartbeats();
+      else hold.resolve();
+
+      // Observe a real wait while the lease is live. No competing row update
+      // should force PostgreSQL to re-evaluate an early predicate for us.
+      for (;;) {
+        const { rows: [row] } = await blocker.query(`SELECT
+          pg_backend_pid() = ANY(pg_blocking_pids($1)) AS waiting,
+          lease_expires_at > clock_timestamp() AS live FROM durable_jobs`, [pid]);
+        assert.ok(row.live, 'worker must block before expiry');
+        if (row.waiting) break;
+        await delay(5);
+      }
+      await blocker.query("SELECT pg_sleep_until(lease_expires_at + INTERVAL '10 milliseconds') FROM durable_jobs");
+    } finally {
+      await blocker.end(); // release the lock even when an assertion fails
+      try {
+        await renewal;
+      } finally {
+        hold.resolve();
+        await execution;
+      }
+    }
+    assert.equal(counts[0], 0);
+    const { rows } = await client.query(`SELECT job.status, run.status AS run_status,
+      job.last_heartbeat_at, job.lease_expires_at <= clock_timestamp() AS expired,
+      (SELECT count(*)::int FROM job_outbox) AS events,
+      (SELECT count(*)::int FROM dead_letter_queue) AS letters
+      FROM durable_jobs job JOIN job_runs run USING (job_id)`);
+    assert.deepEqual(rows, [{ status: 'running', run_status: 'running', last_heartbeat_at: null,
+      expired: true, events: 0, letters: 0 }]);
+  });
+}
