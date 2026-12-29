@@ -90,6 +90,9 @@ function AuthenticatedAccount({ children }: Props) {
         if (controller.signal.aborted) return;
         window.clearTimeout(timer);
         if (result.state === 'failed') {
+          // An initial denial must retire checkout state just like a rejected read.
+          // Wait for an explicit retry or account change before another exchange.
+          if (result.status === 401 || result.status === 403) return retire(result.status);
           if (result.status === 429) {
             retryAt = performance.now() + (result.retryAfter ?? 60) * 1000;
             return showBackoff();
