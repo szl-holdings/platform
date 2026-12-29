@@ -9,7 +9,7 @@ import { exchangeBillingSession } from './platform-billing-session';
 
 type Props = { children: React.ReactNode };
 type View = { state: 'pending' }
-  | { state: 'failed'; message: string }
+  | { state: 'failed'; message: string; waitSeconds?: number }
   | { state: 'ready'; session: BillingHostSession };
 
 // Host account selectors can request a new exchange. Never trust an event payload.
@@ -40,6 +40,7 @@ function AuthenticatedAccount({ children }: Props) {
     let active: AbortController | undefined;
     let timer: number | undefined;
     let revoked = false;
+    let retryAt: number | undefined;
     let suspended = document.hidden;
     const clear = () => {
       active?.abort();
@@ -49,7 +50,24 @@ function AuthenticatedAccount({ children }: Props) {
       clear();
       setView({ state: 'failed', message });
     };
+    // Foregrounding a rate-limited tab may refresh the message, never the session.
+    const showBackoff = () => {
+      if (retryAt === undefined) return;
+      clear();
+      const remaining = retryAt - performance.now();
+      if (remaining <= 0) {
+        return setView({ state: 'failed', message: 'You can retry your billing session now.' });
+      }
+      const seconds = Math.ceil(remaining / 1000);
+      setView({
+        state: 'failed',
+        message: 'Too many billing requests. Please wait before retrying.',
+        waitSeconds: seconds,
+      });
+      timer = window.setTimeout(showBackoff, Math.max(1, remaining - (seconds - 1) * 1000));
+    };
     const retire = (status: 401 | 403) => {
+      retryAt = undefined;
       revoked = true;
       fail(readError(status));
       discardCheckout();
@@ -63,6 +81,7 @@ function AuthenticatedAccount({ children }: Props) {
     const exchange = () => {
       if (revoked || document.hidden) return;
       suspended = false;
+      if (retryAt !== undefined) return showBackoff();
       suspend();
       const controller = new AbortController();
       active = controller;
@@ -70,7 +89,13 @@ function AuthenticatedAccount({ children }: Props) {
       void exchangeBillingSession(controller.signal, readCsrfTokenFromCookie).then(result => {
         if (controller.signal.aborted) return;
         window.clearTimeout(timer);
-        if (result.state === 'failed') return fail(readError(result.status));
+        if (result.state === 'failed') {
+          if (result.status === 429) {
+            retryAt = performance.now() + (result.retryAfter ?? 60) * 1000;
+            return showBackoff();
+          }
+          return fail(readError(result.status));
+        }
         const expire = () => fail('This billing session has expired.');
         const remaining = result.expiresAtMs - Date.now();
         if (remaining <= 0) return expire();
@@ -107,7 +132,12 @@ function AuthenticatedAccount({ children }: Props) {
       // Either event can arrive first on a back/forward cache restore.
       if (event.persisted && suspended) exchange();
     };
-    retry.current = change;
+    const manualRetry = () => {
+      if (retryAt !== undefined && performance.now() < retryAt) return;
+      retryAt = undefined;
+      change();
+    };
+    retry.current = manualRetry;
     const unsubscribe = onAuthCleared(revoke);
     window.addEventListener(SESSION_REVOCATION_EVENT, revoke);
     window.addEventListener(BILLING_ACCOUNT_CHANGED, change);
@@ -116,7 +146,7 @@ function AuthenticatedAccount({ children }: Props) {
     window.addEventListener('pageshow', restore);
     document.addEventListener('visibilitychange', visibility);
     // Defer the initial exchange past StrictMode's setup/cleanup replay.
-    queueMicrotask(() => { if (retry.current === change && !active) exchange(); });
+    queueMicrotask(() => { if (retry.current === manualRetry && !active) exchange(); });
     return () => {
       retry.current = null;
       clear();
@@ -139,7 +169,17 @@ function AuthenticatedAccount({ children }: Props) {
   return (
     <div className="space-y-3">
       <p role="status">{view.message}</p>
-      <button type="button" className="min-h-11 rounded-md border px-4" onClick={() => retry.current?.()}>
+      {view.waitSeconds !== undefined && (
+        <p role="timer" aria-live="off" className="text-sm tabular-nums">
+          {view.waitSeconds} {view.waitSeconds === 1 ? 'second' : 'seconds'} remaining
+        </p>
+      )}
+      <button
+        type="button"
+        disabled={view.waitSeconds !== undefined}
+        className="min-h-11 rounded-md border px-4 disabled:opacity-60"
+        onClick={() => retry.current?.()}
+      >
         Retry billing session
       </button>
     </div>

@@ -51,5 +51,5 @@ const bundle=esbuild.buildSync({stdin:{contents:src,resolveDir:process.cwd(),loa
  console.log('width',width,'sessions',sessions,'reads',reads,'errors',errors.length);
  await context.close();
  }
- }finally{await browser.close()}
+ }finally{await browser.close();}
 })().catch(e=>{console.error(e.message.slice(0,400));process.exitCode=1});

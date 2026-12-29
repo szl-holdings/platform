@@ -1,7 +1,7 @@
 import type { BillingHostSession } from './billing-readback';
 
 export type BillingExchange =
-  | { state: 'failed'; status?: number }
+  | { state: 'failed'; status?: number; retryAfter?: number }
   | { state: 'ready'; session: BillingHostSession; expiresAtMs: number };
 
 const failed = (status?: number): BillingExchange => ({ state: 'failed', status });
@@ -30,7 +30,14 @@ export async function exchangeBillingSession(
       ...options, method: 'POST',
       headers: { accept: 'application/json', 'x-szl-billing-read': '1', 'x-csrf-token': csrf },
     });
-    if (response.status !== 200 || signal.aborted) return failed(response.status);
+    if (signal.aborted) return failed();
+    if (response.status === 429) {
+      const seconds = response.headers.get('retry-after') ?? '';
+      if (/^(?:[1-9]|[1-5][0-9]|60)$/.test(seconds)) {
+        return { state: 'failed', status: 429, retryAfter: Number(seconds) };
+      }
+    }
+    if (response.status !== 200) return failed(response.status);
     if (response.redirected ||
         !/^application\/json(?:\s*;|$)/i.test(response.headers.get('content-type') ?? '') ||
         !response.headers.get('cache-control')?.split(',').some(d => d.trim().toLowerCase() === 'no-store')) {
