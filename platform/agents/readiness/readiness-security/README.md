@@ -86,9 +86,15 @@ repositories are marked `NOT_ATTEMPTED_RATE_LIMIT` without more GitHub calls.
 
 ## One follow-up observation during collection
 
-At the end of a complete inventory, revisit up to six AMBER rows whose
-only reasons are `RUN_IN_PROGRESS` or `RUN_LIST_CHANGED`. Never retry
-a failed control, an absent run, a malformed page, an invalid timestamp or
+At the end of a complete inventory, revisit up to six AMBER rows. Eligible
+rows have only `RUN_IN_PROGRESS` or `RUN_LIST_CHANGED` reasons. One other
+case is a complete workflow discovery and run listing where **every** required
+control has a file and reports `NO_CURRENT_HEAD_RUN`. GitHub can list
+the commit before it lists its first runs. This case requires the same
+workflow files and a complete set of successful runs with positive IDs
+at the unchanged head on the second read. A partial set stays on hold.
+
+Never retry a failed control, a malformed page, an invalid timestamp or
 an unavailable inventory. No follow-up starts after a rate limit, 60 seconds
 of follow-up work or minute 23 of collection. An in-flight provider call can
 still run up to its own timeout. There is no sleep or second publication.

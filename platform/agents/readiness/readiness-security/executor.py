@@ -633,6 +633,19 @@ def repo_verdict(head: dict, wf: dict, sec: dict, cs: dict) -> tuple[str, list[s
     return ("RED" if red else "AMBER" if missing else "GREEN"), missing
 
 
+def _awaiting_first_runs(wf: dict) -> bool:
+    """All controls were discovered, but none yet has a run at this head."""
+    if wf.get("listing_status") != "OBSERVED" or wf.get("runs_status") != "OBSERVED":
+        return False
+    for name in REQUIRED_WORKFLOWS:
+        control = wf.get("controls", {}).get(name, {})
+        if (wf.get("present", {}).get(name) is not True
+                or control.get("status") != "NO_CURRENT_HEAD_RUN"
+                or not control.get("workflow_files") or "run_id" in control):
+            return False
+    return True
+
+
 def _recheck_unsettled(report: list[dict], deadline: float) -> None:
     """One bounded second observation, never a retry of failed controls."""
     eligible = {f"workflow:{name}:{state}" for name in REQUIRED_WORKFLOWS
@@ -642,7 +655,14 @@ def _recheck_unsettled(report: list[dict], deadline: float) -> None:
         if _RATE_LIMITED or not remaining or time.monotonic() >= deadline:
             break
         reasons = row["missing_controls"]
-        if row["verdict"] != "AMBER" or not reasons or not eligible.issuperset(reasons):
+        if row["verdict"] != "AMBER" or not reasons:
+            continue
+        first_runs = _awaiting_first_runs(row["workflows"])
+        if first_runs:
+            if set(reasons) != {f"workflow:{name}:NO_CURRENT_HEAD_RUN"
+                                for name in REQUIRED_WORKFLOWS}:
+                continue
+        elif not eligible.issuperset(reasons):
             continue
 
         remaining -= 1
@@ -660,9 +680,22 @@ def _recheck_unsettled(report: list[dict], deadline: float) -> None:
         elif _RATE_LIMITED or time.monotonic() >= deadline or repo_head(repo) != head:
             continue
         elif verdict == "GREEN":
-            # A disappearing run must not let an older success win. A new
-            # run ID requires a new inventory even if the source is unchanged.
+            # A disappearing run must not let an older success win. Never
+            # substitute another ID for a run seen in the first observation.
             previous = row["workflows"]["controls"]
+            if first_runs:
+                # An empty first list has no IDs to pin. Only accept the same
+                # workflows and positive run IDs bound to this exact revision.
+                controls = fresh["controls"]
+                if (fresh.get("listing_status") != "OBSERVED"
+                        or fresh.get("runs_status") != "OBSERVED"
+                        or any(controls[name].get("run_head_sha") != head["head_sha"]
+                               or type(controls[name].get("run_id")) is not int
+                               or controls[name]["run_id"] <= 0
+                               or controls[name].get("workflow_files") != previous[name]["workflow_files"]
+                               for name in REQUIRED_WORKFLOWS)):
+                    audit["status"] = "FIRST_RUNS_UNCONFIRMED"
+                    continue
             if any("run_id" in old and old["run_id"] != fresh["controls"][name].get("run_id")
                    for name, old in previous.items()):
                 audit["status"] = "RUN_ID_CHANGED"

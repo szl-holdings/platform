@@ -553,6 +553,55 @@ class SecurityReadinessTest(unittest.TestCase):
         controls["sbom"] = {"status": state, "run_id": run_id}
         return {"controls": controls}
 
+    @staticmethod
+    def _first_listing(runs):
+        with patch.object(security, "gh", side_effect=fake_gh(github_reads(runs))):
+            return security.workflow_status(REPO, "main", HEAD)
+
+    def test_empty_head_list_needs_complete_success_on_unchanged_head(self):
+        first = self._first_listing([])
+        runs = [run(f["name"], run_id=i) for i, f in enumerate(WORKFLOW_FILES, 1)]
+        complete = self._first_listing(runs)
+        data, calls, reads = self._observe(first, complete)
+        self.assertEqual((calls, reads, data["overall_verdict"]), (2, 3, "GREEN"))
+        row = data["repos"][0]
+        self.assertEqual(row["workflows"], complete)
+        self.assertEqual(row["workflow_recheck"]["status"], "CONFIRMED")
+        self.assertCountEqual(row["workflow_recheck"]["initial"],
+                              [f"workflow:{name}:NO_CURRENT_HEAD_RUN" for name in security.REQUIRED_WORKFLOWS])
+        head = {"status": "OBSERVED", "default_branch": "main", "head_sha": HEAD}
+        data, _, _ = self._observe(first, complete, heads=[head, head, dict(head, head_sha=OLD)])
+        self.assertEqual(data["overall_verdict"], "HOLD")
+
+    def test_first_listing_does_not_substitute_for_incomplete_or_failed_evidence(self):
+        runs = [run(f["name"], run_id=i) for i, f in enumerate(WORKFLOW_FILES, 1)]
+        first = self._first_listing([])
+        for observed, expected in (([], "HOLD"), (runs[:2], "HOLD"),
+                                   ([dict(r, head_sha=OLD) for r in runs], "HOLD"),
+                                   ([dict(runs[0], conclusion="failure"), *runs[1:]], "RED")):
+            with self.subTest(observed=observed):
+                data, calls, _ = self._observe(first, self._first_listing(observed))
+                self.assertEqual((calls, data["overall_verdict"]), (2, expected))
+        for override in ({"run_id": None}, {"run_head_sha": OLD}, {"workflow_files": ["other.yml"]}):
+            fresh = self._first_listing(runs)
+            fresh["controls"]["sbom"].update(override)
+            data, _, _ = self._observe(first, fresh)
+            self.assertEqual(data["overall_verdict"], "HOLD")
+            self.assertEqual(data["repos"][0]["workflow_recheck"]["status"], "FIRST_RUNS_UNCONFIRMED")
+
+    def test_first_listing_requires_unambiguous_discovery_and_no_other_hold(self):
+        first = self._first_listing([])
+        for initial in (self._first_listing([run("sbom.yml")]), dict(first, listing_status="READ_FAILED"),
+                        dict(first, runs_status="READ_FAILED"), dict(first, present={})):
+            data, calls, _ = self._observe(initial, self._workflows("SUCCESS"))
+            self.assertEqual((calls, data["overall_verdict"]), (1, "HOLD"))
+        row = {"verdict": "AMBER", "workflows": first, "missing_controls": [
+            *(f"workflow:{k}:NO_CURRENT_HEAD_RUN" for k in security.REQUIRED_WORKFLOWS),
+            "cosign:READ_FAILED"]}
+        with patch.object(security, "repo_head") as read_head:
+            security._recheck_unsettled([row], float("inf"))
+            read_head.assert_not_called()
+
     def test_unsettled_controls_require_complete_stable_second_observation(self):
         for first in (self._workflows("RUN_IN_PROGRESS"),
                       security._unavailable_workflows("RUN_LIST_CHANGED")):
