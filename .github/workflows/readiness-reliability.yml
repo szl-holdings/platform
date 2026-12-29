@@ -77,6 +77,8 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           A11OY_URL: ${{ vars.A11OY_URL }}
           AMARU_URL: ${{ vars.AMARU_URL }}
+          # Optional, dedicated read access to SZLHOLDINGS/amaru only.
+          AMARU_SPACE_READ_TOKEN: ${{ secrets.AMARU_SPACE_READ_TOKEN }}
           SENTRA_URL: ${{ vars.SENTRA_URL }}
           KILLINCHU_URL: ${{ vars.KILLINCHU_URL }}
           ROSIE_URL: ${{ vars.ROSIE_URL }}
