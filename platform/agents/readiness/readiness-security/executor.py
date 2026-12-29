@@ -633,17 +633,21 @@ def repo_verdict(head: dict, wf: dict, sec: dict, cs: dict) -> tuple[str, list[s
     return ("RED" if red else "AMBER" if missing else "GREEN"), missing
 
 
-def _awaiting_first_runs(wf: dict) -> bool:
-    """All controls were discovered, but none yet has a run at this head."""
+def _awaiting_first_runs(wf: dict, head_sha: str) -> set[str]:
+    """Return absent controls only after complete, unambiguous discovery."""
+    absent = set()
     if wf.get("listing_status") != "OBSERVED" or wf.get("runs_status") != "OBSERVED":
-        return False
+        return set()
     for name in REQUIRED_WORKFLOWS:
         control = wf.get("controls", {}).get(name, {})
-        if (wf.get("present", {}).get(name) is not True
-                or control.get("status") != "NO_CURRENT_HEAD_RUN"
-                or not control.get("workflow_files") or "run_id" in control):
-            return False
-    return True
+        if wf.get("present", {}).get(name) is not True or not control.get("workflow_files"):
+            return set()
+        if control.get("status") == "NO_CURRENT_HEAD_RUN" and "run_id" not in control:
+            absent.add(name)
+        elif (control.get("status") != "SUCCESS" or control.get("run_head_sha") != head_sha
+              or type(control.get("run_id")) is not int or control["run_id"] <= 0):
+            return set()
+    return absent
 
 
 def _recheck_unsettled(report: list[dict], deadline: float) -> None:
@@ -657,10 +661,9 @@ def _recheck_unsettled(report: list[dict], deadline: float) -> None:
         reasons = row["missing_controls"]
         if row["verdict"] != "AMBER" or not reasons:
             continue
-        first_runs = _awaiting_first_runs(row["workflows"])
+        first_runs = _awaiting_first_runs(row["workflows"], row.get("head", {}).get("head_sha"))
         if first_runs:
-            if set(reasons) != {f"workflow:{name}:NO_CURRENT_HEAD_RUN"
-                                for name in REQUIRED_WORKFLOWS}:
+            if set(reasons) != {f"workflow:{name}:NO_CURRENT_HEAD_RUN" for name in first_runs}:
                 continue
         elif not eligible.issuperset(reasons):
             continue
@@ -684,12 +687,13 @@ def _recheck_unsettled(report: list[dict], deadline: float) -> None:
             # substitute another ID for a run seen in the first observation.
             previous = row["workflows"]["controls"]
             if first_runs:
-                # An empty first list has no IDs to pin. Only accept the same
-                # workflows and positive run IDs bound to this exact revision.
+                # Each late run needs independently bound evidence. Existing
+                # IDs must also survive the comparison below.
                 controls = fresh["controls"]
                 if (fresh.get("listing_status") != "OBSERVED"
                         or fresh.get("runs_status") != "OBSERVED"
-                        or any(controls[name].get("run_head_sha") != head["head_sha"]
+                        or any(fresh.get("present", {}).get(name) is not True
+                               or controls[name].get("run_head_sha") != head["head_sha"]
                                or type(controls[name].get("run_id")) is not int
                                or controls[name]["run_id"] <= 0
                                or controls[name].get("workflow_files") != previous[name]["workflow_files"]

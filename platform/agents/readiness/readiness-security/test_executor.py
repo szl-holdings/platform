@@ -589,9 +589,40 @@ class SecurityReadinessTest(unittest.TestCase):
             self.assertEqual(data["overall_verdict"], "HOLD")
             self.assertEqual(data["repos"][0]["workflow_recheck"]["status"], "FIRST_RUNS_UNCONFIRMED")
 
+    def test_late_first_run_needs_a_complete_independent_observation(self):
+        runs = [run(f["name"], run_id=i) for i, f in enumerate(WORKFLOW_FILES, 1)]
+        first = self._first_listing([runs[0], runs[2]])
+        for observed, expected in ((runs, "GREEN"), ([runs[1]], "HOLD"),
+                                   ([runs[0], runs[2]], "HOLD"),
+                                   ([runs[0], dict(runs[1], head_sha=OLD), runs[2]], "HOLD"),
+                                   ([runs[0], dict(runs[1], conclusion="failure"), runs[2]], "RED"),
+                                   ([dict(runs[0], id=9), *runs[1:]], "HOLD")):
+            with self.subTest(observed=observed):
+                data, calls, _ = self._observe(first, self._first_listing(observed))
+                self.assertEqual((calls, data["overall_verdict"]), (2, expected))
+                audit = data["repos"][0]["workflow_recheck"]
+                self.assertEqual(audit["initial"], ["workflow:trivy:NO_CURRENT_HEAD_RUN"])
+        head = {"status": "OBSERVED", "default_branch": "main", "head_sha": HEAD}
+        data, _, _ = self._observe(first, self._first_listing(runs),
+                                   heads=[head, head, dict(head, head_sha=OLD)])
+        self.assertEqual(data["overall_verdict"], "HOLD")
+
+    def test_partial_first_listing_must_pin_every_previously_seen_run(self):
+        runs = [run(f["name"], run_id=i) for i, f in enumerate(WORKFLOW_FILES, 1)]
+        full = self._first_listing(runs)
+        first = self._first_listing(runs[:1])
+        data, calls, _ = self._observe(first, full)
+        self.assertEqual((calls, data["overall_verdict"]), (2, "GREEN"))
+        for invalid in ({"run_id": None}, {"run_id": True}, {"run_id": 0},
+                        {"run_head_sha": OLD}, {"status": "STALE_RUN"}):
+            first = self._first_listing(runs[:1])
+            first["controls"]["sbom"].update(invalid)
+            data, calls, _ = self._observe(first, full)
+            self.assertEqual((calls, data["overall_verdict"]), (1, "HOLD"))
+
     def test_first_listing_requires_unambiguous_discovery_and_no_other_hold(self):
         first = self._first_listing([])
-        for initial in (self._first_listing([run("sbom.yml")]), dict(first, listing_status="READ_FAILED"),
+        for initial in (dict(first, listing_status="READ_FAILED"),
                         dict(first, runs_status="READ_FAILED"), dict(first, present={})):
             data, calls, _ = self._observe(initial, self._workflows("SUCCESS"))
             self.assertEqual((calls, data["overall_verdict"]), (1, "HOLD"))

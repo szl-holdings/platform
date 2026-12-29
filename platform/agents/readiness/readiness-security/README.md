@@ -88,11 +88,13 @@ repositories are marked `NOT_ATTEMPTED_RATE_LIMIT` without more GitHub calls.
 
 At the end of a complete inventory, revisit up to six AMBER rows. Eligible
 rows have only `RUN_IN_PROGRESS` or `RUN_LIST_CHANGED` reasons. One other
-case is a complete workflow discovery and run listing where **every** required
-control has a file and reports `NO_CURRENT_HEAD_RUN`. GitHub can list
-the commit before it lists its first runs. This case requires the same
-workflow files and a complete set of successful runs with positive IDs
-at the unchanged head on the second read. A partial set stays on hold.
+case is a complete workflow discovery and run listing where at least one
+required control reports `NO_CURRENT_HEAD_RUN` and every other control
+already has a successful run bound to this head. GitHub can expose runs at
+different times. The second observation must independently contain every
+successful control with the same workflow files, positive run IDs and an
+unchanged head. Previously observed IDs must match. A partial second
+observation stays on hold. No runs are started by this collector.
 
 Never retry a failed control, a malformed page, an invalid timestamp or
 an unavailable inventory. No follow-up starts after a rate limit, 60 seconds
