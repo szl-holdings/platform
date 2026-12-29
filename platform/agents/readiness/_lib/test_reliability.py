@@ -215,6 +215,7 @@ class MissingOperatorAuthorizationTests(unittest.TestCase):
         result, requests, signer = self.one_iteration(
             "a11oy", "https://szlholdings-a11oy.hf.space")
         signer.assert_not_called()
+        self.assertNotIn("latency_counts", result["khipu_sign"])
         self.assertEqual(requests.call_count, 2)
         self.assertEqual(result["healthz"]["success_rate"], 1.0)
         self.assertEqual(result["metrics"]["success_rate"], 1.0)
@@ -279,6 +280,72 @@ class MissingOperatorAuthorizationTests(unittest.TestCase):
         self.assertEqual(row["endpoints"]["khipu_sign"]["success_rate"], 0.0)
 
 
+class TestLatencyCounts(unittest.TestCase):
+
+    def test_threshold_boundaries_and_rounding(self):
+        self.assertEqual(
+            reliability._latency_counts([0.0, 799.999, 800.0, 1499.999, 1500.0, 1500.001]),
+            {
+                "under_800_ms": 2,
+                "800_to_under_1500_ms": 2,
+                "at_least_1500_ms": 2,
+                "invalid": 0,
+            },
+        )
+
+    def test_nonfinite_outlier_and_empty(self):
+        self.assertEqual(
+            reliability._latency_counts([799.0] * 49 + [float("inf")]),
+            {
+                "under_800_ms": 49,
+                "800_to_under_1500_ms": 0,
+                "at_least_1500_ms": 0,
+                "invalid": 1,
+            },
+        )
+        self.assertEqual(
+            reliability._latency_counts([]),
+            {
+                "under_800_ms": 0,
+                "800_to_under_1500_ms": 0,
+                "at_least_1500_ms": 0,
+                "invalid": 0,
+            },
+        )
+
+    def test_nonfinite_negatives_keys_and_totals(self):
+        result = reliability._latency_counts([-1.0, -0.0, float("nan"), 800.0, 1500.0])
+        self.assertEqual(set(result), {"under_800_ms", "800_to_under_1500_ms", "at_least_1500_ms", "invalid"})
+        self.assertEqual(sum(result.values()), 5)
+        self.assertEqual(result, {"under_800_ms": 1, "800_to_under_1500_ms": 1, "at_least_1500_ms": 1, "invalid": 2})
+
+    def test_one_slow_success_in_fifty_remains_red(self):
+        # Synthetic timing fixture. No extra probes are needed for the breakdown.
+        samples = [{"khipu_sign": (True, ms, True), "khipu_verify": (True, 8.0, True)}
+                   for ms in [120.0] * 49 + [3606.3]]
+        with (
+            patch.object(reliability, "_probe_sign_verify", side_effect=samples) as sign,
+            patch.object(reliability, "_request", return_value=(True, 5.0, b"{}")) as get,
+            patch.object(reliability.time, "time", side_effect=[0] * 51 + [1000]),
+            patch.object(reliability.time, "sleep"),
+            patch.object(reliability, "WINDOW_SECONDS", 60),
+        ):
+            result = reliability.probe_flagship("https://fixture.invalid", "amaru")
+        signing = result["khipu_sign"]
+        self.assertEqual(sign.call_count, 50)
+        self.assertEqual(get.call_count, 100)
+        self.assertEqual(signing["success_rate"], 1.0)
+        self.assertEqual(signing["p99_ms"], 3606.3)
+        self.assertNotIn("failure_counts", signing)
+        self.assertEqual(signing["latency_counts"], {
+            "under_800_ms": 49, "800_to_under_1500_ms": 0, "at_least_1500_ms": 1, "invalid": 0,
+        })
+        self.assertEqual(sum(signing["latency_counts"].values()), signing["attempts"])
+        self.assertEqual([key for key, value in result.items() if "latency_counts" in value],
+                         ["khipu_sign"])
+        self.assertEqual(reliability.verdict(result), "RED")
+
+
 class SigningDiagnosticsTest(unittest.TestCase):
     def test_counts_are_bounded_and_preserve_failed_samples(self):
         marker = "private-response-details"
@@ -303,6 +370,7 @@ class SigningDiagnosticsTest(unittest.TestCase):
             "http_429": 1, "http_503": 1, "transport": 1, "oversize": 1, "invalid_envelope": 1,
         })
         self.assertNotIn(marker, json.dumps(result))
+        self.assertEqual(sum(result["khipu_sign"]["latency_counts"].values()), 6)
         self.assertEqual(requests.call_count, 19)
         self.assertEqual(result["khipu_sign"]["attempts"], 6)
         self.assertEqual(result["khipu_verify"]["samples"], 6)

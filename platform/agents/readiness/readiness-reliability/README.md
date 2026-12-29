@@ -38,6 +38,15 @@ separate no-attempt state. These labels describe observations and do not
 diagnose the underlying cause. The sample denominators, independent
 verification and pass criteria are unchanged.
 
+When signing timings exist, `endpoints.khipu_sign.latency_counts` reports
+how many measured attempts took under 800 ms, 800 to under 1500 ms, or
+at least 1500 ms. It includes failed attempts with timings and counts
+nonfinite or negative durations separately as `invalid`. No timing means
+the field is absent. The counters use unrounded timings, so a duration
+just below a boundary can display at the boundary after rounding.
+The existing p99 calculation and release thresholds remain unchanged.
+The counters cannot identify the cause of a slow response.
+
 ## Honesty
 This agent never fabricates a green. Missing inputs produce `SKIPPED` /
 `NO-RECEIPT` / honest failure states, surfaced verbatim on the dashboard. The

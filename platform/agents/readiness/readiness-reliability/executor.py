@@ -29,6 +29,7 @@ from __future__ import annotations
 import base64
 from collections import Counter
 import json
+import math
 import os
 import sys
 import time
@@ -43,6 +44,7 @@ import khipu  # noqa: E402
 AGENT = "readiness-reliability"
 WINDOW_SECONDS = int(os.environ.get("RELIABILITY_WINDOW_SECONDS", "60"))
 P99_THRESHOLD_MS = 800.0
+RED_THRESHOLD_MS = 1500.0
 SUCCESS_THRESHOLD = 0.995
 MAX_RESPONSE_BYTES = 65_536
 _A11OY_AUTH_ORIGINS = {
@@ -213,6 +215,26 @@ def _probe_sign_verify(base: str, token: str | None = None, *,
     }
 
 
+def _latency_counts(samples: list[float]) -> dict[str, int]:
+    """Summarize unrounded signing times without exporting individual samples."""
+    counts = {
+        "under_800_ms": 0,
+        "800_to_under_1500_ms": 0,
+        "at_least_1500_ms": 0,
+        "invalid": 0,
+    }
+    for duration in samples:
+        if not math.isfinite(duration) or duration < 0:
+            counts["invalid"] += 1
+        elif duration < P99_THRESHOLD_MS:
+            counts["under_800_ms"] += 1
+        elif duration < RED_THRESHOLD_MS:
+            counts["800_to_under_1500_ms"] += 1
+        else:
+            counts["at_least_1500_ms"] += 1
+    return counts
+
+
 def _p99(samples: list[float]) -> float | None:
     if not samples:
         return None
@@ -267,6 +289,8 @@ def probe_flagship(base: str, flagship: str = "") -> dict:
             "samples": total,
             "attempts": attempts,
         }
+        if name == "khipu_sign" and latencies:
+            results[name]["latency_counts"] = _latency_counts(latencies)
         if flagship == "a11oy" and token is None and name in ("khipu_sign", "khipu_verify"):
             # Explicit absence is not a transport failure, and never counts as
             # successful verification or a skipped/green admission.
@@ -287,7 +311,7 @@ def verdict(res: dict) -> str:
     if hz >= SUCCESS_THRESHOLD and sg >= SUCCESS_THRESHOLD and vf >= SUCCESS_THRESHOLD \
             and p99 < P99_THRESHOLD_MS:
         return "GREEN"
-    if hz >= 0.95 and sg >= 0.95 and vf >= 0.95 and p99 < 1500:
+    if hz >= 0.95 and sg >= 0.95 and vf >= 0.95 and p99 < RED_THRESHOLD_MS:
         return "AMBER"
     return "RED"
 
