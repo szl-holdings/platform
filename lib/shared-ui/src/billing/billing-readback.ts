@@ -151,6 +151,20 @@ export type BillingReadSession = Readonly<{
   onRejected?: (status: 401 | 403) => void;
 }>;
 
+// Share a monotonic deadline between the host ticket and its read-only wrappers.
+// No account identifiers or credentials survive outside the session objects.
+type ReadCooldown = { until?: number };
+const cooldowns = new WeakMap<BillingReadSession, ReadCooldown>();
+
+export function billingReadCooldown(session: BillingReadSession): ReadCooldown {
+  let cooldown = cooldowns.get(session);
+  if (!cooldown) {
+    cooldown = {};
+    cooldowns.set(session, cooldown);
+  }
+  return cooldown;
+}
+
 // Keep only object identity. A rejected session stays retired across route
 // remounts, and the host can replace it with a fresh session for the same account.
 const rejected = new WeakSet<BillingReadSession>();
@@ -209,7 +223,7 @@ export function bindBillingSession(
       remaining > 0 && remaining <= 3_605_000;
   };
   if (!current()) return;
-  return {
+  const bound: BillingReadSession = {
     accountId: activeAccountId,
     transport,
     getToken: () => current() ? session.getToken() : null,
@@ -218,4 +232,6 @@ export function bindBillingSession(
       rejectBillingSession(session, status);
     },
   };
+  cooldowns.set(bound, billingReadCooldown(session));
+  return bound;
 }

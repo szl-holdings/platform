@@ -372,3 +372,65 @@ test('the configured environment enables only verified mappings and independentl
   assert.equal((await rotated.read(body.token)).status, 401);
   assert.equal(rotated.calls.length, 1);
 });
+
+test('signed subject follows the verified user across origins, accounts and new sessions', async () => {
+  const subject = async (id, host, accountId) => {
+    const f = fixture({
+      appOrigin: 'https://' + host,
+      bindings: [{ ...binding, userId: String(id), accountId }],
+    });
+    f.state.login = () => Response.json({ user: { ...user, id } });
+    const res = await f.request('POST', session, {
+      ...post, host, origin: 'https://' + host, 'x-user-id': '999',
+    });
+    assert.equal(res.status, 200);
+    const proof = f.calls[1].headers['x-szl-identity-assertion'];
+    const { sub } = JSON.parse(Buffer.from(proof.split('.')[1], 'base64url').toString());
+    assert.match(sub, /^[0-9a-f]{64}$/);
+    assert.ok(!JSON.stringify(res.body).includes(sub));
+    assert.equal(sub, createHmac('sha256', identityAssertionKey)
+      .update('szl-billing-subject-v1:' + id).digest('hex'));
+    return sub;
+  };
+  const one = await subject(42, post.host, 'acct_a');
+  assert.equal(one, await subject(42, 'other.example.test', 'acct_b'));
+  assert.notEqual(one, await subject(43, post.host, 'acct_a'));
+});
+
+test('account reads preserve bounded 429 delays from login and the Worker without retrying', async () => {
+  for (const stage of ['login', 'snapshot']) {
+    for (const [input, expected] of [['1', '1'], ['27', '27'], ['60', '60'], ['3, 7', '60'],
+      ['999', '60'], ['2e1', '60'], ['0', '60'], ['01', '60'], [null, '60']]) {
+      const f = fixture();
+      const issued = await f.issue();
+      assert.equal(issued.status, 200);
+      f.state[stage] = () => new Response('private detail', {
+        status: 429,
+        headers: { 'set-cookie': 'private=detail', ...(input ? { 'retry-after': input } : {}) },
+      });
+      const res = await f.read(issued.body.token, {}, `${account}?checkout_attempt_id=selected`);
+      assert.equal(res.status, 429);
+      assert.equal(res.headers['retry-after'], expected);
+      assert.equal(res.headers['set-cookie'], undefined);
+      assert.deepEqual(res.body, { error: 'rate_limited' });
+      assert.equal(f.calls.length, stage === 'login' ? 3 : 4);
+    }
+  }
+});
+
+test('only bounded delays can leave a 429 and exchange never retries automatically', async () => {
+  for (const stage of ['login', 'exchange']) {
+    for (const [input, expected] of [['1', '1'], ['30', '30'], ['60', '60'], ['1.5', '60'],
+      ['2e1', '60'], ['+2', '60'], ['0', '60'], ['61', '60'], ['01', '60'], ['2, 3', '60'], [null, '60']]) {
+      const f = fixture();
+      f.state[stage] = () => new Response('private data', {
+        status: 429, headers: input ? { 'retry-after': input } : {},
+      });
+      const res = await f.issue();
+      assert.equal(res.status, 429);
+      assert.equal(res.headers['retry-after'], expected);
+      assert.deepEqual(res.body, { error: 'rate_limited' });
+      assert.equal(f.calls.length, stage === 'login' ? 1 : 2);
+    }
+  }
+});
