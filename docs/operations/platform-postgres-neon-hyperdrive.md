@@ -86,6 +86,11 @@ Set a Neon spending notification at $75 and an autoscaling cap of 2 CU.
    **Status 2026-12-03:** Hyperdrive config `szl-platform` (`98f7d0db320d4287a449d502551e9b2e`)
    exists and its id is bound in `wrangler.jsonc`. The Worker is NOT deployed (no CI deploys it);
    deploying remains its own yes.
+   **Auth (2026-12-16):** every `/db/*` route now requires `Authorization: Bearer <GATEWAY_TOKEN>` and answers
+   503 (never reaching the database) when the Worker secret `GATEWAY_TOKEN` is missing or shorter than 32
+   characters, 401 for a wrong or absent token; only `/healthz` (no data) is open. Before any deploy:
+   `wrangler secret put GATEWAY_TOKEN --name platform-db-gateway` with a random value of at least 32 bytes, and give the
+   same value to each calling Worker as a secret binding (never a plain var, never in git). Still not deployed.
 5. Create the private R2 bucket + bucket-scoped token; set the backup vars and
    `vars.PLATFORM_BACKUP_ENABLED=true`.
 6. Data migration (a11oy `/tmp` SQLite, PGLite apps) — later, separate yes.
