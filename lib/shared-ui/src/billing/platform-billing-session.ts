@@ -11,6 +11,14 @@ export function billingRetryAfter(response: Response): number | undefined {
   return /^(?:[1-9]|[1-5][0-9]|60)$/.test(seconds) ? Number(seconds) : undefined;
 }
 
+function exchangeFailure(response: Response): BillingExchange {
+  if (response.status === 429) {
+    const retryAfter = billingRetryAfter(response);
+    if (retryAfter !== undefined) return { state: 'failed', status: 429, retryAfter };
+  }
+  return failed(response.status);
+}
+
 // Only the same-origin server selects the billing account. A platform login
 // cookie is never converted to a bearer by the browser.
 export async function exchangeBillingSession(
@@ -27,20 +35,18 @@ export async function exchangeBillingSession(
     let csrf = readCsrf();
     if (!csrf) {
       const seed = await request('/api/csrf-token', { ...options, method: 'GET' });
-      if (!seed.ok || signal.aborted) return failed(seed.status);
+      if (signal.aborted) return failed();
+      if (!seed.ok) return exchangeFailure(seed);
       csrf = readCsrf();
     }
     if (!csrf || !/^[a-f0-9]{64}$/.test(csrf)) return failed(403);
     const response = await request('/api/billing/read-session', {
-      ...options, method: 'POST',
+      // Send an exact same-origin Origin without disclosing the checkout URL.
+      ...options, method: 'POST', referrer: '', referrerPolicy: 'strict-origin',
       headers: { accept: 'application/json', 'x-szl-billing-read': '1', 'x-csrf-token': csrf },
     });
     if (signal.aborted) return failed();
-    if (response.status === 429) {
-      const retryAfter = billingRetryAfter(response);
-      if (retryAfter !== undefined) return { state: 'failed', status: 429, retryAfter };
-    }
-    if (response.status !== 200) return failed(response.status);
+    if (response.status !== 200) return exchangeFailure(response);
     if (response.redirected ||
         !/^application\/json(?:\s*;|$)/i.test(response.headers.get('content-type') ?? '') ||
         !response.headers.get('cache-control')?.split(',').some(d => d.trim().toLowerCase() === 'no-store')) {

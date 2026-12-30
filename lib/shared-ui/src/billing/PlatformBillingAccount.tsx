@@ -27,14 +27,16 @@ export function PlatformBillingAccess({ children }: Props) {
 // outstanding checkout selector without touching unrelated navigation state.
 function discardCheckout() {
   const url = new URL(window.location.href);
-  if (!url.searchParams.has('checkout') && !url.searchParams.has('checkout_attempt_id')) return;
+  if (!url.searchParams.has('checkout') && !url.searchParams.has('checkout_attempt_id')) return false;
   url.searchParams.delete('checkout');
   url.searchParams.delete('checkout_attempt_id');
   window.history.replaceState(window.history.state, '', url.href);
+  return true;
 }
 
 function AuthenticatedAccount({ children }: Props) {
   const [view, setView] = React.useState<View>({ state: 'pending' });
+  const [checkoutStopped, setCheckoutStopped] = React.useState(false);
   const retry = React.useRef<(() => void) | null>(null);
 
   React.useEffect(() => {
@@ -51,6 +53,15 @@ function AuthenticatedAccount({ children }: Props) {
       clear();
       setView({ state: 'failed', message });
     };
+    // Do not transfer an unverified checkout ID to a new ticket. Only keep a
+    // generic status while the same visitor is retrying this exchange.
+    const stopTracking = () => {
+      if (discardCheckout()) setCheckoutStopped(true);
+    };
+    const resetTracking = () => {
+      discardCheckout();
+      setCheckoutStopped(false);
+    };
     // Foregrounding a rate-limited tab never triggers an automatic exchange.
     const showBackoff = (retryAt: number) => {
       clear();
@@ -60,7 +71,7 @@ function AuthenticatedAccount({ children }: Props) {
       cooldown = {};
       revoked = true;
       fail(readError(status));
-      discardCheckout();
+      resetTracking();
     };
     const revoke = () => retire(401);
     const suspend = () => {
@@ -84,6 +95,7 @@ function AuthenticatedAccount({ children }: Props) {
           // Wait for an explicit retry or account change before another exchange.
           if (result.status === 401 || result.status === 403) return retire(result.status);
           if (result.status === 429) {
+            stopTracking();
             cooldown.until = performance.now() + (result.retryAfter ?? 60) * 1000;
             return showBackoff(cooldown.until);
           }
@@ -103,14 +115,17 @@ function AuthenticatedAccount({ children }: Props) {
         setView({ state: 'ready', session });
       });
     };
-    const change = () => {
-      discardCheckout();
+    const restart = () => {
       revoked = false;
       if (document.hidden) {
         suspended = true;
         suspend();
       }
       else exchange();
+    };
+    const change = () => {
+      resetTracking();
+      restart();
     };
     const storage = (event: StorageEvent) => {
       if (event.key === null || (event.key === 'szl_auth_tokens' && !event.newValue)) revoke();
@@ -119,7 +134,7 @@ function AuthenticatedAccount({ children }: Props) {
     const hide = () => {
       suspended = true;
       suspend();
-      discardCheckout();
+      resetTracking();
     };
     const visibility = () => {
       if (document.hidden) hide();
@@ -132,7 +147,8 @@ function AuthenticatedAccount({ children }: Props) {
     const manualRetry = () => {
       if (cooldown.until !== undefined && performance.now() < cooldown.until) return;
       cooldown = {};
-      change();
+      stopTracking();
+      restart();
     };
     retry.current = manualRetry;
     const unsubscribe = onAuthCleared(revoke);
@@ -157,17 +173,27 @@ function AuthenticatedAccount({ children }: Props) {
     };
   }, []);
 
+  const notice = checkoutStopped && (
+    <p role="status" className="mb-3">
+      We couldn’t verify the account for this checkout. Check your invoice history before paying again.
+    </p>
+  );
   if (view.state === 'ready') return (
     <BillingSessionProvider activeAccountId={view.session.accountId} session={view.session}>
+      {notice}
       {children}
     </BillingSessionProvider>
   );
   if (view.state === 'pending') return <p role="status">Checking billing access…</p>;
   if (view.state === 'limited') return (
-    <BillingRetry kind="session" retryAt={view.retryAt} onRetry={() => retry.current?.()} />
+    <>
+      {notice}
+      <BillingRetry kind="session" retryAt={view.retryAt} onRetry={() => retry.current?.()} />
+    </>
   );
   return (
     <div className="space-y-3">
+      {notice}
       <p role="status">{view.message}</p>
       <button
         type="button"

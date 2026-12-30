@@ -6,7 +6,11 @@ import {
   BillingSessionProvider,
   useBillingReadSession,
 } from '../../lib/shared-ui/src/billing/BillingSessionProvider';
-import { PlatformBillingAccess } from '../../lib/shared-ui/src/billing/PlatformBillingAccount';
+import {
+  BILLING_ACCOUNT_CHANGED,
+  PlatformBillingAccess,
+} from '../../lib/shared-ui/src/billing/PlatformBillingAccount';
+import { SESSION_REVOCATION_EVENT } from '../../lib/shared-ui/src/session-revocation';
 import type { BillingHostSession } from '../../lib/shared-ui/src/billing/billing-readback';
 
 vi.mock('../../lib/shared-ui/src/api-fetch', () => ({ onAuthCleared: () => () => {} }));
@@ -264,4 +268,57 @@ test('a session POST throttle retains its independent manual retry', async () =>
   expect(request).toHaveBeenCalledTimes(1);
   await act(async () => { fireEvent.click(retry); });
   expect(screen.getByText('No invoices reported.')).toBeTruthy();
+});
+
+test.each(['bootstrap', 'session'])('initial %s throttle explains discarded checkout tracking', async stage => {
+  startClock();
+  const original = window.location.href;
+  try {
+    window.history.replaceState(null, '', '?checkout=success&checkout_attempt_id=selected&view=compact#history');
+    if (stage === 'bootstrap') document.cookie = 'csrf_token=; Max-Age=0; Path=/';
+    const request = vi.fn().mockResolvedValueOnce(limited('2'));
+    if (stage === 'bootstrap') {
+      request.mockImplementationOnce(async () => {
+        document.cookie = 'csrf_token=' + 'a'.repeat(64) + '; Path=/';
+        return new Response(null, { status: 204 });
+      });
+    }
+    request.mockResolvedValueOnce(issued()).mockResolvedValueOnce(snapshot('a'));
+    vi.stubGlobal('fetch', request);
+    await act(async () => { render(<PlatformBillingAccess><Page /></PlatformBillingAccess>); });
+    expect(window.location.search + window.location.hash).toBe('?view=compact#history');
+    expect(screen.getByText(/Check your invoice history before paying again/)).toBeTruthy();
+    expect(screen.queryByText(/private upstream/)).toBeNull();
+    const retry = screen.getByRole('button', { name: 'Retry billing session' }) as HTMLButtonElement;
+    await advance(1999);
+    expect(retry.disabled).toBe(true);
+    await advance(1);
+    expect(retry.disabled).toBe(false);
+    expect(request).toHaveBeenCalledTimes(1);
+    await act(async () => { fireEvent.click(retry); });
+    expect(screen.getByText('No invoices reported.')).toBeTruthy();
+    expect(screen.getByText(/Check your invoice history before paying again/)).toBeTruthy();
+    const seed = ['/api/csrf-token', 'GET'];
+    const exchange = ['/api/billing/read-session', 'POST'];
+    expect(request.mock.calls.map(([url, init]) => [url, init.method])).toEqual([
+      ...(stage === 'bootstrap' ? [seed, seed] : [exchange]), exchange, ['/api/billing/account', 'GET'],
+    ]);
+  } finally {
+    window.history.replaceState(null, '', original);
+  }
+});
+
+test.each([BILLING_ACCOUNT_CHANGED, SESSION_REVOCATION_EVENT])('%s clears checkout state', async event => {
+  startClock();
+  window.history.replaceState(null, '', '?checkout=success&checkout_attempt_id=selected');
+  const request = vi.fn().mockResolvedValueOnce(limited('2'));
+  vi.stubGlobal('fetch', request);
+  await act(async () => { render(<PlatformBillingAccess><Page /></PlatformBillingAccess>); });
+  expect(screen.getByText(/Check your invoice history before paying again/)).toBeTruthy();
+  window.history.replaceState(null, '', '?checkout=success&checkout_attempt_id=other');
+  act(() => { window.dispatchEvent(new Event(event)); });
+  expect(window.location.search).toBe('');
+  expect(screen.queryByText(/Checkout tracking stopped/)).toBeNull();
+  await advance(2500);
+  expect(request).toHaveBeenCalledTimes(1);
 });
