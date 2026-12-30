@@ -515,20 +515,28 @@ function assertExportTarget(target, manifestPath, exportName) {
   assert.match(target.workspace, /^\.\/src\/.+\.tsx?$/);
   assert.match(target.types, /^\.\/dist\/.+\.d\.ts$/);
   assert.match(target.import, /^\.\/dist\/.+\.js$/);
-  const keys = Object.keys(target);
-  const esmOnly = ['development', 'workspace', 'types', 'import'];
-  const withRequire = ['development', 'workspace', 'types', 'import', 'require'];
-  if (keys.includes('require')) {
-    assert.equal(
-      target.require,
-      target.import,
-      manifestPath + ' ' + exportName + ' require must resolve to the compiled import target',
-    );
-    assert.deepEqual(keys, withRequire);
-  } else {
-    assert.deepEqual(keys, esmOnly);
+  const keys = ['development', 'workspace', 'types', 'import'];
+  if (manifestPath === 'packages/env/package.json' && exportName === '.') {
+    // Drizzle loads this root with require(). Both loaders must share one compiled module.
+    keys.push('require');
+    assert.equal(target.require, target.import);
   }
+  assert.deepEqual(Object.keys(target), keys);
 }
+
+test('only the env root supports CommonJS, sharing its compiled ESM entrypoint', async () => {
+  const path = 'packages/env/package.json';
+  const manifest = JSON.parse(await readFile(join(REPO_ROOT, path), 'utf8'));
+  const target = manifest.exports['.'];
+  assertExportTarget(target, path, '.');
+  const { require: _require, ...esmOnly } = target;
+  assertExportTarget(esmOnly, 'packages/other/package.json', '.');
+  assert.throws(() => assertExportTarget(esmOnly, path, '.'));
+  assert.throws(() => assertExportTarget({ ...target, require: './dist/other.js' }, path, '.'));
+  assert.throws(() => assertExportTarget({ ...target, default: target.import }, path, '.'));
+  assert.throws(() => assertExportTarget(target, 'packages/other/package.json', '.'));
+  assert.throws(() => assertExportTarget(target, path, './other'));
+});
 
 async function assertProductionEntrypoints() {
   for (const manifestPath of RUNTIME_MANIFESTS) {
