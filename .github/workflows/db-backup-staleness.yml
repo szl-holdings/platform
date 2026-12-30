@@ -3,13 +3,19 @@ name: Platform DB backup staleness
 # Alerts when the platform Postgres backup falls behind the 24 h RPO.
 # Fails (and opens or updates one issue) when either:
 #   - the latest successful db-backup.yml run is older than 26 h, or
-#   - the newest object under platform/ in the private R2 backup bucket is older than 26 h.
+#   - the newest complete, manifest-bound encrypted dump pair is missing, stale, or inconsistent.
+# This is metadata freshness, not ciphertext integrity or a restore test.
 # Read-only: uses a separate bucket-scoped read/list credential (secrets R2_BACKUP_READ_ACCESS_KEY_ID /
 # R2_BACKUP_READ_SECRET_ACCESS_KEY, R2 Object Read on the backup bucket) so the upload token can stay
 # write-only, plus the R2_ACCOUNT_ID / PLATFORM_BACKUP_BUCKET vars.
 # Inert unless PLATFORM_BACKUP_ENABLED == 'true'. Targets: docs/internal/data/backup-restore-and-archival.md
 
 on:
+  pull_request:
+    paths:
+      - '.github/workflows/db-backup-staleness.yml'
+      - '.github/scripts/check_db_backup_freshness.py'
+      - '.github/scripts/test_db_backup_freshness.py'
   schedule:
     - cron: '47 */6 * * *'
   workflow_dispatch:
@@ -18,13 +24,27 @@ permissions:
   contents: read
 
 concurrency:
-  group: platform-db-backup-staleness
+  group: platform-db-backup-staleness-${{ github.event_name == 'pull_request' && github.ref || 'scheduled' }}
   cancel-in-progress: true
 
 jobs:
+  test:
+    name: Backup freshness offline contract
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: |
+          python3 .github/scripts/test_db_backup_freshness.py
+          python3 -O .github/scripts/test_db_backup_freshness.py
   staleness:
     name: Backup age within 26 h
-    if: vars.PLATFORM_BACKUP_ENABLED == 'true'
+    if: github.event_name != 'pull_request' && vars.PLATFORM_BACKUP_ENABLED == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -36,39 +56,33 @@ jobs:
       GH_TOKEN: ${{ github.token }}
       REPO: ${{ github.repository }}
       BUCKET: ${{ vars.PLATFORM_BACKUP_BUCKET }}
-      AWS_ACCESS_KEY_ID: ${{ secrets.R2_BACKUP_READ_ACCESS_KEY_ID }}
-      AWS_SECRET_ACCESS_KEY: ${{ secrets.R2_BACKUP_READ_SECRET_ACCESS_KEY }}
-      AWS_DEFAULT_REGION: auto
       ENDPOINT: https://${{ vars.R2_ACCOUNT_ID }}.r2.cloudflarestorage.com
     steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - name: Check backup age
         id: age
+        env:
+          AWS_ACCESS_KEY_ID: ${{ secrets.R2_BACKUP_READ_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.R2_BACKUP_READ_SECRET_ACCESS_KEY }}
+          AWS_DEFAULT_REGION: auto
         run: |
-          set -uo pipefail
-          now=$(date -u +%s); problems=""
+          set -euo pipefail
           run_at=$(gh api "repos/$REPO/actions/workflows/db-backup.yml/runs?status=success&per_page=1" --jq '.workflow_runs[0].created_at // empty' || true)
-          if [ -z "$run_at" ]; then problems="$problems no successful db-backup.yml run found;"
+          # The read-only checker selects a completed manifest-and-artifact pair,
+          # verifies the small manifest and independently HEADs the encrypted
+          # artifact; it never downloads the dump or uses the writer credential.
+          if result=$(python3 .github/scripts/check_db_backup_freshness.py --run-at "$run_at"); then
+            printf '%s\n' "$result" | tee -a "$GITHUB_STEP_SUMMARY"
+            echo "problems=" >> "$GITHUB_OUTPUT"
           else
-            run_age=$(( now - $(date -u -d "$run_at" +%s) ))
-            echo "latest successful db-backup.yml run: $run_at (${run_age}s old)" | tee -a "$GITHUB_STEP_SUMMARY"
-            [ "$run_age" -le "$MAX_AGE_SECONDS" ] || problems="$problems latest successful backup run is ${run_age}s old;"
+            problems=$(printf '%s' "${result:-FAILED: CHECK_UNAVAILABLE}" | tr '\r\n' ' ')
+            printf '%s\n' "$problems" | tee -a "$GITHUB_STEP_SUMMARY"
+            echo "problems=$problems" >> "$GITHUB_OUTPUT"
+            echo "::error::backup freshness check failed: $problems"
+            exit 1
           fi
-          # Dedicated read/list credential: the backup upload token may be write-only.
-          # AWS CLI v2 auto-paginates; take one global newest LastModified across all pages.
-          if listing=$(aws s3api list-objects-v2 --bucket "$BUCKET" --prefix platform/ --endpoint-url "$ENDPOINT" --output json 2>"$RUNNER_TEMP/list.err"); then
-            obj_at=$(printf '%s' "$listing" | jq -r '[.Contents[]?.LastModified] | max // empty')
-          else
-            obj_at=""; echo "R2 list failed: $(tr '\n' ' ' < "$RUNNER_TEMP/list.err" | cut -c1-200)" | tee -a "$GITHUB_STEP_SUMMARY"
-          fi
-          if [ -z "$obj_at" ]; then problems="$problems could not read newest R2 backup object (check R2_BACKUP_READ_* list permission);"
-          else
-            obj_age=$(( now - $(date -u -d "$obj_at" +%s) ))
-            echo "newest R2 backup object: $obj_at (${obj_age}s old)" | tee -a "$GITHUB_STEP_SUMMARY"
-            [ "$obj_age" -le "$MAX_AGE_SECONDS" ] || problems="$problems newest R2 backup object is ${obj_age}s old;"
-          fi
-          echo "problems=$problems" >> "$GITHUB_OUTPUT"
-          if [ -n "$problems" ]; then echo "::error::backup stale:$problems"; exit 1; fi
-          echo "backup freshness OK (limit ${MAX_AGE_SECONDS}s)" | tee -a "$GITHUB_STEP_SUMMARY"
       - name: Open or update stale-backup issue
         if: failure() && steps.age.outputs.problems != ''
         env:

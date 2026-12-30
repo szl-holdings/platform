@@ -232,8 +232,8 @@ Archived tenants are retained for 90 days after contract end date. After 90 days
 | Recovery Time Objective (RTO) | 1 hour (restore newest encrypted dump to a Neon branch, reapply grants, verify fingerprint) |
 | Recovery Point Objective (RPO) | 24 hours (nightly encrypted pg_dump to private R2, 07:23 UTC) |
 | Neon branch / PITR restore (within 6 h history window) | under 5 minutes RTO, near-zero RPO |
-| Backup staleness alert | fires when the newest R2 backup object or the latest successful `db-backup.yml` run is older than 26 hours |
+| Backup staleness alert | fires when the newest complete manifest-bound R2 backup pair or latest successful `db-backup.yml` run is older than 26 hours, absent, or inconsistent |
 
-Targets set 2026-12-14. Staleness is checked every 6 hours by `.github/workflows/db-backup-staleness.yml`, which fails and opens (or updates) one issue titled "Platform DB backup is stale". It uses only the existing `R2_BACKUP_*` secrets and `R2_ACCOUNT_ID` / `PLATFORM_BACKUP_BUCKET` variables. Restore drills: `lib/db/scripts/restore-drill.mjs` followed by `reapply-restore-grants.mjs`; record the measured RTO in each drill receipt.
+Targets set 2026-12-14. Staleness is checked every 6 hours by `.github/workflows/db-backup-staleness.yml`, which fails and opens (or updates) one issue titled "Platform DB backup is stale". It uses only the existing bucket-scoped read/list `R2_BACKUP_READ_*` secrets and `R2_ACCOUNT_ID` / `PLATFORM_BACKUP_BUCKET` variables. The monitor matches the exact manifest and encrypted dump key, validates the format, snapshot age, size and upload order, and independently HEADs the artifact. It never downloads ciphertext. This is metadata freshness, not cryptographic integrity or evidence that a restore succeeds. Restore drills: `lib/db/scripts/restore-drill.mjs` followed by `reapply-restore-grants.mjs`; record the measured RTO in each drill receipt.
 
 See `docs/disaster-recovery.md` for the full disaster recovery runbook.

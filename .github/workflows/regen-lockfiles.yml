@@ -1,0 +1,138 @@
+name: Regenerate lockfiles (maintenance tool)
+
+# Permanent lockfile-regeneration maintenance workflow, adopted 2026-12-25
+# by Stephen P. Lutar's Phase B hub-2 migration directive ("fully production,
+# no band-aids"); registered in the truth system as ci_workflows=58 (see
+# SOURCE_OF_TRUTH.md, audit/README.md, audit/source-of-truth.json, and the
+# regenerated artifacts/SOURCE_OF_TRUTH.json). All lockfile regeneration
+# runs on GitHub-hosted runners (off-laptop policy, laptop rules v1
+# amendment v2); regenerated lockfiles and tracked SBOM artifacts are
+# committed back to this branch.
+#
+# History: v1 initial regen; v2 moved the blocked workers step after the
+# commit-back; v3 refreshed tracked security artifacts; v4 committed the
+# sbom-history snapshot; v5 (post option-1 revert) restored the pre-change
+# workers pins. v6 (hub-2 adoption): the workers step is the plain
+# documented regen + currency check against the migrated constraints
+# (huggingface-hub>=2.4,<3, transformers==5.25.1, GHSA-p9cj-vqc4-6qf6),
+# a locked ovis-extra install + import smoke qualifies the workers graph,
+# and the one-time truth-regen step registered ci_workflows=58 per the
+# SOURCE_OF_TRUTH.md update rule (runs 51862197658 and 51862219891)
+# before its removal in this v6-final shape, so future truth refreshes
+# stay governed by the main-bound refresh-truth job. security:vuln stays
+# dropped (no drift gate tracks it and its per-run timestamp would churn
+# commits); generate-sbom.js is EEXIST-safe and idempotent.
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - fix/backup-manifest-pair-freshness-84f0170
+    paths:
+      - package.json
+      - pnpm-workspace.yaml
+      - apps/substrate-inference/pyproject.toml
+      - apps/substrate-inference/requirements-gpu.in
+      - services/substrate-py-workers/pyproject.toml
+      - .github/workflows/regen-lockfiles.yml
+
+permissions:
+  contents: write
+
+jobs:
+  regen:
+    name: Regenerate pnpm + Python lockfiles
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - name: Setup Node.js
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "24"
+          cache: "pnpm"
+
+      - name: Regenerate pnpm lockfile (documented regen)
+        run: pnpm install --lockfile-only
+
+      - name: Setup Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.11"
+
+      - name: Install pinned uv
+        run: python -m pip install --disable-pip-version-check uv==0.12.19
+
+      - name: Regenerate substrate-inference dependency locks
+        run: |
+          cd apps/substrate-inference
+          UV_CACHE_DIR="$(mktemp -d)" uv pip compile requirements-base.in \
+            --python-version 3.14 \
+            --python-platform x86_64-manylinux_2_28 \
+            --generate-hashes \
+            --emit-index-url \
+            --emit-index-annotation \
+            --output-file requirements-base.lock
+          UV_CACHE_DIR="$(mktemp -d)" uv pip compile requirements-gpu.in \
+            --python-version 3.11 \
+            --python-platform x86_64-manylinux_2_28 \
+            --torch-backend cu130 \
+            --extra-index-url https://download.pytorch.org/whl/cu130 \
+            --generate-hashes \
+            --emit-index-url \
+            --emit-index-annotation \
+            --output-file requirements-gpu.lock
+          UV_CACHE_DIR="$(mktemp -d)" uv pip compile requirements-flash-attn.in \
+            --python-version 3.11 \
+            --python-platform x86_64-manylinux_2_28 \
+            --no-deps \
+            --generate-hashes \
+            --emit-index-url \
+            --emit-index-annotation \
+            --output-file requirements-flash-attn.lock
+          sha256sum requirements-base.lock requirements-flash-attn.lock \
+            requirements-gpu.lock > requirements-locks.sha256
+          python scripts/verify_dependency_locks.py
+
+      - name: Regenerate substrate-py-workers uv.lock (documented regen + currency check)
+        run: |
+          uv lock --project services/substrate-py-workers
+          uv lock --check --project services/substrate-py-workers
+
+      - name: Qualify workers ovis extra (locked install + import smoke)
+        run: |
+          uv run --project services/substrate-py-workers --locked --extra ovis python -c 'import transformers, huggingface_hub, qwen_omni_utils; print("OVIS_IMPORTS_OK", transformers.__version__, huggingface_hub.__version__)'
+
+      - name: Install dependencies (frozen, for security artifact generation)
+        run: pnpm install --frozen-lockfile
+        env:
+          ONNXRUNTIME_NODE_INSTALL: skip
+
+      - name: Refresh tracked SBOM artifacts (documented repo script, idempotent)
+        run: NODE_ENV=production pnpm run security:sbom
+
+      - name: Validate source of truth (registry vs docs vs tree)
+        run: node scripts/audit/validate-source-of-truth.js
+
+      - name: Commit regenerated lockfiles and security artifacts back to this branch
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add pnpm-lock.yaml \
+            apps/substrate-inference/requirements-base.lock \
+            apps/substrate-inference/requirements-gpu.lock \
+            apps/substrate-inference/requirements-flash-attn.lock \
+            apps/substrate-inference/requirements-locks.sha256 \
+            services/substrate-py-workers/uv.lock \
+            security/sbom-latest.json \
+            security/sbom-history
+          if git diff --staged --quiet; then
+            echo "No lockfile or SBOM artifact changes to commit."
+          else
+            git commit -m "chore(deps): regenerate lockfiles and refresh tracked SBOM artifacts"
+            git push
+          fi
