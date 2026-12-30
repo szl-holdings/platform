@@ -6,18 +6,23 @@
   "main": "./src/index.ts",
   "types": "./src/index.ts",
   "exports": {
-    ".": "./src/index.ts"
+    ".": "./src/index.ts",
+    "./read-server": "./src/readback-proxy/billing-read-server.ts"
   },
   "files": ["src", "dist"],
   "scripts": {
     "build": "tsc",
-    "dev": "tsc --watch"
+    "start:read": "node src/readback-proxy/billing-read-http.ts",
+    "dev": "tsc --watch",
+    "typecheck": "tsc --noEmit && tsc -p src/readback-proxy/tsconfig.json",
+    "test": "node --test src/readback-proxy/*.test.ts"
   },
   "license": "UNLICENSED",
   "peerDependencies": {
     "react": ">=18"
   },
   "devDependencies": {
+    "@types/node": "catalog:",
     "@types/react": "^19",
     "typescript": "^6.0.3"
   }

@@ -9,6 +9,7 @@ import { PrismBusProvider } from '@szl-holdings/prism-bus';
 import { useAuth } from '@szl-holdings/replit-auth-web';
 import { AnalyticsProvider } from '@szl-holdings/shared-ui/analytics-provider';
 import { AppModeBanner, AppModeProvider } from '@szl-holdings/shared-ui/app-mode-banner';
+import { BillingLayout } from '@szl-holdings/shared-ui/billing';
 import {
   type CommandItem,
   CommandPalette,
@@ -463,12 +464,13 @@ function AppContent({
   const { user } = useAuth();
   const [location] = useLocation();
   const { sandboxActive, enableSandbox } = useSandboxMode();
+  const billing = location === '/account/billing' || location === '/account/billing/';
 
   useEffect(() => {
-    if (!sandboxActive) {
+    if (!billing && !sandboxActive) {
       enableSandbox();
     }
-  }, [sandboxActive, enableSandbox]);
+  }, [billing, sandboxActive, enableSandbox]);
 
   useEffect(() => {
     if (user) {
@@ -484,6 +486,16 @@ function AppContent({
   }, [user?.id]);
 
   const normalizedPath = location.replace(/\/+$/, '') || '/';
+
+  if (billing) {
+    return (
+      <PowerUserProvider shortcuts={terraShortcuts} appName="Terra" accentColor={TERRA_ACCENT}>
+        <BillingLayout productName="Terra" homeHref={import.meta.env.BASE_URL}>
+          <PrivateRouter />
+        </BillingLayout>
+      </PowerUserProvider>
+    );
+  }
 
   if (normalizedPath === '/') {
     return (
@@ -512,6 +524,18 @@ function AppContent({
   return <PrivateApp cmdOpen={cmdOpen} setCmdOpen={setCmdOpen} />;
 }
 
+function AppTools() {
+  const [location] = useLocation();
+  if (location === '/account/billing' || location === '/account/billing/') return null;
+  return (
+    <>
+      <StaleIndicator accentColor={TERRA_ACCENT} />
+      <AgentCopilot config={beaconConfig} />
+      <McpOverlay domain="terra" />
+    </>
+  );
+}
+
 function App() {
   const { open: cmdOpen, setOpen: setCmdOpen } = useCommandPalette(terraCommands);
   useSessionRevocationToast();
@@ -523,12 +547,10 @@ function App() {
         <PrismBusProvider domain="terra">
           <SandboxModeProvider>
             <QueryClientProvider client={queryClient}>
-              <StaleIndicator accentColor={TERRA_ACCENT} />
               <WouterRouter base={import.meta.env.BASE_URL.replace(/\/$/, '')}>
                 <AppContent cmdOpen={cmdOpen} setCmdOpen={setCmdOpen} />
-                <AgentCopilot config={beaconConfig} />
+                <AppTools />
                 <Toaster />
-                <McpOverlay domain="terra" />
               </WouterRouter>
             </QueryClientProvider>
           </SandboxModeProvider>

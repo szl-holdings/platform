@@ -12,6 +12,7 @@ import { AnalyticsProvider } from '@szl-holdings/shared-ui/analytics-provider';
 import { Toaster } from '@szl-holdings/shared-ui/ui/sonner';
 import { useSessionRevocationToast } from '@szl-holdings/shared-ui/use-session-revocation-toast';
 import { AppModeBanner, AppModeProvider } from '@szl-holdings/shared-ui/app-mode-banner';
+import { BillingLayout } from '@szl-holdings/shared-ui/billing';
 import {
   type CommandItem,
   CommandPalette,
@@ -616,6 +617,14 @@ const PLATFORM_ROUTES_HIDE_CHAT = ['/concierge', '/governed-cockpit', '/portal-a
 
 function AppShell() {
   const [location] = useLocation();
+  const { open: cmdOpen, setOpen: setCmdOpen } = useCommandPalette(carlotaCommands);
+  if (location === '/account/billing' || location === '/account/billing/') {
+    return (
+      <BillingLayout productName="Carlota Jo" homeHref={import.meta.env.BASE_URL}>
+        <Router />
+      </BillingLayout>
+    );
+  }
   const showSidebar = isPlatformRoute(location);
   const hideChat = PLATFORM_ROUTES_HIDE_CHAT.some((r) => location.startsWith(r));
   return (
@@ -635,6 +644,15 @@ function AppShell() {
         <Router />
       </div>
       {!hideChat && <AdvisorChat />}
+      <CommandPalette
+        open={cmdOpen}
+        onClose={() => setCmdOpen(false)}
+        commands={carlotaCommands}
+        appName="Carlota Jo"
+        accentColor={CARLOTA_ACCENT}
+      />
+      <McpOverlay domain="carlota-jo" />
+      <AgentCopilot config={carlotaJoConfig} />
       <style>{`
         @media (max-width: 1023px) {
           .platform-shell-content { margin-left: 0 !important; }
@@ -645,7 +663,6 @@ function AppShell() {
 }
 
 function App() {
-  const { open: cmdOpen, setOpen: setCmdOpen } = useCommandPalette(carlotaCommands);
   useSessionRevocationToast();
 
   return (
@@ -662,16 +679,6 @@ function App() {
                 accentColor={CARLOTA_ACCENT}
               >
                 <AppShell />
-
-                <CommandPalette
-                  open={cmdOpen}
-                  onClose={() => setCmdOpen(false)}
-                  commands={carlotaCommands}
-                  appName="Carlota Jo"
-                  accentColor={CARLOTA_ACCENT}
-                />
-                <McpOverlay domain="carlota-jo" />
-                <AgentCopilot config={carlotaJoConfig} />
               </PowerUserProvider>
             </WouterRouter>
           </SandboxModeProvider>

@@ -1,5 +1,6 @@
 import { AnalyticsProvider } from '@szl-holdings/shared-ui/analytics-provider';
 import { AppModeBanner, AppModeProvider } from '@szl-holdings/shared-ui/app-mode-banner';
+import { BillingLayout } from '@szl-holdings/shared-ui/billing';
 import {
   type CommandItem,
   CommandPalette,
@@ -692,6 +693,20 @@ function AppShell() {
   );
 }
 
+function AppRoutes() {
+  const [location] = useLocation();
+  if (location !== '/account/billing' && location !== '/account/billing/') return <AppShell />;
+  return (
+    <>
+      <BillingLayout productName="Counsel" homeHref={import.meta.env.BASE_URL}>
+        <LegalDisclaimerBanner />
+        <DashboardRouter />
+      </BillingLayout>
+      <Toaster position="bottom-right" theme="dark" />
+    </>
+  );
+}
+
 export default function App() {
   useSessionRevocationToast();
   return (
@@ -700,7 +715,7 @@ export default function App() {
       <AnalyticsProvider appName="counsel">
         <QueryClientProvider client={queryClient}>
           <WouterRouter base={import.meta.env.BASE_URL.replace(/\/$/, '')}>
-            <AppShell />
+            <AppRoutes />
           </WouterRouter>
         </QueryClientProvider>
       </AnalyticsProvider>
