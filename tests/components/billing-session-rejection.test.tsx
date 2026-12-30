@@ -318,7 +318,7 @@ test.each([BILLING_ACCOUNT_CHANGED, SESSION_REVOCATION_EVENT])('%s clears checko
   window.history.replaceState(null, '', '?checkout=success&checkout_attempt_id=other');
   act(() => { window.dispatchEvent(new Event(event)); });
   expect(window.location.search).toBe('');
-  expect(screen.queryByText(/Checkout tracking stopped/)).toBeNull();
+  expect(screen.queryByText(/Check your invoice history before paying again/)).toBeNull();
   await advance(2500);
   expect(request).toHaveBeenCalledTimes(1);
 });
