@@ -71,6 +71,17 @@ function digestEntry(entry: EvidenceEntry): string {
   return createHash('sha256').update(canonicalize(entry), 'utf8').digest('hex');
 }
 
+// Compare the persisted JSON before accepting a schema-normalized entry.
+// Defaults and stripped fields must not hide drift in a restored record.
+function matchesStoredEntry(row: Record<string, unknown>, entry: EvidenceEntry): boolean {
+  return (
+    row.entry_id === entry.entryId &&
+    row.request_id === entry.requestId &&
+    row.tenant_id === entry.tenantId &&
+    canonicalize(row.entry_json) === canonicalize(entry)
+  );
+}
+
 function matchesQuery(entry: EvidenceEntry, options: Parameters<LedgerStore['query']>[0]): boolean {
   if (options.requestId !== undefined && entry.requestId !== options.requestId) return false;
   if (options.tenantId !== undefined && entry.tenantId !== options.tenantId) return false;
@@ -117,8 +128,10 @@ export class PostgresLedgerStore implements LedgerStore {
     try {
       await client.query('BEGIN');
       await client.query('SELECT pg_advisory_xact_lock(hashtext($1))', [CHAIN_LOCK_KEY]);
+      // The transaction advisory lock above serializes writers, including an empty ledger.
+      // A row lock would also require UPDATE, which the append-only runtime must lack.
       const previous = await client.query(
-        'SELECT entry_sha256 FROM aef_evidence_ledger ORDER BY ledger_sequence DESC LIMIT 1 FOR UPDATE',
+        'SELECT entry_sha256 FROM aef_evidence_ledger ORDER BY ledger_sequence DESC LIMIT 1',
       );
       const previousDigest = previous.rows[0]?.entry_sha256
         ? String(previous.rows[0].entry_sha256)
@@ -219,11 +232,16 @@ export class PostgresLedgerStore implements LedgerStore {
         );
         if ((inserted.rowCount ?? 0) === 0) {
           const existing = await client.query(
-            'SELECT entry_sha256 FROM aef_evidence_ledger WHERE entry_id = $1',
+            `SELECT entry_id, request_id, tenant_id, entry_json, entry_sha256
+               FROM aef_evidence_ledger WHERE entry_id = $1`,
             [parsedEntry.entryId],
           );
-          if (String(existing.rows[0]?.entry_sha256 ?? '') !== entryDigest) {
+          const stored = existing.rows[0];
+          if (!stored || stored.entry_sha256 !== entryDigest) {
             throw new Error(`Evidence ledger entry collision: ${parsedEntry.entryId}`);
+          }
+          if (!matchesStoredEntry(stored, parsedEntry)) {
+            throw new Error('AEF evidence ledger replay does not match the stored record');
           }
           continue;
         }
@@ -334,7 +352,8 @@ export class PostgresLedgerStore implements LedgerStore {
       let lastSequence = 0;
       while (lastSequence < physicalCount) {
         const rows = await client.query(
-          `SELECT ledger_sequence, entry_id, entry_json, entry_sha256, previous_sha256
+          `SELECT ledger_sequence, entry_id, request_id, tenant_id, entry_json,
+                  entry_sha256, previous_sha256
              FROM aef_evidence_ledger
             WHERE ledger_sequence > $1
             ORDER BY ledger_sequence ASC
@@ -353,7 +372,7 @@ export class PostgresLedgerStore implements LedgerStore {
           const storedDigest = String(row.entry_sha256 ?? '');
           const storedPrevious = row.previous_sha256 == null ? null : String(row.previous_sha256);
           if (
-            parsed.entryId !== String(row.entry_id) ||
+            !matchesStoredEntry(row, parsed) ||
             entryDigest !== storedDigest ||
             storedPrevious !== previousDigest
           ) {
