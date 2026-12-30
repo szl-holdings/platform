@@ -123,8 +123,9 @@ swap. The control-plane side of the flip is already coded here:
   authenticated transport/deployment contract before production use.
 
   Regression command (stdlib only; loopback HTTP, no external server or GPU):
-  `python3 -m unittest discover -s apps/agentic-gpu -p test_vllm_backend.py -v`
-  from the repository root. The Tests workflow runs this on Python 3.11 and 3.12.
+  `python3 -m unittest discover -s apps/agentic-gpu -p 'test_*.py' -v`
+  from the repository root. The Tests workflow runs the budget, endpoint configuration
+  and loopback probe checks on Python 3.11 and 3.12.
 
 - **`vllm_metrics.py`** turns vLLM's `/metrics` into a slack signal the
   scheduler polls (`slack_signal_fn()`), so proactive piggybacking only fires
