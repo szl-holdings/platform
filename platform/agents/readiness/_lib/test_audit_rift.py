@@ -10,9 +10,11 @@ import base64
 import importlib.util
 import json
 import os
+import sys
 import unittest
 from pathlib import Path
-from unittest.mock import patch
+from types import ModuleType
+from unittest.mock import Mock, mock_open, patch
 
 EXECUTOR = Path(__file__).resolve().parent.parent / "readiness-audit-rift" / "executor.py"
 SPEC = importlib.util.spec_from_file_location("readiness_audit_rift_under_test", EXECUTOR)
@@ -470,6 +472,152 @@ class ClaimRecheckTest(unittest.TestCase):
                 finding, _, _, hub = self.run_audit("readiness-dr", payload)
                 self.assertEqual(finding["status"], "UNVERIFIED")
                 hub.assert_not_called()
+
+
+class PublicDiagnosticTest(unittest.TestCase):
+    """Exceptions can contain private provider details; public reasons must be fixed."""
+
+    PRIVATE = "SYNTHETIC_PRIVATE_DIAGNOSTIC\n" + "x" * 8192
+    AGENT = "readiness-docs"
+    FILE = "receipts/readiness-docs/2026-12-28/2026-12-28T12:00:00Z.json"
+    FETCH_REASON = "receipt retrieval or decoding failed"
+    RECHECK_REASON = "independent claim recheck failed"
+
+    def setUp(self) -> None:
+        self.enterContext(patch.dict(os.environ, {}, clear=True))
+        self.enterContext(patch("socket.socket.connect", side_effect=AssertionError("network forbidden")))
+
+    def hub(self):
+        hub = ModuleType("huggingface_hub")
+        hub.HfApi = Mock()
+        hub.HfApi.return_value.list_repo_files.return_value = [self.FILE]
+        hub.hf_hub_download = Mock(return_value="offline-receipt.json")
+        return hub
+
+    def test_receipt_failures_have_fixed_public_reason(self) -> None:
+        for stage in ("client", "listing", "download", "read", "decode"):
+            with self.subTest(stage=stage):
+                hub = self.hub()
+                reader = mock_open(read_data=json.dumps({"payload": "e30="}))
+                error = RuntimeError(self.PRIVATE)
+                if stage == "client":
+                    hub.HfApi.side_effect = error
+                elif stage == "listing":
+                    hub.HfApi.return_value.list_repo_files.side_effect = error
+                elif stage == "download":
+                    hub.hf_hub_download.side_effect = error
+                elif stage == "read":
+                    reader.side_effect = error
+                else:
+                    # A mapping payload is not a base64-encoded receipt body.
+                    reader = mock_open(read_data=json.dumps({"payload": {self.PRIVATE: 1}}))
+                with patch.dict(sys.modules, {"huggingface_hub": hub}), \
+                        patch("builtins.open", reader), \
+                        patch.object(audit, "reverify_signature") as signature:
+                    finding = audit.audit_peer(self.AGENT)
+                self.assertEqual(finding, {"agent": self.AGENT, "status": "FETCH-ERROR",
+                                           "detail": self.FETCH_REASON})
+                signature.assert_not_called()
+                self.assertNotIn(self.PRIVATE, json.dumps(finding))
+
+    def test_malformed_receipt_encodings_have_fixed_public_reason(self) -> None:
+        contents = (self.PRIVATE, "[]", json.dumps({}), json.dumps({"payload": "a"}),
+                    json.dumps({"payload": base64.b64encode(b"\xff").decode()}),
+                    json.dumps({"payload": base64.b64encode(self.PRIVATE.encode()).decode()}))
+        for content in contents:
+            with self.subTest(content_kind=content[:10]), \
+                    patch.dict(sys.modules, {"huggingface_hub": self.hub()}), \
+                    patch("builtins.open", mock_open(read_data=content)):
+                self.assertEqual(audit.latest_peer_receipt(self.AGENT), {"error": self.FETCH_REASON})
+
+    def test_successful_and_missing_receipt_selection_still_work(self) -> None:
+        hub = self.hub()
+        old = "receipts/readiness-docs/2026-12-27/old.json"
+        hub.HfApi.return_value.list_repo_files.return_value = [
+            self.FILE, "receipts/readiness-other/new.json", old, self.FILE + ".txt"]
+        body = {"payload": {"repos": []}}
+        envelope = {"payload": base64.b64encode(json.dumps(body).encode()).decode()}
+        with patch.dict(sys.modules, {"huggingface_hub": hub}), \
+                patch("builtins.open", mock_open(read_data=json.dumps(envelope))):
+            self.assertEqual(audit.latest_peer_receipt(self.AGENT),
+                             {"file": self.FILE, "envelope": envelope, "body": body})
+        self.assertEqual(hub.hf_hub_download.call_args.args[1], self.FILE)
+        hub.hf_hub_download.reset_mock()
+        hub.HfApi.return_value.list_repo_files.return_value = []
+        with patch.dict(sys.modules, {"huggingface_hub": hub}):
+            self.assertIsNone(audit.latest_peer_receipt(self.AGENT))
+        hub.hf_hub_download.assert_not_called()
+
+    def test_all_claim_recheck_exceptions_have_fixed_public_reason(self) -> None:
+        samples = {
+            "readiness-security": ClaimRecheckTest.red_security(),
+            "readiness-operability": operability_payload(),
+            "readiness-docs": {"repos": [{"repo": "szl-holdings/platform",
+                                           "present": {"README.md": True}}]},
+            "readiness-reliability": ClaimRecheckTest.reliability(),
+            "readiness-observability": ClaimRecheckTest.observability(),
+            "readiness-compliance": ClaimRecheckTest.compliance(),
+            "readiness-dr": {"flagships": [{"verdict": "GREEN",
+                "upload": {"uploaded": True, "path": ClaimRecheckTest.DUMP_PATH},
+                "restore_proof": {"restored": True, "rows": 1}}]},
+        }
+        for agent, payload in samples.items():
+            with self.subTest(agent=agent), \
+                    patch.dict(os.environ, {"A11OY_URL": ClaimRecheckTest.A11OY}), \
+                    patch.object(audit, "latest_peer_receipt", return_value=receipt(payload)), \
+                    patch.object(audit, "reverify_signature", return_value=True), \
+                    patch.object(audit, "gh", side_effect=RuntimeError(self.PRIVATE)), \
+                    patch.object(audit, "http_get", side_effect=RuntimeError(self.PRIVATE)), \
+                    patch.object(audit, "fetch_dataset_file", side_effect=RuntimeError(self.PRIVATE)):
+                finding = audit.audit_peer(agent)
+            self.assertEqual(finding["status"], "RESAMPLE-ERROR")
+            self.assertIs(finding["signature_reverified"], True)
+            self.assertEqual(finding["resample_error"], self.RECHECK_REASON)
+            self.assertNotIn("over_claimed", finding)
+            self.assertNotIn(self.PRIVATE, json.dumps(finding))
+
+    def test_exception_objects_are_never_rendered(self) -> None:
+        class UnprintableError(Exception):
+            def __str__(self):
+                raise AssertionError("exception rendering must not run")
+
+        hub = self.hub()
+        hub.HfApi.side_effect = UnprintableError()
+        with patch.dict(sys.modules, {"huggingface_hub": hub}):
+            self.assertEqual(audit.latest_peer_receipt(self.AGENT), {"error": self.FETCH_REASON})
+        payload = {"repos": [{"repo": "szl-holdings/platform", "present": {"README.md": True}}]}
+        with patch.object(audit, "latest_peer_receipt", return_value=receipt(payload)), \
+                patch.object(audit, "reverify_signature", return_value=True), \
+                patch.object(audit, "gh", side_effect=UnprintableError()):
+            finding = audit.audit_peer(self.AGENT)
+        self.assertEqual(finding["status"], "RESAMPLE-ERROR")
+        self.assertEqual(finding["resample_error"], self.RECHECK_REASON)
+
+    def test_public_emission_remains_amber_with_sanitized_findings(self) -> None:
+        payload = {"repos": [{"repo": "szl-holdings/platform", "present": {"README.md": True}}]}
+        for failure in ("fetch", "recheck"):
+            with self.subTest(failure=failure):
+                hub = self.hub()
+                hub.HfApi.side_effect = RuntimeError(self.PRIVATE)
+                # The fetch case runs the real receipt collector; the recheck case
+                # supplies a previously authenticated receipt and fails only I/O.
+                collector = audit.latest_peer_receipt if failure == "fetch" else lambda _agent: receipt(payload)
+                with patch.dict(sys.modules, {"huggingface_hub": hub}), \
+                        patch.object(audit, "PEERS", [self.AGENT]), \
+                        patch.object(audit, "latest_peer_receipt", side_effect=collector), \
+                        patch.object(audit, "reverify_signature", return_value=True), \
+                        patch.object(audit, "gh", side_effect=RuntimeError(self.PRIVATE)), \
+                        patch.object(audit.khipu, "emit") as emit:
+                    self.assertEqual(audit.main(), 0)
+                emitted = emit.call_args.args[1]
+                self.assertEqual(emitted["meta_verdict"], "AMBER")
+                self.assertEqual(emitted["flagged_agents"], [self.AGENT])
+                finding = emitted["findings"][0]
+                field, reason, status = (("detail", self.FETCH_REASON, "FETCH-ERROR")
+                    if failure == "fetch" else ("resample_error", self.RECHECK_REASON, "RESAMPLE-ERROR"))
+                self.assertEqual(finding[field], reason)
+                self.assertEqual(finding["status"], status)
+                self.assertNotIn(self.PRIVATE, json.dumps(emitted))
 
 
 class MetaVerdictTest(unittest.TestCase):
