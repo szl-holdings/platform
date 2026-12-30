@@ -28,8 +28,10 @@ sorries). Author: **Yachay <yachay@szlholdings.dev>**.
 - **Daily**: operability `30 3`, compliance `10 4`, docs `30 4`, dr `10 5`.
 - **Daily, after the others** (`10 6`): audit-rift — so it always sees fresh peer receipts.
 - All eight share one per-asset lock, `hf-write/dataset/SZLHOLDINGS/readiness-runs`.
-  GitHub cancels a pending run only when a third run joins the group, so start
-  times are kept at least 10 minutes apart (`_lib/test_khipu_publish.py` enforces this).
+  A single writer publishes at a time. The [GitHub Actions queue](https://docs.github.com/en/actions/how-tos/write-workflows/choose-when-workflows-run/control-workflow-concurrency)
+  holds up to 100 pending runs. Overflow still cancels work. Keep schedules at
+  least 10 minutes apart and check receipt freshness after delays. Offline PR
+  checks queue separately per workflow and PR, including superseded commits.
 
 ## Layout
 ```
@@ -54,7 +56,8 @@ appended to the runs dataset:
 ```
 SZLHOLDINGS/readiness-runs
   receipts/<agent>/<UTC-date>/<UTC-timestamp>-<envelope-sha256>.json
-  dr-dumps/<flagship>/<ts>.ndjson      (READINESS-DR backups)
+SZLHOLDINGS/readiness-dr-archives (private)
+  dr-dumps/<flagship>/<ts>.ndjson      (validated NDJSON only)
 ```
 
 The digest suffix is SHA-256 of the exact envelope bytes uploaded to the Hub.

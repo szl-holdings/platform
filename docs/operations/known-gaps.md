@@ -1,5 +1,13 @@
 # SZL Holdings â€” Known Gaps Register (Security & Operations)
 
+### DR-01a219d0 - coverage and archive readback
+
+The readiness DR job now requires every registered target to pass a SQLite
+round trip and private archive readback. A receipt is emitted for incomplete
+coverage. Live endpoint availability, private archive permissions and complete
+signed coverage still need a hosted run. Platform database restoration and
+recovery objectives remain separate open gates.
+
 ### AEF-POSTGRES-ADMISSION-20261126 - source gate repaired
 
 - Status: source-level repair applied in `apps/alloy-embedding-api`.

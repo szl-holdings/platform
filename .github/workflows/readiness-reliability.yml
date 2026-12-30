@@ -13,15 +13,12 @@ on:
 
 permissions: {}
 
-# All eight readiness agents append to one Hub dataset, so they share one
-# per-asset lock (HF plan D3). GitHub keeps one running and one pending run per
-# group and cancels a pending run only when a third one queues, so the
-# schedules are staggered at least 10 minutes apart (no two agents share a slot).
-# pull_request runs only the offline contract (no Hub writes), so they must
-# not share the fleet publish lock or wait behind scheduled publishers.
+# Serialize all dataset publishers. Delayed schedules and manual runs can
+# overlap, so keep pending receipts queued behind the active writer.
 concurrency:
   group: ${{ github.event_name == 'pull_request' && format('readiness-pr/{0}/{1}', github.workflow, github.event.pull_request.number) || 'hf-write/dataset/SZLHOLDINGS/readiness-runs' }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+  cancel-in-progress: false
+  queue: max
 
 jobs:
   run:

@@ -7,6 +7,8 @@ import io
 import json
 import os
 import sqlite3
+import sys
+import types
 import unittest
 from pathlib import Path
 import unittest.mock as mock
@@ -94,7 +96,8 @@ class RestoreProofTest(unittest.TestCase):
     def test_json_unicode_separators_are_preserved_inside_a_record(self) -> None:
         proof = dr.restore_proof(ndjson({"key": "key\u2028separator", "value": "value\u2029separator"}))
         self.assertIs(proof["restored"], True)
-        self.assertEqual(proof["sample_key"], "key\u2028separator")
+        self.assertEqual(proof["verified_rows"], 1)
+        self.assertNotIn("sample_key", proof)
 
     def test_non_json_whitespace_is_not_silently_removed(self) -> None:
         for prefix in (b"\x0b", "\u00a0".encode("utf-8")):
@@ -145,9 +148,71 @@ class FlagshipRestoreTest(unittest.TestCase):
     def test_valid_restore_is_bounded_to_local_sqlite(self) -> None:
         with mock.patch.object(dr, "fetch", return_value=ndjson({"key": "a", "value": 1})):
             result = dr.dr_flagship(self.flagship)
-        self.assertEqual(result["verdict"], "GREEN")
+        self.assertEqual(result["verdict"], "RED")
         self.assertEqual(result["restore_proof"]["restore_target"], "in-memory SQLite")
         self.assertIs(result["upload"]["uploaded"], False)
+
+    def test_bad_dump_never_enters_archive(self):
+        with mock.patch.object(dr, "fetch", return_value=b"<html>"), \
+                mock.patch.object(dr, "archive") as archive:
+            self.assertEqual(dr.dr_flagship(self.flagship)["verdict"], "RED")
+            archive.assert_not_called()
+
+    def test_fetch_status_distinguishes_absent_from_unavailable(self):
+        for status, verdict in [(404, "SKIPPED"), (403, "RED"), (500, "RED")]:
+            error = dr.urllib.error.HTTPError("offline", status, "private details", {}, None)
+            with mock.patch.object(dr.urllib.request, "urlopen", side_effect=error):
+                result = dr.dr_flagship(self.flagship)
+                self.assertEqual(result["verdict"], verdict)
+                self.assertNotIn("private details", json.dumps(result))
+        with mock.patch.object(dr, "fetch", side_effect=TimeoutError):
+            self.assertEqual(dr.dr_flagship(self.flagship)["verdict"], "RED")
+
+    def test_archive_requires_private_identity_and_exact_restore(self):
+        data = ndjson({"key": "private identifier", "value": 1})
+        api = mock.Mock()
+        api.upload_file.return_value.oid = "a" * 40
+        module = types.SimpleNamespace(HfApi=mock.Mock(return_value=api))
+        with mock.patch.dict(sys.modules, {"huggingface_hub": module}), \
+                mock.patch.dict(os.environ, {"HF_TOKEN": "offline"}), \
+                mock.patch.object(dr, "fetch", return_value=data):
+            for private, repo in [(False, dr.dr_archive.DATASET), (True, "other")]:
+                api.dataset_info.return_value = types.SimpleNamespace(id=repo, private=private)
+                self.assertEqual(dr.dr_flagship(self.flagship)["verdict"], "RED")
+                api.upload_file.assert_not_called()
+            api.dataset_info.return_value = types.SimpleNamespace(id=dr.dr_archive.DATASET, private=True)
+
+            def download(repo, path, **kwargs):
+                self.assertEqual(repo, dr.dr_archive.DATASET)
+                self.assertEqual(kwargs["revision"], "a" * 40)
+                self.assertIs(kwargs["force_download"], True)
+                file = Path(kwargs["cache_dir"]) / "copy"
+                file.write_bytes(data)
+                return file
+
+            api.hf_hub_download.side_effect = download
+            result = dr.dr_flagship(self.flagship)
+            self.assertEqual(result["verdict"], "GREEN")
+            self.assertTrue(dr.verified(result))
+            self.assertEqual(api.upload_file.call_args.kwargs["repo_id"], dr.dr_archive.DATASET)
+            self.assertNotIn("private identifier", json.dumps(result))
+            api.upload_file.return_value.oid = "main"
+            self.assertEqual(dr.dr_flagship(self.flagship)["verdict"], "RED")
+            api.hf_hub_download.assert_called_once()
+            api.upload_file.side_effect = RuntimeError("private identifier")
+            failure = dr.dr_flagship(self.flagship)
+            self.assertEqual(failure["verdict"], "RED")
+            self.assertNotIn("private identifier", json.dumps(failure))
+
+    def test_changed_value_with_same_row_count_is_red(self):
+        data = ndjson({"key": "a", "value": 1})
+        with mock.patch.object(dr, "fetch", return_value=data), \
+                mock.patch.object(dr.dr_archive, "private_client"), \
+                mock.patch.object(dr.dr_archive, "readback", return_value=ndjson({"key": "a", "value": 2})):
+            result = dr.dr_flagship(self.flagship)
+        self.assertEqual(result["verdict"], "RED")
+        self.assertIs(result["upload"]["uploaded"], True)
+        self.assertIs(result["upload"]["verified"], False)
 
     def test_successful_local_restore_does_not_bypass_failed_publish(self) -> None:
         with mock.patch.dict(os.environ, {"GITHUB_ACTIONS": "true"}), \
@@ -158,6 +223,43 @@ class FlagshipRestoreTest(unittest.TestCase):
             with self.assertRaises(SystemExit) as caught:
                 dr.main()
         self.assertEqual(caught.exception.code, 1)
+
+
+class CoverageTest(unittest.TestCase):
+    def test_main_contract(self):
+        good = {"flagship": "a", "verdict": "GREEN",
+                "restore_proof": {"restored": True, "rows": 1, "verified_rows": 1},
+                "upload": {"uploaded": True, "verified": True}}
+        cases = [
+            ("empty", [], 1, "RED"),
+            ("five_skipped", [{"flagship": str(i), "verdict": "SKIPPED"} for i in range(5)], 1, "RED"),
+            ("all_good", [good, dict(good, flagship="b")], 0, "GREEN"),
+            ("duplicate", [good, good], 1, "RED"),
+            ("mixed_skip", [good, {"flagship": "b", "verdict": "SKIPPED"}], 1, "RED"),
+            ("partial_red", [good, dict(good, flagship="b", verdict="RED")], 1, "RED"),
+            ("missing_upload", [dict(good, upload=None)], 1, "RED"),
+            ("failed_upload", [dict(good, upload={"uploaded": False, "verified": True})], 1, "RED"),
+            ("unverified_upload", [dict(good, upload={"uploaded": True, "verified": False})], 1, "RED"),
+            ("wrong_rows", [dict(good, restore_proof=dict(good["restore_proof"], rows=2))], 1, "RED"),
+        ]
+        for name, rows, code, verdict in cases:
+            targets = [{"name": r["flagship"]} for r in rows]
+            with self.subTest(name), mock.patch.object(dr.khipu, "FLAGSHIPS", targets), \
+                    mock.patch.object(dr, "dr_flagship", side_effect=rows), \
+                    mock.patch.object(dr.khipu, "emit") as emit, \
+                    mock.patch.object(dr.khipu, "require_published") as publish:
+                self.assertEqual(dr.main(), code)
+                self.assertEqual(dr.dr_flagship.call_count, len(rows))
+                emit.assert_called_once()
+                agent, payload = emit.call_args.args
+                self.assertEqual(agent, dr.AGENT)
+                self.assertEqual(payload["flagships"], rows)
+                self.assertEqual(payload["meta_verdict"], verdict)
+                self.assertEqual(payload["verified_backups"], sum(map(dr.verified, rows)))
+                publish.assert_called_once()
+                self.assertEqual(publish.call_args.kwargs["what"], "DR dump")
+                if name == "missing_upload":
+                    self.assertIs(publish.call_args.args[0][0]["uploaded"], False)
 
 
 if __name__ == "__main__":

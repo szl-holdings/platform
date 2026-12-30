@@ -61,41 +61,62 @@
 const AGENTS = ["readiness-reliability","readiness-security","readiness-observability",
   "readiness-operability","readiness-compliance","readiness-docs","readiness-dr","readiness-audit-rift"];
 
-// Roll up a receipt payload into one top-level verdict + target summary.
-function rollup(agent, body){
-  const p = (body && body.payload) || {};
-  let verdicts = [];
-  let targets = 0;
-  const collect = (arr, key) => { if(Array.isArray(arr)){ targets += arr.length;
-    arr.forEach(x => { if(x[key]) verdicts.push(x[key]); }); } };
-  collect(p.flagships,"verdict"); collect(p.repos,"verdict");
-  if(p.meta_verdict) verdicts.push(p.meta_verdict);
-  if(p.trace_continuity_matrix){ targets += p.trace_continuity_matrix.length; }
-  // worst-of rollup
-  const order = {RED:0,AMBER:1,SKIPPED:2,GREEN:3,"NO-RECEIPT":0};
-  let top = "UNKNOWN";
-  if(verdicts.length){
-    top = verdicts.reduce((a,b)=> (order[a]??9) <= (order[b]??9) ? a : b);
+// Report only counts. Untrusted receipt claims never determine the verified verdict.
+function drSummary(rows){
+  if(!Array.isArray(rows)) return "Invalid DR report";
+  if(!rows.length) return "No DR targets";
+  const names = new Set();
+  let local = 0, skipped = 0, failed = 0, readbacks = 0;
+  for(const r of rows){
+    if(typeof r?.flagship !== "string" || !r.flagship.trim() || names.has(r.flagship)
+        || !["SKIPPED", "RED", "GREEN"].includes(r.verdict)) return "Invalid DR report";
+    names.add(r.flagship);
+    if(r.verdict === "SKIPPED"){ skipped++; continue; }
+    const p = r.restore_proof;
+    const restored = p?.restored === true && Number.isSafeInteger(p.rows)
+      && p.rows > 0 && p.verified_rows === p.rows;
+    if(restored) local++;
+    if(r.verdict === "RED" || !restored) failed++;
+    else if(r.upload?.uploaded === true && r.upload.verified === true) readbacks++;
   }
-  return {top, targets};
+  const label = readbacks === 1 ? "archive readback" : "archive readbacks";
+  return `${local}/${rows.length} SQLite checks passed · ${skipped} skipped · ${failed} failed · ${readbacks} ${label}`;
 }
 
-async function fetchLatest(dataset, agent){
-  // List files under receipts/<agent>/ via the HF datasets tree API.
-  const api = `https://huggingface.co/api/datasets/${dataset}/tree/main/receipts/${agent}?recursive=true`;
-  const r = await fetch(api);
+function targetSummary(agent, body){
+  const p = body?.payload;
+  if(agent === "readiness-dr") return drSummary(p?.flagships);
+  const count = [p?.flagships, p?.repos, p?.trace_continuity_matrix]
+    .reduce((sum, rows) => sum + (Array.isArray(rows) ? rows.length : 0), 0);
+  return count ? `${count} claimed` : "—";
+}
+
+// A recursive tree page truncates long histories. Fetch one full manifest for
+// all lanes and pin every download to the same immutable dataset revision.
+async function snapshot(dataset){
+  if(!/^[\w.-]+\/[\w.-]+$/.test(dataset)) throw new Error("invalid dataset");
+  const r = await fetch(`https://huggingface.co/api/datasets/${dataset}?expand=siblings&expand=sha`);
   if(!r.ok) throw new Error("dataset list unavailable");
-  const tree = await r.json();
-  if(!Array.isArray(tree)) throw new Error("invalid dataset listing");
-  const files = tree.filter(t=>t.type==="file" && t.path.endsWith(".json")).map(t=>t.path).sort();
+  const manifest = await r.json();
+  if(!Array.isArray(manifest.siblings) || !/^[a-f0-9]{40}$/.test(manifest.sha))
+    throw new Error("invalid dataset listing");
+  return manifest;
+}
+
+async function fetchLatest(dataset, agent, manifest){
+  const prefix = `receipts/${agent}/`;
+  const files = manifest.siblings.map(t => t?.rfilename).filter(path =>
+    typeof path === "string" && path.startsWith(prefix)
+      && /^\d{4}-\d\d-\d\d\/\d{4}-\d\d-\d\dT\d\d-\d\d-\d\dZ(?:-[0-9a-f]{64})?\.json$/.test(path.slice(prefix.length)));
   if(!files.length) return null;
-  const latest = files[files.length-1];
-  const raw = await fetch(`https://huggingface.co/datasets/${dataset}/resolve/main/${latest}`);
+  const latest = files.sort().at(-1);
+  const raw = await fetch(`https://huggingface.co/datasets/${dataset}/resolve/${manifest.sha}/${latest}`);
   if(!raw.ok) throw new Error("receipt unavailable");
   const env = await raw.json();
-  let body = null;
-  try { body = JSON.parse(atob(env.payload)); } catch(e){}
-  return {env, body, file:latest};
+  const bytes = Uint8Array.from(atob(env.payload), c => c.charCodeAt(0));
+  const body = JSON.parse(new TextDecoder("utf-8", {fatal:true}).decode(bytes));
+  if(body?.agent !== agent) throw new Error("wrong lane");
+  return {env, body};
 }
 
 function cell(row, value, className){
@@ -117,7 +138,9 @@ function row(tbody, agent, verdict, targets, timestamp, signature){
   tbody.appendChild(tr);
 }
 
+let generation = 0;
 async function load(){
+  const request = ++generation;
   const dataset = document.getElementById("dataset").value.trim();
   const tbody = document.getElementById("rows");
   const status = document.getElementById("status");
@@ -125,20 +148,26 @@ async function load(){
   status.textContent = "fetching…";
   let any = false;
   let errors = 0;
+  const listing = snapshot(dataset);
   for(const agent of AGENTS){
     try {
-      const rec = await fetchLatest(dataset, agent);
+      const rec = await fetchLatest(dataset, agent, await listing);
+      if(request !== generation) return;
       if(!rec){ row(tbody, agent, "NO-RECEIPT", "—", "—", "—"); }
       else {
         any = true;
-        const {targets} = rollup(agent, rec.body);
+        const targets = targetSummary(agent, rec.body);
         const ts = rec.body && typeof rec.body.emitted_at_utc === "string" ?
           `claimed ${rec.body.emitted_at_utc}` : "—";
         const signed = rec.env && rec.env.signed === true ?
           "claimed signed · unverified" : "unsigned";
-        row(tbody, agent, "UNVERIFIED", targets ? `${targets} claimed` : "—", ts, signed);
+        row(tbody, agent, "UNVERIFIED", targets, ts, signed);
       }
-    } catch(e){ errors++; row(tbody, agent, "FETCH-ERROR", "—", "—", "—"); }
+    } catch(e){
+      if(request !== generation) return;
+      errors++;
+      row(tbody, agent, "FETCH-ERROR", "—", "—", "—");
+    }
   }
   status.textContent = errors ? `${errors} fetch error(s); signer unverified` :
     any ? "loaded · signer unverified" : "no receipts yet (agents have not posted)";

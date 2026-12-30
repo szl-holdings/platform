@@ -32,6 +32,7 @@ from __future__ import annotations
 import base64
 import contextlib
 import datetime as dt
+import hashlib
 import json
 import os
 import re
@@ -42,6 +43,7 @@ import urllib.error
 import urllib.request
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "_lib"))
+import dr_archive  # noqa: E402
 import khipu  # noqa: E402
 
 AGENT = "readiness-audit-rift"
@@ -423,7 +425,24 @@ def audit_peer(agent: str) -> dict:
                         or type(claimed) is not int or claimed <= 0):
                     return {**finding, "status": "UNVERIFIED",
                             "reason": "reported DR dump path or row count is missing or invalid"}
-                observed = restorable_rows(fetch_dataset_file(path))
+                upload = target["upload"]
+                if "storage" in upload:
+                    digest = upload.get("sha256")
+                    if (upload["storage"] != dr_archive.STORAGE or upload.get("verified") is not True
+                            or not isinstance(digest, str) or not re.fullmatch("[0-9a-f]{64}", digest)
+                            or not path.startswith(f"dr-dumps/{target.get('flagship')}/")):
+                        return {**finding, "status": "UNVERIFIED", "reason": "invalid archive claim"}
+                    try:
+                        data = dr_archive.readback(dr_archive.private_client(), path, upload.get("revision"))
+                    except Exception:
+                        return {**finding, "status": "RESAMPLE-ERROR", "reason": "archive readback failed"}
+                    if hashlib.sha256(data).hexdigest() != digest or len(data) != upload.get("bytes"):
+                        return {**finding, "status": "FLAGGED", "over_claimed": True,
+                                "reason": "archive digest or size mismatch"}
+                else:
+                    # Legacy receipts stored public dumps without a storage marker.
+                    data = fetch_dataset_file(path)
+                observed = restorable_rows(data)
                 finding["resampled_dump"] = path
                 finding["claimed_rows"] = claimed
                 finding["independent_rows"] = observed

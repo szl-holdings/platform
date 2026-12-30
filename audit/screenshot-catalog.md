@@ -1686,3 +1686,10 @@ Normal Tab traversal reached both labeled mobile scroll regions, and ArrowRight 
   - viewport: `390 x 844` (full-page PNG)
   - artifact_sha256: `1bedcc40e783946e365b37281a5363f428eafb072b38cc36b4169a7f06611aab`
   - sidecar: [a11oy-command-evidence-demo-2026-11-17-3b3dfa63251f.json](../docs/assets/screenshots/current/a11oy-command-evidence-demo-2026-11-17-3b3dfa63251f.json)
+
+## DR coverage, 2026-12-29
+
+- [Live dashboard](../docs/assets/screenshots/current/szl-dr-coverage-2026-12-29.png) and [proof packet](../docs/assets/screenshots/current/szl-dr-coverage-2026-12-29.metadata.md)
+- Source revision e8abfd5851b31b6ec7e7a1ee49198cccfeb49d41 captured by Codex at 2026-12-29T01:27:49.434304+00:00
+- Route http://127.0.0.1:39803/dashboard.html at 1440 by 990, scale 1
+- PNG SHA-256 080b9e5cde85ebb2412fd0784c6b647d1c404dbedda9c5a19778b3ae72f372e6

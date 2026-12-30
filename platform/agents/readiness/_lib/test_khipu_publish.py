@@ -8,8 +8,7 @@ touches the network or the Hub.
   without credentials only warns.
 - All eight agent workflows share the per-asset lock
   hf-write/dataset/SZLHOLDINGS/readiness-runs (HF plan D3), pin the hub client
-  (plan D6), and start at least 10 minutes apart (GitHub cancels a pending run
-  only when a third run joins the group).
+  (plan D6), queue pending runs, and stagger schedules by at least 10 minutes.
 
 Every readiness workflow runs this suite before its agent, so a scheduled run
 with a broken contract fails before it publishes anything.
@@ -655,7 +654,7 @@ class FleetWorkflowContractTest(unittest.TestCase):
             r"github\.event\.pull_request\.number\) \|\| '"
             + re.escape(LOCK)
             + r"' \}\}\n"
-            r"  cancel-in-progress: \$\{\{ github\.event_name == 'pull_request' \}\}$"
+            r"  cancel-in-progress: false\n  queue: max$"
         )
         for agent, text in self.text.items():
             with self.subTest(agent=agent):
@@ -666,7 +665,7 @@ class FleetWorkflowContractTest(unittest.TestCase):
                     continue
                 self.assertRegex(
                     text,
-                    rf"(?m)^concurrency:\n  group: {re.escape(LOCK)}\n  cancel-in-progress: false$",
+                    rf"(?m)^concurrency:\n  group: {re.escape(LOCK)}\n  cancel-in-progress: false\n  queue: max$",
                 )
                 self.assertNotIn("event_name", text)
 
@@ -704,6 +703,7 @@ class FleetWorkflowContractTest(unittest.TestCase):
 
     def test_named_lanes_retain_the_public_receipt(self) -> None:
         retained = {
+            "readiness-dr",
             "readiness-security",
             "readiness-compliance",
             "readiness-reliability",
@@ -726,7 +726,10 @@ class FleetWorkflowContractTest(unittest.TestCase):
                 self.assertGreaterEqual(path_at, 0)
                 self.assertLess(path_at, executor)
                 self.assertLess(executor, upload)
-                self.assertIn("actions: write", text)
+                if agent == "readiness-dr":
+                    self.assertNotIn("actions: write", text)
+                else:
+                    self.assertIn("actions: write", text)
                 self.assertIn("if: always()", text)
                 self.assertIn("if-no-files-found: warn", text)
                 self.assertIn("retention-days: 14", text)
