@@ -1,0 +1,26 @@
+SZL readiness receipt digest (szl.readiness.receipt-digest/v1)
+Read-only rendering of the envelope's own claims; this digest verifies nothing.
+
+identity
+  agent:          readiness-reliability
+  receipt schema: szl.readiness.receipt/v1
+  doctrine:       v11 (749/14/163)
+
+timestamps
+  emitted_at_utc: 2026-12-26T17:06:01Z
+
+verification references (claims as recorded; UNVERIFIED here)
+  payloadType:    application/vnd.szl.khipu+json
+  payloadSha256:  a8a1f1810ab375fbaff43cb306f4f36514572668bc1df8f5f537618203d08a46 (recomputed over payload bytes: match)
+  signed:         false  (honest unsigned envelope)
+  fleet key pin:  platform/agents/readiness/_lib/fleet_signer.json
+  verify via:     readiness-audit-rift (peer verification); the readiness-pr-admission gate
+
+subject and decision (as claimed by the receipt payload)
+  flagship a11oy: RED — OPERATOR_AUTH_UNAVAILABLE (healthz 1.0, khipu_sign 0.0, khipu_verify 0.0, metrics 1.0)
+  flagship amaru: RED — HF_SPACE_AUTH_UNAVAILABLE (healthz 0.0, khipu_sign 0.0, khipu_verify 0.0, metrics 0.0)
+  flagship sentra: GREEN (healthz 1.0, khipu_sign 1.0, khipu_verify 1.0, metrics 1.0)
+  flagship killinchu: GREEN (healthz 1.0, khipu_sign 1.0, khipu_verify 1.0, metrics 1.0)
+  flagship rosie: RED — HF_SPACE_AUTH_UNAVAILABLE (healthz 0.0, khipu_sign 0.0, khipu_verify 0.0, metrics 0.0)
+  pass_criteria: p99_max_ms=800.0, success_min=0.995, verified_receipt_success_min=0.995
+  window_seconds: 60
