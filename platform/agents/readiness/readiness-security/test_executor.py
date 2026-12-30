@@ -607,6 +607,46 @@ class SecurityReadinessTest(unittest.TestCase):
                                    heads=[head, head, dict(head, head_sha=OLD)])
         self.assertEqual(data["overall_verdict"], "HOLD")
 
+    def test_missing_and_running_controls_need_one_complete_stable_observation(self):
+        runs = [run(f["name"], run_id=i) for i, f in enumerate(WORKFLOW_FILES, 1)]
+        pending = dict(runs[0], status="in_progress", conclusion=None)
+        first = self._first_listing([pending, runs[1]])
+        for observed, expected in (
+            (runs, "GREEN"),
+            ([pending, *runs[1:]], "HOLD"),
+            ([runs[2]], "HOLD"),
+            ([dict(runs[0], id=9), *runs[1:]], "HOLD"),
+            ([runs[0], dict(runs[1], id=9), runs[2]], "HOLD"),
+            ([dict(runs[0], head_sha=OLD), *runs[1:]], "HOLD"),
+            ([dict(runs[0], conclusion="failure"), *runs[1:]], "RED"),
+        ):
+            with self.subTest(expected=expected, ids=[r['id'] for r in observed]):
+                data, calls, reads = self._observe(first, self._first_listing(observed))
+                self.assertEqual((calls, data["overall_verdict"]), (2, expected))
+                row = data["repos"][0]
+                self.assertCountEqual(row["workflow_recheck"]["initial"], [
+                    "workflow:sbom:RUN_IN_PROGRESS", "workflow:gitleaks:NO_CURRENT_HEAD_RUN"])
+                if expected == "GREEN":
+                    self.assertEqual(reads, 3)
+                    self.assertEqual(row["workflow_recheck"]["status"], "CONFIRMED")
+
+    def test_mixed_listing_rejects_movement_and_unbound_pending_runs(self):
+        runs = [run(f["name"], run_id=i) for i, f in enumerate(WORKFLOW_FILES, 1)]
+        pending = [dict(r, status="in_progress", conclusion=None) for r in runs[:2]]
+        complete = self._first_listing(runs)
+        head = {"status": "OBSERVED", "default_branch": "main", "head_sha": HEAD}
+        data, calls, _ = self._observe(self._first_listing(pending), complete,
+                                       heads=[head, head, dict(head, head_sha=OLD)])
+        self.assertEqual((calls, data["overall_verdict"]), (2, "HOLD"))
+        for invalid in ({"run_id": None}, {"run_id": 0}, {"run_id": True},
+                        {"run_head_sha": OLD}, {"status": "STALE_RUN"}):
+            with self.subTest(invalid=invalid):
+                first = self._first_listing(pending)
+                first["controls"]["sbom"].update(invalid)
+                data, calls, _ = self._observe(first, complete)
+                self.assertEqual((calls, data["overall_verdict"]), (1, "HOLD"))
+                self.assertNotIn("workflow_recheck", data["repos"][0])
+
     def test_partial_first_listing_must_pin_every_previously_seen_run(self):
         runs = [run(f["name"], run_id=i) for i, f in enumerate(WORKFLOW_FILES, 1)]
         full = self._first_listing(runs)

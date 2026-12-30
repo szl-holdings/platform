@@ -90,10 +90,11 @@ At the end of a complete inventory, revisit up to six AMBER rows. Eligible
 rows have only `RUN_IN_PROGRESS` or `RUN_LIST_CHANGED` reasons. One other
 case is a complete workflow discovery and run listing where at least one
 required control reports `NO_CURRENT_HEAD_RUN` and every other control
-already has a successful run bound to this head. GitHub can expose runs at
-different times. The second observation must independently contain every
-successful control with the same workflow files, positive run IDs and an
-unchanged head. Previously observed IDs must match. A partial second
+has a successful or in-progress run bound to this head. For example, one
+job can be running before a sibling appears in the listing. An in-progress
+job must keep its original run ID and finish successfully. The second observation
+must independently contain every successful control with the same workflow
+files, positive run IDs and an unchanged head. Previously observed IDs must match. A partial second
 observation stays on hold. No runs are started by this collector.
 
 Never retry a failed control, a malformed page, an invalid timestamp or

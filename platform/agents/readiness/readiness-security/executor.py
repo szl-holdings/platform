@@ -644,7 +644,8 @@ def _awaiting_first_runs(wf: dict, head_sha: str) -> set[str]:
             return set()
         if control.get("status") == "NO_CURRENT_HEAD_RUN" and "run_id" not in control:
             absent.add(name)
-        elif (control.get("status") != "SUCCESS" or control.get("run_head_sha") != head_sha
+        elif (control.get("status") not in ("SUCCESS", "RUN_IN_PROGRESS")
+              or control.get("run_head_sha") != head_sha
               or type(control.get("run_id")) is not int or control["run_id"] <= 0):
             return set()
     return absent
@@ -663,7 +664,12 @@ def _recheck_unsettled(report: list[dict], deadline: float) -> None:
             continue
         first_runs = _awaiting_first_runs(row["workflows"], row.get("head", {}).get("head_sha"))
         if first_runs:
-            if set(reasons) != {f"workflow:{name}:NO_CURRENT_HEAD_RUN" for name in first_runs}:
+            # An absent first run can coexist with visible, still-running
+            # siblings. Keep every observed ID bound across both reads.
+            expected = {f"workflow:{name}:NO_CURRENT_HEAD_RUN" for name in first_runs}
+            expected.update(f"workflow:{name}:RUN_IN_PROGRESS" for name in REQUIRED_WORKFLOWS
+                            if row["workflows"]["controls"][name]["status"] == "RUN_IN_PROGRESS")
+            if set(reasons) != expected:
                 continue
         elif not eligible.issuperset(reasons):
             continue
