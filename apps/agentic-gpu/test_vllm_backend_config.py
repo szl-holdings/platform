@@ -92,7 +92,8 @@ def test_configured_endpoint_is_handed_to_the_daemon():
            vb.OLLAMA_ENDPOINT_ENV: "http://127.0.0.1:11434/v1"}
     choice = vb.select_backend(environ=env, vllm_probe=lambda: True, ollama_probe=lambda: True)
     assert choice.backend == "vllm" and choice.endpoint == "http://127.0.0.1:8000/v1"
-    fallback = vb.select_backend(environ=env, vllm_probe=lambda: False, ollama_probe=lambda: True)
+    fallback = vb.select_backend(environ=env, vllm_probe=lambda: False, ollama_probe=lambda: True,
+                                 ollama_locality=lambda: "local")
     assert fallback.backend == "ollama" and fallback.endpoint == "http://127.0.0.1:11434/v1"
     try:
         vb.select_backend(environ={vb.VLLM_ENDPOINT_ENV: "http://8.8.8.8/v1"},
@@ -133,12 +134,15 @@ def test_daemon_probe_matches_the_selected_backend():
            vb.OLLAMA_ENDPOINT_ENV: "http://127.0.0.1:11434/v1"}
     up = vb.select_backend(environ=env, vllm_probe=lambda: True, ollama_probe=lambda: True)
     assert vb.daemon_kwargs(up)["probe"] is vb.probe_vllm_health
-    ol = vb.select_backend(environ=env, vllm_probe=lambda: False, ollama_probe=lambda: True)
-    assert vb.daemon_kwargs(ol)["probe"] is vb.probe_ollama
+    ol = vb.select_backend(environ=env, vllm_probe=lambda: False, ollama_probe=lambda: True,
+                           ollama_locality=lambda: "local")
+    probe = vb.daemon_kwargs(ol)["probe"]
+    assert probe.func is vb.probe_ollama_model and probe.keywords == {"model": ol.model}
     down = vb.select_backend(environ=env, vllm_probe=lambda: False, ollama_probe=lambda: False)
     kw = vb.daemon_kwargs(down)
     assert kw["probe"]("http://127.0.0.1:8000/v1") is False and kw["_sovereign"] is False
-    ok("daemon probe is the selected backend's probe; fallback never reports live")
+    ok("daemon probe is the selected backend's probe (Ollama checks the model); "
+       "fallback never reports live")
 
 
 if __name__ == "__main__":

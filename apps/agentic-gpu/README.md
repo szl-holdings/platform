@@ -32,7 +32,11 @@ iteration scheduler.
   **`sovereign:true` ONLY when the local endpoint actually serves** — the daemon
   derives posture from a live probe and honestly reports router fallback when
   the box is unreachable. The half-state (banner sovereign while a router
-  serves) is the only unacceptable outcome.
+  serves) is the only unacceptable outcome. An answering Ollama is not enough:
+  it also proxies `:cloud` models (for example `kimi-k3.1-pro:cloud` to
+  `https://ollama.com`), so Ollama counts as sovereign only when its `/api/tags`
+  lists the model as installed. `harvest_runner.health()` reports
+  `sovereign:mixed` when local and cloud models share one Ollama.
 - This does not touch Λ (Conjecture 1) or the locked-8.
 
 ## Files

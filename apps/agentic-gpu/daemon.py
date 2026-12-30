@@ -156,7 +156,7 @@ class ResidentDaemon:
         """Honest posture: sovereign:true ONLY when the local endpoint serves."""
         self.serving_local = self._probe(self.endpoint)
         self.posture = "sovereign:true (local serves)" if self.serving_local \
-            else "sovereign:false (local endpoint not reachable; router fallback)"
+            else "sovereign:false (no local serve confirmed; router fallback)"
 
     def step(self, now: int) -> dict:
         """One iteration of the resident loop. Returns an honest trace record."""

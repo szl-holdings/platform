@@ -117,29 +117,31 @@ class MetricsFailClosed(unittest.TestCase):
 
 class HarvestHealthFailClosed(unittest.TestCase):
     def _health(self, **env):
+        tags = {"models": [{"name": "khipu-q4km-eval:latest"}]}
         with patch.dict(os.environ, _env_without_endpoints(**env), clear=True), \
-                patch("urllib.request.urlopen") as urlopen:
-            response = MagicMock()
-            response.__enter__.return_value.status = 200
-            urlopen.return_value = response
-            return harvest_runner.health(), urlopen
+                patch.object(backend, "_http_get", return_value=200) as get, \
+                patch.object(backend, "_http_get_json", return_value=tags) as get_json:
+            return harvest_runner.health(), get, get_json
 
     def test_unset_endpoint_is_reported_and_not_probed(self):
-        out, urlopen = self._health()
-        urlopen.assert_not_called()
+        out, get, get_json = self._health()
+        get.assert_not_called()
+        get_json.assert_not_called()
         self.assertTrue(out["sovereign_hint"].startswith("sovereign:false"))
         self.assertIn("SZL_OLLAMA_ENDPOINT", out["sovereign_hint"])
 
     def test_invalid_endpoint_is_refused_and_not_probed(self):
-        out, urlopen = self._health(SZL_OLLAMA_ENDPOINT="http://8.8.8.8:11434/v1")
-        urlopen.assert_not_called()
+        out, get, get_json = self._health(SZL_OLLAMA_ENDPOINT="http://8.8.8.8:11434/v1")
+        get.assert_not_called()
+        get_json.assert_not_called()
         self.assertTrue(out["sovereign_hint"].startswith("sovereign:false"))
         self.assertIn("refused", out["sovereign_hint"])
 
     def test_configured_endpoint_is_the_one_probed(self):
-        out, urlopen = self._health(SZL_OLLAMA_ENDPOINT=OLLAMA)
-        self.assertEqual(urlopen.call_count, 1)
-        self.assertEqual(urlopen.call_args.args[0].full_url, OLLAMA + "/models")
+        out, get, get_json = self._health(SZL_OLLAMA_ENDPOINT=OLLAMA)
+        self.assertEqual([c.args[0] for c in get.call_args_list], [OLLAMA + "/models"])
+        self.assertEqual([c.args[0] for c in get_json.call_args_list],
+                         ["http://127.0.0.1:11434/api/tags"])
         self.assertTrue(out["sovereign_hint"].startswith("sovereign:true"))
 
 

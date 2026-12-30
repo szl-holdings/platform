@@ -30,6 +30,10 @@ DOCTRINE (v11/v12):
     reports which endpoint answered (or that NEITHER did → router fallback); it
     never claims sovereignty for an endpoint that didn't respond. The half-state
     (banner sovereign while a router serves) is the only unacceptable outcome.
+  - **An answering Ollama is not proof the model is local.** Ollama proxies
+    `:cloud` models (e.g. `kimi-k3.1-pro:cloud` → `https://ollama.com`) through
+    the same `/v1` API. Ollama is sovereign only when its native `/api/tags`
+    lists the model with no `remote_host`; cloud, missing or unreadable is not.
   - Pure stdlib (urllib). No scheduler change. Reactive is never gated here.
 
 Pattern + motivation: **Agent.xpu** (Han et al., arXiv:2506.24045, 2025) —
@@ -39,6 +43,7 @@ work without starving reactive turns.
 """
 from __future__ import annotations
 
+import functools
 import ipaddress
 import json
 import os
@@ -151,6 +156,32 @@ def _http_get(url: str, timeout: float) -> Optional[int]:
         return None
 
 
+_MAX_JSON_BYTES = 1 << 20
+
+
+def _http_get_json(url: str, timeout: float) -> Optional[object]:
+    """GET `url` and parse its JSON body, or None on any failure.
+
+    Same rules as `_http_get`: no auth header, no redirects, never raises. A
+    non-2xx status, an oversized body or invalid JSON is None, not evidence.
+    """
+    try:
+        req = urllib.request.Request(url, method="GET")
+        opener = urllib.request.build_opener(_NoRedirect())
+        with opener.open(req, timeout=timeout) as resp:
+            if not 200 <= int(resp.status) < 300:
+                return None
+            raw = resp.read(_MAX_JSON_BYTES + 1)
+    except Exception:                          # noqa: BLE001 - HTTP/DNS/conn/timeout
+        return None
+    if len(raw) > _MAX_JSON_BYTES:
+        return None
+    try:
+        return json.loads(raw)
+    except ValueError:
+        return None
+
+
 def probe_vllm_health(base: Optional[str] = None,
                       timeout: float = _PROBE_TIMEOUT_S) -> bool:
     """True iff the vLLM server answers liveness on `base`.
@@ -186,11 +217,80 @@ def probe_ollama(base: Optional[str] = None,
     return status is not None and 200 <= status < 300
 
 
+def _server_root(base: str) -> str:
+    return base.rstrip("/").removesuffix("/v1")
+
+
+def _has_cloud_tag(name: str) -> bool:
+    """Ollama names cloud-offloaded models `<name>:cloud` or `<name>:<size>-cloud`."""
+    tag = name.rpartition(":")[2] if ":" in name else "latest"
+    return tag == "cloud" or tag.endswith("-cloud")
+
+
+def ollama_inventory(base: Optional[str],
+                     timeout: float = _PROBE_TIMEOUT_S) -> Optional[dict]:
+    """Ollama's model list split by where each model runs, from `GET /api/tags`.
+
+    Returns `{"local": [names], "remote": {name: host}}`, or None when the
+    endpoint does not report model locality (not Ollama, error, redirect, bad
+    JSON). A model that carries a `remote_host` or `remote_model` field (any
+    value; installed weights carry neither) or a cloud tag is remote.
+    """
+    if not base:
+        return None
+    data = _http_get_json(f"{_server_root(base)}/api/tags", timeout)
+    models = data.get("models") if isinstance(data, dict) else None
+    if not isinstance(models, list):
+        return None
+    local: list = []
+    remote: dict = {}
+    for entry in models:
+        if not isinstance(entry, dict):
+            return None
+        name = entry.get("name") or entry.get("model")
+        if not isinstance(name, str) or not name:
+            return None
+        host = entry.get("remote_host")
+        if host is not None or entry.get("remote_model") is not None or _has_cloud_tag(name):
+            remote[name] = host if isinstance(host, str) and host else "unreported remote host"
+        else:
+            local.append(name)
+    return {"local": local, "remote": remote}
+
+
+def ollama_model_locality(base: Optional[str], model: str,
+                          timeout: float = _PROBE_TIMEOUT_S) -> str:
+    """Where `model` runs on the Ollama at `base`.
+
+    `"local"` (installed weights), `"remote:<host>"` (cloud offload), `"absent"`
+    (not installed) or `"unknown"` (locality not reported). A cloud-tagged name
+    is never local: it is remote when the list is unreadable. Never raises.
+    """
+    inv = ollama_inventory(base, timeout)
+    if inv is None:
+        return "remote:ollama cloud tag" if _has_cloud_tag(model) else "unknown"
+    names = {model, model + ":latest"} if ":" not in model else {model}
+    for name, host in inv["remote"].items():
+        if name in names:
+            return f"remote:{host}"
+    if names & set(inv["local"]):
+        return "local"
+    return "absent"
+
+
+def probe_ollama_model(base: Optional[str], model: str,
+                       timeout: float = _PROBE_TIMEOUT_S) -> bool:
+    """True iff Ollama answers on `base` AND serves `model` from local weights."""
+    return (probe_ollama(base, timeout)
+            and ollama_model_locality(base, model, timeout) == "local")
+
+
 @dataclass
 class BackendChoice:
     """The honestly-resolved serving backend for the daemon to use.
 
-    `sovereign` is True ONLY when a LOCAL endpoint actually answered. When both
+    `sovereign` is True ONLY when a LOCAL endpoint actually answered (for Ollama,
+    with `model` installed there: see `model_locality`). When both
     probes miss, `backend == "router-fallback"`, `endpoint is None`, and
     `sovereign is False` — the daemon must then report router fallback, never a
     sovereign banner.
@@ -203,6 +303,7 @@ class BackendChoice:
     model: str                   # open-weight model name (no key)
     has_metrics: bool            # vLLM exposes /metrics; Ollama does not
     note: str
+    model_locality: Optional[str] = None   # Ollama only: local|remote:<host>|absent|unknown
 
     def as_dict(self) -> dict:
         return asdict(self)
@@ -218,7 +319,8 @@ def select_backend(prefer_vllm: bool = True,
                    vllm_probe: Optional[ProbeFn] = None,
                    ollama_probe: Optional[ProbeFn] = None,
                    model: str = DEFAULT_MODEL,
-                   environ: Optional[Mapping[str, str]] = None) -> BackendChoice:
+                   environ: Optional[Mapping[str, str]] = None,
+                   ollama_locality: Optional[Callable[[], str]] = None) -> BackendChoice:
     """Pick the serving backend honestly: vLLM if it serves, else Ollama, else
     router fallback.
 
@@ -232,6 +334,10 @@ def select_backend(prefer_vllm: bool = True,
     Bases default to `$SZL_VLLM_ENDPOINT` / `$SZL_OLLAMA_ENDPOINT` (read from
     `environ`, else the process environment). An unconfigured base is never
     probed and cannot serve; an invalid one raises ValueError.
+
+    An answering Ollama is sovereign only when `model` is installed there
+    (`ollama_model_locality`, injectable as `ollama_locality`). A cloud-offloaded,
+    missing or unreported model still selects Ollama, with `sovereign=False`.
     """
     lan = _insecure_lan_allowed(environ)
     vllm_base = (endpoint_from_env(VLLM_ENDPOINT_ENV, environ) if vllm_base is None
@@ -254,12 +360,24 @@ def select_backend(prefer_vllm: bool = True,
                 note=("vLLM serving locally; /metrics available for slack-aware "
                       "piggybacking. sovereign:true (local endpoint answered)."))
         if which == "ollama" and ollama_live:
+            locate = ollama_locality or (lambda: ollama_model_locality(ollama_base, model))
+            locality = locate()
+            local = locality == "local"
+            if local:
+                why = "sovereign:true (model is installed on this Ollama)."
+            elif locality.startswith("remote:"):
+                why = (f"sovereign:false (model {model!r} is served by "
+                       f"{locality[len('remote:'):]}, not this machine).")
+            elif locality == "absent":
+                why = f"sovereign:false (model {model!r} is not installed on this Ollama)."
+            else:
+                why = "sovereign:false (Ollama did not report where the model runs)."
             return BackendChoice(
-                backend="ollama", endpoint=ollama_base, sovereign=True,
+                backend="ollama", endpoint=ollama_base, sovereign=local,
                 vllm_live=vllm_live, ollama_live=ollama_live, model=model,
-                has_metrics=False,
-                note=("Ollama fallback serving locally; no /metrics (slack falls "
-                      "back to SAMPLE model). sovereign:true (local answered)."))
+                has_metrics=False, model_locality=locality,
+                note=("Ollama fallback answered; no /metrics (slack falls back to "
+                      "SAMPLE model). " + why))
 
     return BackendChoice(
         backend="router-fallback", endpoint=None, sovereign=False,
@@ -286,7 +404,9 @@ def daemon_kwargs(choice: Optional[BackendChoice] = None,
     if c.backend == "vllm":
         probe = probe_vllm_health
     elif c.backend == "ollama":
-        probe = probe_ollama
+        # Re-checks model locality every step: a cloud or missing model is never
+        # a local serve, and installing it locally is picked up without reselecting.
+        probe = functools.partial(probe_ollama_model, model=c.model)
     else:
         # Recovery requires a new selection, not an Ollama probe against the
         # fallback vLLM target that silently changes the selected posture.
@@ -327,12 +447,22 @@ def _selftest() -> dict:
     check("vllm_has_metrics", c_vllm.has_metrics is True)
     check("vllm_sovereign", c_vllm.sovereign is True)
 
-    # --- vLLM down, Ollama up: honest fallback, no /metrics, still sovereign
-    c_olla = select_backend(vllm_probe=down, ollama_probe=up, **bases)
+    # --- vLLM down, Ollama up: honest fallback, no /metrics, sovereign only
+    # when the model is installed locally (locality injected: no network).
+    local = lambda: "local"
+    c_olla = select_backend(vllm_probe=down, ollama_probe=up,
+                            ollama_locality=local, **bases)
     check("ollama_fallback_when_vllm_down", c_olla.backend == "ollama")
     check("ollama_endpoint_is_11434", c_olla.endpoint == _SELFTEST_OLLAMA)
     check("ollama_no_metrics", c_olla.has_metrics is False)
     check("ollama_sovereign_when_local_serves", c_olla.sovereign is True)
+
+    # --- Ollama up but the model is cloud-offloaded: serves, NOT sovereign --
+    c_cloud = select_backend(vllm_probe=down, ollama_probe=up,
+                             ollama_locality=lambda: "remote:https://ollama.com",
+                             model="kimi-k3.1-pro:cloud", **bases)
+    check("ollama_cloud_model_selected", c_cloud.backend == "ollama")
+    check("ollama_cloud_model_not_sovereign", c_cloud.sovereign is False)
 
     # --- both down: router fallback, NOT sovereign, no endpoint -----------
     c_none = select_backend(vllm_probe=down, ollama_probe=down, **bases)
@@ -341,7 +471,8 @@ def _selftest() -> dict:
     check("not_sovereign_when_both_down", c_none.sovereign is False)
 
     # --- prefer_vllm=False pins Ollama-first even when vLLM is up ----------
-    c_pin = select_backend(prefer_vllm=False, vllm_probe=up, ollama_probe=up, **bases)
+    c_pin = select_backend(prefer_vllm=False, vllm_probe=up, ollama_probe=up,
+                           ollama_locality=local, **bases)
     check("ollama_first_when_not_preferring_vllm", c_pin.backend == "ollama")
 
     # --- daemon_kwargs hands back an endpoint + a probe -------------------
