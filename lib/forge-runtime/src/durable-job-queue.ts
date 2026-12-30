@@ -70,6 +70,7 @@ type JobHandler<T = unknown> = (job: DurableJob<T>, ctx: JobExecutionContext) =>
 export interface JobExecutionContext {
   spawnChild: <T>(type: string, payload: T, opts?: DurableJobOptions) => Promise<DurableJob<T>>;
   log: (msg: string, data?: Record<string, unknown>) => void;
+  /** Await before further work. A rejected renewal means this attempt must stop. */
   heartbeat: () => Promise<void>;
 }
 
@@ -114,6 +115,40 @@ const DEPENDENCY_FAILED = `EXISTS (
   WHERE jsonb_typeof(requirement.value) = 'string'
     AND parent.status IN ('dead_letter', 'failed', 'cancelled')
 )`;
+
+// NOW() is fixed at transaction start. A plain UPDATE predicate can also run
+// before a row-lock wait. Lock the exact attempt first, then sample wall time.
+// Only parameter positions are interpolated. The values remain bound by pg.
+function lockAttempt(first: 1 | 2 | 4): string {
+  return `SELECT job_id, lease_expires_at FROM durable_jobs
+    WHERE job_id = $${first} AND status = 'running'
+      AND worker_id = $${first + 1} AND lease_epoch = $${first + 2}
+    FOR UPDATE`;
+}
+
+function liveAttemptId(first: 1 | 2 | 4): string {
+  return `(WITH locked AS MATERIALIZED (${lockAttempt(first)})
+    SELECT job_id FROM locked WHERE lease_expires_at > clock_timestamp())`;
+}
+
+// Use the same post-lock timestamp for expiry, the heartbeat and its new TTL.
+function renewLockedAttempts(lockQuery: string): string {
+  return `WITH locked AS MATERIALIZED (${lockQuery}), checked AS MATERIALIZED (
+    SELECT job_id, lease_expires_at, clock_timestamp() AS checked_at FROM locked
+  )
+  UPDATE durable_jobs AS job
+  SET last_heartbeat_at = checked.checked_at,
+      lease_expires_at = checked.checked_at + INTERVAL '60 seconds'
+  FROM checked
+  WHERE job.job_id = checked.job_id AND checked.lease_expires_at > checked.checked_at`;
+}
+
+const RENEW_ATTEMPT = renewLockedAttempts(lockAttempt(1));
+const RENEW_ACTIVE_ATTEMPTS = renewLockedAttempts(`SELECT job.job_id, job.lease_expires_at
+  FROM unnest($1::text[], $2::int[]) AS lease(job_id, lease_epoch)
+  JOIN durable_jobs AS job ON job.job_id = lease.job_id AND job.lease_epoch = lease.lease_epoch
+  WHERE job.status = 'running' AND job.worker_id = $3
+  ORDER BY job.job_id FOR UPDATE OF job`);
 
 function validateDependencies(value: unknown): asserts value is string[] {
   if (
@@ -275,8 +310,16 @@ export class DurableJobQueue {
     payload: T,
     options: DurableJobOptions = {},
   ): Promise<DurableJob<T>> {
-    const pool = await this.getPool();
+    return this.insertJob(await this.getPool(), type, payload, options);
+  }
 
+  private async insertJob<T>(
+    pool: AnyPool,
+    type: string,
+    payload: T,
+    options: DurableJobOptions,
+    lease?: { epoch: number; lost: () => never },
+  ): Promise<DurableJob<T>> {
     const jobId = `${type}-${Date.now()}-${randomUUID().slice(0, 8)}`;
     const queue = options.queue ?? 'default';
     const priorityStr = options.priority ?? 'normal';
@@ -287,16 +330,24 @@ export class DurableJobQueue {
     const dependsOn = options.dependsOn === undefined ? [] : options.dependsOn;
     validateDependencies(dependsOn);
 
-    // Return and publish the state visible at insertion, even when the
-    // parent finished before this child existed. Polls still recheck it.
-
+    // A handler may outlive a lease before its next heartbeat. Lock the
+    // exact claim and check wall time *after* any lock wait. Ordinary enqueue
+    // accepts a parent ID as metadata without requiring a running parent.
+    const owner = lease
+      ? `, owner AS MATERIALIZED (
+           SELECT lease_expires_at FROM durable_jobs
+           WHERE job_id = $9 AND status = 'running'
+             AND worker_id = $12 AND lease_epoch = $13
+           FOR UPDATE
+         )`
+      : '';
     const result = await pool.query(
       `WITH initial AS (
          SELECT CASE WHEN ${DEPENDENCY_FAILED} THEN 'cancelled'
                      WHEN ${DEPENDENCIES_COMPLETE} THEN 'pending'
                      ELSE 'waiting' END AS status
          FROM (SELECT $10::jsonb AS depends_on) AS child
-       )
+       )${owner}
        INSERT INTO durable_jobs
          (job_id, type, queue, priority, payload, status, max_retries, retry_delay_ms,
           scheduled_at, parent_job_id, depends_on, metadata, error, created_at, updated_at)
@@ -304,6 +355,7 @@ export class DurableJobQueue {
               CASE WHEN initial.status = 'cancelled' THEN 'dependency failed or dead-lettered' END,
               NOW(), NOW()
        FROM initial
+       ${lease ? 'CROSS JOIN owner WHERE owner.lease_expires_at > clock_timestamp()' : ''}
        RETURNING *`,
       [
         jobId,
@@ -317,9 +369,11 @@ export class DurableJobQueue {
         options.parentJobId ?? null,
         JSON.stringify(dependsOn),
         JSON.stringify(options.metadata ?? {}),
+        ...(lease ? [this.workerId, lease.epoch] : []),
       ],
     );
 
+    if (lease && (result.rowCount !== 1 || !result.rows[0])) lease.lost();
     const job = this.rawRowToJob<T>(result.rows[0]!);
 
     logger.debug({ jobId, type, queue, priority: priorityStr }, 'DurableJobQueue: job enqueued');
@@ -554,31 +608,42 @@ export class DurableJobQueue {
       return;
     }
 
+    // Once this attempt loses its lease, even a handler that catches the
+    // rejection cannot report success or schedule a retry for the new owner.
+    const parentJobId = job.id;
+    let leaseLost = false;
+    const loseLease = (): never => {
+      leaseLost = true;
+      if (this.leaseEpochs.get(parentJobId) === epoch) this.leaseEpochs.delete(parentJobId);
+      logger.warn({ jobId: parentJobId, runId, epoch }, 'DurableJobQueue: could not confirm ownership');
+      throw new Error('Durable job lease lost');
+    };
     const ctx: JobExecutionContext = {
       spawnChild: async <T>(type: string, payload: T, opts?: DurableJobOptions) => {
-        return this.enqueue(type, payload, { ...opts, parentJobId: job.id });
+        if (leaseLost) throw new Error('Durable job lease lost');
+        return this.insertJob(pool, type, payload, { ...opts, parentJobId }, { epoch, lost: loseLease });
       },
       log: (msg: string, data?: Record<string, unknown>) => {
         logger.info({ jobId: job.id, jobType: job.type, ...data }, `[job] ${msg}`);
       },
       heartbeat: async () => {
-        await pool.query(
-          `UPDATE durable_jobs
-           SET last_heartbeat_at = NOW(),
-               lease_expires_at = NOW() + INTERVAL '60 seconds'
-           WHERE job_id = $1
-             AND status = 'running'
-             AND worker_id = $2
-             AND lease_epoch = $3
-             AND lease_expires_at > NOW()`,
-          [job.id, this.workerId, epoch],
-        );
+        if (leaseLost) throw new Error('Durable job lease lost');
+        try {
+          const renewed = await pool.query(RENEW_ATTEMPT, [job.id, this.workerId, epoch]);
+          if (renewed.rowCount === 1) return;
+        } catch {
+          // A rejected query may have committed without returning its acknowledgement.
+          // Leave recovery to lease expiry, just as for a zero-row renewal.
+        }
+        loseLease();
       },
     };
 
     try {
       await handler(job, ctx);
+      if (leaseLost) return;
     } catch (err) {
+      if (leaseLost) return;
       await this.handleFailure(job, runId, epoch, pool, err, start);
       return;
     }
@@ -589,11 +654,7 @@ export class DurableJobQueue {
       `WITH owned AS (
          UPDATE durable_jobs
          SET status = 'completed', completed_at = NOW(), updated_at = NOW(), lease_expires_at = NULL
-         WHERE job_id = $1
-           AND status = 'running'
-           AND worker_id = $2
-           AND lease_epoch = $3
-           AND lease_expires_at > NOW()
+         WHERE job_id = ${liveAttemptId(1)}
          RETURNING job_id, lease_epoch
        ), finished AS (
          UPDATE job_runs
@@ -655,11 +716,7 @@ export class DurableJobQueue {
            UPDATE durable_jobs
            SET status = 'pending', retry_count = $1, scheduled_at = $2, error = $3,
                started_at = NULL, worker_id = NULL, lease_expires_at = NULL, updated_at = NOW()
-           WHERE job_id = $4
-             AND status = 'running'
-             AND worker_id = $5
-             AND lease_epoch = $6
-             AND lease_expires_at > NOW()
+           WHERE job_id = ${liveAttemptId(4)}
            RETURNING job_id, lease_epoch
          ), finished AS (
            UPDATE job_runs
@@ -701,11 +758,7 @@ export class DurableJobQueue {
         `WITH owned AS (
            UPDATE durable_jobs
            SET status = 'dead_letter', completed_at = NOW(), error = $1, lease_expires_at = NULL, updated_at = NOW()
-           WHERE job_id = $2
-             AND status = 'running'
-             AND worker_id = $3
-             AND lease_epoch = $4
-             AND lease_expires_at > NOW()
+           WHERE job_id = ${liveAttemptId(2)}
            RETURNING job_id, lease_epoch
          ), finished AS (
            UPDATE job_runs
@@ -780,15 +833,7 @@ export class DurableJobQueue {
     if (activeIds.length === 0) return;
 
     await pool.query(
-      `UPDATE durable_jobs AS job
-       SET last_heartbeat_at = NOW(),
-           lease_expires_at = NOW() + INTERVAL '60 seconds'
-       FROM unnest($1::text[], $2::int[]) AS lease(job_id, lease_epoch)
-       WHERE job.job_id = lease.job_id
-         AND job.status = 'running'
-         AND job.worker_id = $3
-         AND job.lease_epoch = lease.lease_epoch
-         AND job.lease_expires_at > NOW()`,
+      RENEW_ACTIVE_ATTEMPTS,
       [activeIds, activeIds.map((id) => this.leaseEpochs.get(id) ?? -1), this.workerId],
     );
   }
