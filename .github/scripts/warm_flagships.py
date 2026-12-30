@@ -33,11 +33,20 @@ ISSUE_MAX_PAGES = 10
 # Canonical monitored product and capability identities. Vessels is no longer a
 # standalone Space: its compatibility health contract is served by Killinchu.
 # The roster records product-plane health without recreating retired origins.
+# Sentra is folded, not monitored: szl-holdings/a11oy records SZLHOLDINGS/sentra
+# as disposition FOLD (governedKeep false) and folded private in foldExecution
+# 2026-11-15-batch2 (static/shared/public-estate-contract.v1.json), with the
+# capability migrating to Killinchu /defend (docs/series-a/hf-space-keep-list.yaml,
+# retire_into_killinchu). A non-public answer from a folded Space is expected and
+# not actionable. Probing it opened platform #1050, #1058, #1078, #1084 and #1173;
+# each closed only after anonymous HTTP 200 returned (on #1050 the operator made
+# the Space public to clear it), so the alert pushed against the fold. Page only
+# on actionable, user-visible symptoms (Ewaschuk, "Monitoring Distributed
+# Systems", Google SRE book ch. 6).
 ROSTER: dict[str, str] = {
     "a11oy": "https://szlholdings-a11oy.hf.space/healthz",
     "killinchu": "https://szlholdings-killinchu.hf.space/healthz",
     "terra": "https://szlholdings-terra.hf.space/healthz",
-    "sentra": "https://szlholdings-sentra.hf.space/healthz",
     "counsel": "https://szlholdings-counsel.hf.space/healthz",
     "finance": "https://szlholdings-finance.hf.space/healthz",
     "vessels": "https://szlholdings-killinchu.hf.space/api/vessels/healthz",

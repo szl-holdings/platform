@@ -1825,3 +1825,51 @@ and identify the corrected source. See the
 and [CI proof successor](../../audit/A11OY_DASHBOARD_EVIDENCE_STATES_20261117.md#ci-correction-and-current-proof-successor).
 These local UI and keyboard checks do not close the live integration or admission
 gaps above. Public-candidate exclusion and operational deployment BLOCKED remain.
+
+### 2026-12-28 folded Sentra Space removed from flagship probes
+
+Lane `warm-flagships-sentra` removes `sentra` from the warm-flagships roster
+and from both workflow matrices. szl-holdings/a11oy records `SZLHOLDINGS/sentra`
+as disposition FOLD with `governedKeep: false` and lists it in
+`foldExecution.2026-11-15-batch2` (`static/shared/public-estate-contract.v1.json`).
+`docs/series-a/hf-space-keep-list.yaml` keeps it out of the ten public keepers
+and plans its capability under Killinchu `/defend` (MIGRATION_REQUIRED). The
+probe opened incidents #1050, #1058, #1078, #1084 and #1173. Each closed only
+after anonymous HTTP 200 returned. On #1050 the operator made the Space public
+to clear the alert. A new controller test requires both matrices to equal the
+roster exactly.
+
+Open gaps. Each needs an owner decision or a follow-up change:
+
+- **Live drift (MEASURED 2026-12-28T21:33:55Z and again at 21:55:03Z, Hub API
+  read):** the Space was `private: false`, runtime `RUNNING`. This does not
+  match its fold record. Once this change lands, warm-flagships opens no
+  incident for it, so a public outage would go unpaged until it is folded
+  again or kept on purpose.
+- **Required PR admission still needs a GREEN sentra (source read; live target
+  UNVERIFIED):** ruleset `wave1-main-status-checks` requires
+  `READINESS-RELIABILITY` on `main`. That job runs
+  `platform/agents/readiness/_lib/pr_public_receipt_gate.py`, whose `FLAGSHIPS`
+  includes `sentra`. It holds admission unless every flagship is GREEN in a
+  signed receipt no older than 180 minutes, and it holds on SKIPPED as well as
+  RED. The hourly publisher takes sentra's base URL from `SENTRA_URL`
+  (`platform/agents/readiness/_lib/khipu.py` `FLAGSHIPS`) and probes `/healthz`
+  without credentials. Reading repository variables returned 403, so the target
+  of `vars.SENTRA_URL` is UNVERIFIED. Signed public receipts are consistent
+  with the HF Space: they report sentra RED (`/healthz` success rate 0.0) at
+  2026-12-21T01:17:51Z and 10:13:28Z, while #1173 was open, and GREEN at
+  19:11:30Z, after it closed.
+  Those receipts were read on 2026-12-28 and their signatures checked against
+  the pinned key. If the target is the Space, folding it again holds every
+  platform PR, and that pressure pushes the Space back to public. This change
+  leaves the gate as it is. Settle the dependency before the next fold.
+- **Conflicting a11oy records:** `governance/owner-directives/2026-09-04-sentra.yaml`
+  (FLAGSHIP_KEPT) and `governance/public-estate.v1.json` (`public: true`) are
+  older than the 2026-11-15 fold record. They still disagree with it. So does
+  open szl-holdings/a11oy#1764, "[HF estate] make every SZLHOLDINGS Space public
+  and operational". The operator cited it on #1050 when making the Space public.
+- **Other platform surfaces left unchanged:** `docs/slos/sentra.md` still
+  declares a 99.5% availability SLO with the Space's `/healthz` as its source of
+  truth. `CONTINUITY.md` lists sentra in its June 2026 organ table, and its
+  2026-07-14 note calls sentra retired. These are outside this lane.
+- **Not built:** no probe covers the planned Killinchu `/defend` route.

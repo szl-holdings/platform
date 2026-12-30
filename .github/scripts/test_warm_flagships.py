@@ -13,6 +13,7 @@ import http.client
 import io
 import os
 import pathlib
+import re
 import sys
 import tempfile
 import unittest
@@ -301,10 +302,10 @@ class EvidenceRetentionTests(unittest.TestCase):
 
 
 class ReportBoundaryTests(unittest.TestCase):
-    def test_roster_is_exact_canonical_nine_and_uses_health_routes(self) -> None:
-        expected = {"a11oy", "killinchu", "terra", "sentra", "counsel", "finance", "vessels", "lyte", "david-leads"}
+    def test_roster_is_exact_canonical_set_and_uses_health_routes(self) -> None:
+        expected = {"a11oy", "killinchu", "terra", "counsel", "finance", "vessels", "lyte", "david-leads"}
         self.assertEqual(set(warm.ROSTER), expected)
-        for retired in {"anatomy", "immune", "szl-real-estate", "szl-atelier", "yarqa", "hatun-mcp"}:
+        for retired in {"anatomy", "immune", "sentra", "szl-real-estate", "szl-atelier", "yarqa", "hatun-mcp"}:
             self.assertNotIn(retired, warm.ROSTER)
         for organ, url in warm.ROSTER.items():
             if organ == "vessels":
@@ -361,8 +362,23 @@ class ReportBoundaryTests(unittest.TestCase):
             )
             self.assertIn(expected, workflow)
         self.assertNotIn("szlholdings-vessels.hf.space", workflow)
-        for retired in ("anatomy", "immune", "szl-real-estate", "szl-atelier", "yarqa", "hatun-mcp"):
+        for retired in ("anatomy", "immune", "sentra", "szl-real-estate", "szl-atelier", "yarqa", "hatun-mcp"):
             self.assertNotIn(f"szlholdings-{retired}.hf.space", workflow)
+
+    def test_both_workflow_matrices_list_exactly_the_roster(self) -> None:
+        # A matrix organ absent from ROSTER fails argparse only at run time,
+        # never in this contract test, and a ROSTER organ absent from a matrix
+        # is silently unmonitored.
+        workflow = (ROOT / ".github/workflows/warm-flagships.yml").read_text(encoding="utf-8")
+        pr_job = workflow[workflow.index("\n  probe-pull-request:\n"):workflow.index("\n  warm:\n")]
+        warm_job = workflow[workflow.index("\n  warm:\n"):workflow.index("\n  wake-receipt:\n")]
+        pattern = re.compile(r"^ +- organ: (\S+)\n +probe: (\S+)$", re.MULTILINE)
+        for name, job in (("probe-pull-request", pr_job), ("warm", warm_job)):
+            with self.subTest(job=name):
+                pairs = pattern.findall(job)
+                self.assertEqual(len(pairs), len(dict(pairs)), "duplicate organ in matrix")
+                self.assertEqual(dict(pairs), warm.ROSTER)
+                self.assertEqual(job.count("- organ: "), len(pairs))
 
 
 if __name__ == "__main__":
