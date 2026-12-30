@@ -149,6 +149,16 @@ live-secret configuration, deployment, or end-to-end delivery.
 checks and protected admission remain required. See the
 [scoped proof](../../audit/STRIPE_WEBHOOK_VERIFY_FAIL_CLOSED_20261102.md).
 
+### OBSERVABILITY-TRACE-READBACK-20261228 — candidate span validation
+
+The checker accepted arbitrary trace ID mentions even after failed health
+requests. The candidate binds a fresh request to a single matching OTLP
+server span and checks traced health acknowledgments for the three v2 organs.
+The deployed collector's `/recent` readback schema is unconfirmed. Capture an
+authorized staging response and verify the [probe contract](../../platform/agents/readiness/readiness-observability/README.md#trace-evidence)
+against it before relying on any production result. Validate clock alignment,
+the deployed organ versions, collector delivery and signed publication separately.
+
 ### OBSERVABILITY-COUNTER-SAMPLES-20261102 — candidate exact sample evidence
 
 The observability executor previously accepted required counter names anywhere
