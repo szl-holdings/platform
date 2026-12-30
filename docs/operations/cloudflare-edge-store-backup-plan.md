@@ -19,6 +19,7 @@ agents-studio data-sharing gate.
 | D1 `szl-agents-studio-store` (`27edfa50-…`) | None evidenced | 14 tables; schema in git `szl-holdings/agents-studio` `hosted/edge/`; holds owner-tagged conversations and receipts |
 | D1 `szl-billing` | Not provisioned | Declared with a placeholder id only |
 | KV `szl-outside-monitor-state` (`e6dc4856-…`) | None evidenced | Key inventory not listed (avoid exposure) |
+| Analytics Engine `x402_revenue`, `szl_guard_events` | Daily per-day export (`ae/…`), see restore-grants-and-second-copies.md §3 | ~3-month retention in Analytics Engine; only record of guard payment decisions |
 | R2 `szl-release-artifacts` | None | 1 object (`README.md`, 809 B) |
 | R2 `szl-model-artifacts`, `szl-mesh-artifacts` | None | Empty |
 | Queues `szl-mesh-dispatch`, `szl-mesh-kill` | n/a | In-flight messages are not a durable store |

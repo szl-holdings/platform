@@ -1,9 +1,12 @@
-name: Cloudflare edge stores encrypted backup (D1 szl-asset-registry, KV szl-outside-monitor-state)
+name: Cloudflare edge stores encrypted backup (D1 szl-asset-registry, KV szl-outside-monitor-state, Analytics Engine)
 
 # Same-account, age-encrypted exports of two Cloudflare edge stores into prefixes of the
 # existing private R2 bucket szl-platform-db-backups:
 #   d1/szl-asset-registry/YYYY/MM/DD/<name>/<name>.sql.age
 #   kv/szl-outside-monitor-state/YYYY/MM/DD/<name>/<name>.jsonl.age
+#   ae/<dataset>/YYYY/MM/DD/<dataset>-day-YYYYMMDD/...jsonl.age   (x402_revenue, szl_guard_events;
+#     Analytics Engine keeps rows ~3 months, so each complete UTC day is copied out; the last 2 days are
+#     re-exported every run under the same keys, so one missed run loses nothing)
 # szl-agents-studio-store is NOT included (needs a data-sharing decision first).
 # Inert unless repository variable EDGE_STORE_BACKUP_ENABLED == 'true' (not set = off).
 # Whether same-account prefixes are acceptable is the data owner's call.
@@ -13,6 +16,7 @@ name: Cloudflare edge stores encrypted backup (D1 szl-asset-registry, KV szl-out
 #
 # Required when enabled:
 #   secrets.CF_EDGE_EXPORT_API_TOKEN   Cloudflare token: D1 read + Workers KV Storage read
+#   secrets.CF_AE_READ_API_TOKEN       Cloudflare token: Account Analytics read only (ae: stores)
 #   secrets.R2_BACKUP_ACCESS_KEY_ID / secrets.R2_BACKUP_SECRET_ACCESS_KEY
 #   vars.R2_ACCOUNT_ID, vars.PLATFORM_BACKUP_BUCKET, vars.PLATFORM_BACKUP_AGE_RECIPIENT
 
@@ -41,6 +45,7 @@ jobs:
       - name: Preflight (fail closed)
         env:
           HAS_CF: ${{ secrets.CF_EDGE_EXPORT_API_TOKEN != '' }}
+          HAS_AE: ${{ secrets.CF_AE_READ_API_TOKEN != '' }}
           HAS_KEY_ID: ${{ secrets.R2_BACKUP_ACCESS_KEY_ID != '' }}
           HAS_SECRET: ${{ secrets.R2_BACKUP_SECRET_ACCESS_KEY != '' }}
           ACCOUNT: ${{ vars.R2_ACCOUNT_ID }}
@@ -50,6 +55,7 @@ jobs:
           set -euo pipefail
           fail=0
           [ "$HAS_CF" = "true" ] || { echo "::error::CF_EDGE_EXPORT_API_TOKEN secret missing"; fail=1; }
+          [ "$HAS_AE" = "true" ] || { echo "::error::CF_AE_READ_API_TOKEN secret missing"; fail=1; }
           [ "$HAS_KEY_ID" = "true" ] && [ "$HAS_SECRET" = "true" ] || { echo "::error::R2 backup credentials missing"; fail=1; }
           [ -n "$ACCOUNT" ] || { echo "::error::vars.R2_ACCOUNT_ID missing"; fail=1; }
           [ -n "$BUCKET" ] || { echo "::error::vars.PLATFORM_BACKUP_BUCKET missing"; fail=1; }
@@ -64,13 +70,15 @@ jobs:
       - name: Export D1 + KV, encrypt in memory, upload ciphertext
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CF_EDGE_EXPORT_API_TOKEN }}
+          CF_AE_READ_API_TOKEN: ${{ secrets.CF_AE_READ_API_TOKEN }}
           CF_ACCOUNT_ID: ${{ vars.R2_ACCOUNT_ID }}
           BACKUP_AGE_RECIPIENT: ${{ vars.PLATFORM_BACKUP_AGE_RECIPIENT }}
           EDGE_BACKUP_BUCKET: ${{ vars.PLATFORM_BACKUP_BUCKET }}
           R2_BACKUP_ACCESS_KEY_ID: ${{ secrets.R2_BACKUP_ACCESS_KEY_ID }}
           R2_BACKUP_SECRET_ACCESS_KEY: ${{ secrets.R2_BACKUP_SECRET_ACCESS_KEY }}
           EDGE_BACKUP_OUT_DIR: ${{ runner.temp }}/edge-backup
-          EDGE_STORES: 'd1:szl-asset-registry,kv:szl-outside-monitor-state'
+          EDGE_STORES: 'd1:szl-asset-registry,kv:szl-outside-monitor-state,ae:x402_revenue,ae:szl_guard_events'
+          EDGE_AE_DAYS: '2'
         run: |
           set -euo pipefail
           python3 scripts/edge-store-backup/edge_store_export.py | tee -a "$GITHUB_STEP_SUMMARY"
