@@ -2,14 +2,15 @@ import { readCsrfTokenFromCookie } from '@szl-holdings/auth-shared/client';
 import * as React from 'react';
 import { onAuthCleared } from '../api-fetch';
 import { SESSION_REVOCATION_EVENT } from '../session-revocation';
-import { isBillingDemoMode } from './BillingAccount';
+import { BillingRetry, isBillingDemoMode } from './BillingAccount';
 import { BillingSessionProvider, useHasBillingSessionProvider } from './BillingSessionProvider';
-import { type BillingHostSession, readError } from './billing-readback';
+import { type BillingHostSession, billingReadCooldown, readError } from './billing-readback';
 import { exchangeBillingSession } from './platform-billing-session';
 
 type Props = { children: React.ReactNode };
 type View = { state: 'pending' }
-  | { state: 'failed'; message: string; waitSeconds?: number }
+  | { state: 'failed'; message: string }
+  | { state: 'limited'; retryAt: number }
   | { state: 'ready'; session: BillingHostSession };
 
 // Host account selectors can request a new exchange. Never trust an event payload.
@@ -40,7 +41,7 @@ function AuthenticatedAccount({ children }: Props) {
     let active: AbortController | undefined;
     let timer: number | undefined;
     let revoked = false;
-    let retryAt: number | undefined;
+    let cooldown: { until?: number } = {};
     let suspended = document.hidden;
     const clear = () => {
       active?.abort();
@@ -50,24 +51,13 @@ function AuthenticatedAccount({ children }: Props) {
       clear();
       setView({ state: 'failed', message });
     };
-    // Foregrounding a rate-limited tab may refresh the message, never the session.
-    const showBackoff = () => {
-      if (retryAt === undefined) return;
+    // Foregrounding a rate-limited tab never triggers an automatic exchange.
+    const showBackoff = (retryAt: number) => {
       clear();
-      const remaining = retryAt - performance.now();
-      if (remaining <= 0) {
-        return setView({ state: 'failed', message: 'You can retry your billing session now.' });
-      }
-      const seconds = Math.ceil(remaining / 1000);
-      setView({
-        state: 'failed',
-        message: 'Too many billing requests. Please wait before retrying.',
-        waitSeconds: seconds,
-      });
-      timer = window.setTimeout(showBackoff, Math.max(1, remaining - (seconds - 1) * 1000));
+      setView({ state: 'limited', retryAt });
     };
     const retire = (status: 401 | 403) => {
-      retryAt = undefined;
+      cooldown = {};
       revoked = true;
       fail(readError(status));
       discardCheckout();
@@ -81,7 +71,7 @@ function AuthenticatedAccount({ children }: Props) {
     const exchange = () => {
       if (revoked || document.hidden) return;
       suspended = false;
-      if (retryAt !== undefined) return showBackoff();
+      if (cooldown.until !== undefined) return showBackoff(cooldown.until);
       suspend();
       const controller = new AbortController();
       active = controller;
@@ -94,19 +84,23 @@ function AuthenticatedAccount({ children }: Props) {
           // Wait for an explicit retry or account change before another exchange.
           if (result.status === 401 || result.status === 403) return retire(result.status);
           if (result.status === 429) {
-            retryAt = performance.now() + (result.retryAfter ?? 60) * 1000;
-            return showBackoff();
+            cooldown.until = performance.now() + (result.retryAfter ?? 60) * 1000;
+            return showBackoff(cooldown.until);
           }
           return fail(readError(result.status));
         }
-        const expire = () => fail('This billing session has expired.');
+        const expire = () => cooldown.until !== undefined
+          ? showBackoff(cooldown.until)
+          : fail('This billing session has expired.');
         const remaining = result.expiresAtMs - Date.now();
         if (remaining <= 0) return expire();
         timer = window.setTimeout(expire, remaining);
         const onRejected = (status: 401 | 403) => {
           if (active === controller && !controller.signal.aborted) retire(status);
         };
-        setView({ state: 'ready', session: { ...result.session, onRejected } });
+        const session = { ...result.session, onRejected };
+        cooldown = billingReadCooldown(session);
+        setView({ state: 'ready', session });
       });
     };
     const change = () => {
@@ -136,8 +130,8 @@ function AuthenticatedAccount({ children }: Props) {
       if (event.persisted && suspended) exchange();
     };
     const manualRetry = () => {
-      if (retryAt !== undefined && performance.now() < retryAt) return;
-      retryAt = undefined;
+      if (cooldown.until !== undefined && performance.now() < cooldown.until) return;
+      cooldown = {};
       change();
     };
     retry.current = manualRetry;
@@ -169,17 +163,14 @@ function AuthenticatedAccount({ children }: Props) {
     </BillingSessionProvider>
   );
   if (view.state === 'pending') return <p role="status">Checking billing access…</p>;
+  if (view.state === 'limited') return (
+    <BillingRetry kind="session" retryAt={view.retryAt} onRetry={() => retry.current?.()} />
+  );
   return (
     <div className="space-y-3">
       <p role="status">{view.message}</p>
-      {view.waitSeconds !== undefined && (
-        <p role="timer" aria-live="off" className="text-sm tabular-nums">
-          {view.waitSeconds} {view.waitSeconds === 1 ? 'second' : 'seconds'} remaining
-        </p>
-      )}
       <button
         type="button"
-        disabled={view.waitSeconds !== undefined}
         className="min-h-11 rounded-md border px-4 disabled:opacity-60"
         onClick={() => retry.current?.()}
       >

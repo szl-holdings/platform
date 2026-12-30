@@ -14,6 +14,7 @@ import { SESSION_REVOCATION_EVENT } from '../session-revocation';
 import {
   accountView,
   billingAccountMismatch,
+  billingReadCooldown,
   type BillingReadSession,
   billingReadRequest,
   rejectBillingSession,
@@ -23,6 +24,7 @@ import {
   readError,
   SNAPSHOT_TTL_MS,
 } from './billing-readback';
+import { billingRetryAfter } from './platform-billing-session';
 
 export function isBillingDemoMode(): boolean {
   try {
@@ -33,9 +35,52 @@ export function isBillingDemoMode(): boolean {
   }
 }
 
+// A timer may enable manual retry. It must never exchange a ticket or read an account.
+export function BillingRetry({ kind, retryAt, onRetry }: {
+  kind: 'session' | 'read';
+  retryAt: number;
+  onRetry: () => void;
+}) {
+  const [seconds, setSeconds] = React.useState(() =>
+    Math.max(0, Math.ceil((retryAt - performance.now()) / 1000)));
+  React.useEffect(() => {
+    let timer: number | undefined;
+    const update = () => {
+      const remaining = retryAt - performance.now();
+      const count = Math.max(0, Math.ceil(remaining / 1000));
+      setSeconds(count);
+      if (count > 0) timer = window.setTimeout(update, Math.max(1, remaining - (count - 1) * 1000));
+    };
+    update();
+    return () => window.clearTimeout(timer);
+  }, [retryAt]);
+
+  return (
+    <div className="space-y-3">
+      <p role="status">{seconds > 0
+        ? 'Too many billing requests. Please wait before retrying.'
+        : `You can retry your billing ${kind} now.`}</p>
+      {seconds > 0 && (
+        <p role="timer" aria-live="off" className="text-sm tabular-nums">
+          {seconds} {seconds === 1 ? 'second' : 'seconds'} remaining
+        </p>
+      )}
+      <button
+        type="button"
+        disabled={seconds > 0}
+        className="min-h-11 rounded-md border px-4 disabled:opacity-60"
+        onClick={onRetry}
+      >
+        Retry billing {kind}
+      </button>
+    </div>
+  );
+}
+
 type Snapshot = NonNullable<ReturnType<typeof accountView>>;
 type Readback = { state: 'pending' | 'demo' }
   | { state: 'unavailable'; reason: string; retry: boolean }
+  | { state: 'limited'; retryAt: number; owner: BillingReadSession }
   | { state: 'reported'; value: Snapshot; owner: BillingReadSession };
 
 // Billing snapshots stay local to this mount. Never retain a complete account
@@ -43,7 +88,14 @@ type Readback = { state: 'pending' | 'demo' }
 function useBillingReadback(demo: boolean, session: BillingReadSession | undefined) {
   const [result, setResult] = React.useState<Readback>({ state: demo ? 'demo' : 'pending' });
   const [checkout, setCheckout] = React.useState<ReturnType<typeof checkoutReturn> | null>(null);
-  const [refresh, retry] = React.useReducer((n: number) => n + 1, 0);
+  const [refresh, requestRead] = React.useReducer((n: number) => n + 1, 0);
+  const retry = () => {
+    if (!session) return;
+    const cooldown = billingReadCooldown(session);
+    if (cooldown.until !== undefined && performance.now() < cooldown.until) return;
+    delete cooldown.until;
+    requestRead();
+  };
   const deadline = React.useRef<number | null>(null);
   const revoked = React.useRef<BillingReadSession | null>(null);
 
@@ -92,14 +144,22 @@ function useBillingReadback(demo: boolean, session: BillingReadSession | undefin
     };
     const unsubscribe = onAuthCleared(revoke);
     window.addEventListener(SESSION_REVOCATION_EVENT, revoke);
+    const cooldown = billingReadCooldown(session);
     const attempt = checkout.attemptId;
     const unavailable = (reason: string) => {
       window.clearTimeout(expiry);
       window.clearTimeout(poll);
       if (!disposed) setResult({ state: 'unavailable', reason, retry: true });
     };
+    const limited = (retryAt: number) => {
+      window.clearTimeout(expiry);
+      window.clearTimeout(poll);
+      deadline.current = null;
+      setResult({ state: 'limited', retryAt, owner: session });
+    };
     async function read(automatic = false) {
       if (disposed || (automatic && performance.now() >= (deadline.current ?? 0))) return;
+      if (cooldown.until !== undefined) return limited(cooldown.until);
       const controller = new AbortController();
       request = controller;
       timeout = window.setTimeout(() => {
@@ -113,6 +173,11 @@ function useBillingReadback(demo: boolean, session: BillingReadSession | undefin
         const response = await fetch(readRequest.url, readRequest.init);
         if (disposed || controller.signal.aborted) return;
         if (response.status === 401 || response.status === 403) return reject(response.status);
+        if (response.status === 429) {
+          const until = performance.now() + (billingRetryAfter(response) ?? 60) * 1000;
+          cooldown.until = Math.max(cooldown.until ?? 0, until);
+          return limited(cooldown.until);
+        }
         if (response.status !== 200) return unavailable(readError(response.status));
         const data: unknown = await response.json();
         if (disposed || controller.signal.aborted) return;
@@ -142,7 +207,7 @@ function useBillingReadback(demo: boolean, session: BillingReadSession | undefin
   }, [checkout, demo, refresh, session]);
 
   // Suppress a previous login's snapshot before the effect cleanup runs.
-  const visible: Readback = result.state === 'reported' && result.owner !== session
+  const visible: Readback = 'owner' in result && result.owner !== session
     ? { state: 'pending' } : result;
   return { result: visible, received: checkout?.received, retry };
 }
@@ -242,6 +307,9 @@ function AccountPanel({
         </div>
       )}
 
+      {result.state === 'limited' && (
+        <BillingRetry kind="read" retryAt={result.retryAt} onRetry={retry} />
+      )}
       {result.state === 'unavailable' && (
         <div role="status" className="text-sm text-white">
           {result.reason}{result.retry && retryButton}

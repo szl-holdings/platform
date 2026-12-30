@@ -13,6 +13,7 @@ vi.mock('../../lib/shared-ui/src/api-fetch', () => ({ onAuthCleared: () => () =>
 
 afterEach(() => {
   cleanup();
+  vi.useRealTimers();
   vi.unstubAllGlobals();
   document.cookie = 'csrf_token=; Max-Age=0; Path=/';
 });
@@ -30,13 +31,17 @@ function ticket(accountId: string): BillingHostSession {
   };
 }
 
-function snapshot(id: string) {
+function snapshot(id: string, pending = false) {
   return Response.json({
     schema_version: 'billing-account-readback/v1',
     as_of: Math.floor(Date.now() / 1000),
     account: { state: 'reported', id },
     subscription: { state: 'empty', current: null, all: [] },
     invoices: { state: 'empty', items: [] },
+    ...(pending && { checkout_attempt: {
+      requested_id: 'selected', state: 'pending', redirect_proves_payment: false,
+      attempt: { id: 'selected', state: 'pending', redirect_proves_payment: false },
+    } }),
   });
 }
 
@@ -141,4 +146,122 @@ test('a temporary failure still offers an ordinary read retry', async () => {
   fireEvent.click(await screen.findByText('Retry billing read'));
   await waitFor(() => expect(read).toHaveBeenCalledTimes(2));
   await screen.findByText('No invoices reported.');
+});
+
+function startClock() {
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date', 'performance'] });
+  document.cookie = 'csrf_token=' + 'a'.repeat(64) + '; Path=/';
+}
+
+async function advance(ms: number) {
+  await act(async () => { await vi.advanceTimersByTimeAsync(ms); });
+}
+
+function issued(lifetime = 90) {
+  const t = ticket('a');
+  return Response.json({
+    accountId: t.accountId, token: t.getToken(), expiresAt: Math.floor(Date.now() / 1000) + lifetime,
+  }, { headers: { 'cache-control': 'no-store' } });
+}
+
+function limited(delay: string) {
+  return new Response('private upstream detail', { status: 429, headers: { 'retry-after': delay } });
+}
+
+test('a throttled GET waits for manual retry and reuses a valid ticket without a new POST', async () => {
+  startClock();
+  const request = vi.fn()
+    .mockResolvedValueOnce(issued())
+    .mockResolvedValueOnce(limited('2'))
+    .mockResolvedValueOnce(snapshot('a'));
+  vi.stubGlobal('fetch', request);
+  await act(async () => { render(<PlatformBillingAccess><Page /></PlatformBillingAccess>); });
+  const retry = screen.getByRole('button', { name: 'Retry billing read' }) as HTMLButtonElement;
+  expect(retry.disabled).toBe(true);
+  expect(screen.getByRole('timer').textContent).toBe('2 seconds remaining');
+  expect(screen.queryByText(/private upstream/)).toBeNull();
+  fireEvent.click(retry);
+  await advance(1999);
+  expect(retry.disabled).toBe(true);
+  await advance(1);
+  expect(retry.disabled).toBe(false);
+  expect(request).toHaveBeenCalledTimes(2);
+  await act(async () => { fireEvent.click(retry); });
+  expect(screen.getByText('No invoices reported.')).toBeTruthy();
+  expect(request.mock.calls.map(([url, init]) => [url, init.method])).toEqual([
+    ['/api/billing/read-session', 'POST'], ['/api/billing/account', 'GET'],
+    ['/api/billing/account', 'GET'],
+  ]);
+});
+
+test.each(['restore', 'expiry'])('ticket %s cannot bypass a throttled GET', async scenario => {
+  startClock();
+  const request = vi.fn()
+    .mockResolvedValueOnce(issued(scenario === 'expiry' ? 2 : 90))
+    .mockResolvedValueOnce(limited('4'))
+    .mockResolvedValueOnce(issued())
+    .mockResolvedValueOnce(snapshot('a'));
+  vi.stubGlobal('fetch', request);
+  await act(async () => { render(<PlatformBillingAccess><Page /></PlatformBillingAccess>); });
+  expect(screen.getByText('Retry billing read')).toBeTruthy();
+  if (scenario === 'restore') {
+    act(() => { window.dispatchEvent(new Event('pagehide')); });
+    act(() => { window.dispatchEvent(Object.assign(new Event('pageshow'), { persisted: true })); });
+  }
+  await advance(3000);
+  const retry = screen.getByRole('button', { name: 'Retry billing session' }) as HTMLButtonElement;
+  expect(retry.disabled).toBe(true);
+  await advance(1500);
+  expect(retry.disabled).toBe(false);
+  expect(request).toHaveBeenCalledTimes(2);
+  await act(async () => { fireEvent.click(retry); });
+  expect(request.mock.calls.map(([url]) => url)).toEqual(['/api/billing/read-session',
+    '/api/billing/account', '/api/billing/read-session', '/api/billing/account']);
+  expect(screen.getByText('No invoices reported.')).toBeTruthy();
+});
+
+test('a throttled checkout poll clears stale billing data and cancels automatic reads', async () => {
+  startClock();
+  const session = ticket('a');
+  const request = vi.fn()
+    .mockResolvedValueOnce(snapshot('a', true))
+    .mockResolvedValueOnce(limited('2, 5'))
+    .mockResolvedValueOnce(snapshot('a'));
+  vi.stubGlobal('fetch', request);
+  window.history.replaceState(null, '', '?checkout=success&checkout_attempt_id=selected');
+  const page = () => (
+    <BillingSessionProvider activeAccountId="a" session={session}><Page /></BillingSessionProvider>
+  );
+  const first = render(page());
+  await advance(0);
+  expect(screen.getByText('No invoices reported.')).toBeTruthy();
+  await advance(5000);
+  expect(screen.queryByText('No invoices reported.')).toBeNull();
+  expect(screen.getByRole('timer').textContent).toBe('60 seconds remaining');
+  first.unmount();
+  render(page());
+  await advance(59_999);
+  const retry = screen.getByRole('button', { name: 'Retry billing read' }) as HTMLButtonElement;
+  expect(retry.disabled).toBe(true);
+  await advance(5000);
+  expect(request).toHaveBeenCalledTimes(2);
+  await act(async () => { fireEvent.click(retry); });
+  expect(request).toHaveBeenCalledTimes(3);
+  expect(request.mock.calls[2][0]).toBe('/api/billing/account');
+});
+
+test('a session POST throttle retains its independent manual retry', async () => {
+  startClock();
+  const request = vi.fn()
+    .mockResolvedValueOnce(limited('1'))
+    .mockResolvedValueOnce(issued())
+    .mockResolvedValueOnce(snapshot('a'));
+  vi.stubGlobal('fetch', request);
+  await act(async () => { render(<PlatformBillingAccess><Page /></PlatformBillingAccess>); });
+  const retry = screen.getByRole('button', { name: 'Retry billing session' }) as HTMLButtonElement;
+  expect(retry.disabled).toBe(true);
+  await advance(1000);
+  expect(request).toHaveBeenCalledTimes(1);
+  await act(async () => { fireEvent.click(retry); });
+  expect(screen.getByText('No invoices reported.')).toBeTruthy();
 });

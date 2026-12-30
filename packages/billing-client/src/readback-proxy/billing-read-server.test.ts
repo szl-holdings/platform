@@ -397,6 +397,27 @@ test('signed subject follows the verified user across origins, accounts and new 
   assert.notEqual(one, await subject(43, post.host, 'acct_a'));
 });
 
+test('account reads preserve bounded 429 delays from login and the Worker without retrying', async () => {
+  for (const stage of ['login', 'snapshot']) {
+    for (const [input, expected] of [['1', '1'], ['27', '27'], ['60', '60'], ['3, 7', '60'],
+      ['999', '60'], ['2e1', '60'], ['0', '60'], ['01', '60'], [null, '60']]) {
+      const f = fixture();
+      const issued = await f.issue();
+      assert.equal(issued.status, 200);
+      f.state[stage] = () => new Response('private detail', {
+        status: 429,
+        headers: { 'set-cookie': 'private=detail', ...(input ? { 'retry-after': input } : {}) },
+      });
+      const res = await f.read(issued.body.token, {}, `${account}?checkout_attempt_id=selected`);
+      assert.equal(res.status, 429);
+      assert.equal(res.headers['retry-after'], expected);
+      assert.equal(res.headers['set-cookie'], undefined);
+      assert.deepEqual(res.body, { error: 'rate_limited' });
+      assert.equal(f.calls.length, stage === 'login' ? 3 : 4);
+    }
+  }
+});
+
 test('only bounded delays can leave a 429 and exchange never retries automatically', async () => {
   for (const stage of ['login', 'exchange']) {
     for (const [input, expected] of [['1', '1'], ['30', '30'], ['60', '60'], ['1.5', '60'],

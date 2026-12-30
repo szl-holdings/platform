@@ -6,6 +6,11 @@ export type BillingExchange =
 
 const failed = (status?: number): BillingExchange => ({ state: 'failed', status });
 
+export function billingRetryAfter(response: Response): number | undefined {
+  const seconds = response.headers.get('retry-after') ?? '';
+  return /^(?:[1-9]|[1-5][0-9]|60)$/.test(seconds) ? Number(seconds) : undefined;
+}
+
 // Only the same-origin server selects the billing account. A platform login
 // cookie is never converted to a bearer by the browser.
 export async function exchangeBillingSession(
@@ -32,10 +37,8 @@ export async function exchangeBillingSession(
     });
     if (signal.aborted) return failed();
     if (response.status === 429) {
-      const seconds = response.headers.get('retry-after') ?? '';
-      if (/^(?:[1-9]|[1-5][0-9]|60)$/.test(seconds)) {
-        return { state: 'failed', status: 429, retryAfter: Number(seconds) };
-      }
+      const retryAfter = billingRetryAfter(response);
+      if (retryAfter !== undefined) return { state: 'failed', status: 429, retryAfter };
     }
     if (response.status !== 200) return failed(response.status);
     if (response.redirected ||

@@ -109,6 +109,27 @@ test('query email is rejected as identity', async () => {
   assert.equal(calls.length, 0);
 });
 
+test('account throttle preserves only bounded delay and a generic response', async () => {
+  for (const [input, expected] of [['12', '12'], ['Tue, 01 Jan 2030 00:00:00 GMT', '60']]) {
+    const response = new Response('private upstream body', {
+      status: 429,
+      headers: { 'retry-after': input, 'set-cookie': 'private=value' },
+    });
+    const result = await handleBillingRequest(
+      { method: 'GET', url: '/api/billing/account', authorization: SESSION },
+      config(async () => response),
+    );
+    assert.equal(result.status, 429);
+    assert.deepEqual(result.headers, {
+      'cache-control': 'no-store',
+      'content-type': 'application/json; charset=utf-8',
+      'retry-after': expected,
+    });
+    assert.deepEqual(result.body, { error: 'rate_limited' });
+    assert.equal(response.bodyUsed, true);
+  }
+});
+
 test('upstream 401, 403 and 404 stay distinct', async () => {
   for (const [status, error] of [
     [401, 'session_expired'],

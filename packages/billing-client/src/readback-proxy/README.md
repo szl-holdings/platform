@@ -25,6 +25,8 @@ The platform identity provider must enforce session revocation, account status a
 3. The server returns a short-lived sealed read ticket, account ID and expiration in epoch seconds. The ticket lasts up to 120 seconds and is bound to the verified identity, login cookie, billing account and origins. The browser holds it in memory. It cannot use the ticket directly at the Worker.
 4. A same-origin GET carries the same login cookie, ticket as a bearer, and `X-SZL-Expected-Account`. Only an optional single `checkout_attempt_id` is accepted. The server rechecks login and binding before forwarding the underlying credential exclusively to `GET /billing/account`. It limits the response to display fields. A missing or stale snapshot cannot establish payment, entitlement or settlement.
 
+A 429 from either the login check or billing account read returns a generic error and a bounded `Retry-After` delay. Only decimal seconds from 1 through 60 are accepted. Other values or a missing header yield 60 seconds. The five pages remove any previous snapshot, stop checkout polling and require manual retry after the delay. A visible page can reuse a valid read ticket. Expiry or a suspended tab requires a new manual session exchange after the same delay.
+
 Missing configuration returns 503. Login failures return 401, origin or binding denials return 403, and malformed selectors return 400. Responses prohibit caching. The handler uses a seven-second upstream deadline. The HTTP listener provides a separate deadline for unresponsive dependencies.
 
 ## Verification and rollback

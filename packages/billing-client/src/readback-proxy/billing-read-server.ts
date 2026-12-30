@@ -11,7 +11,11 @@ import {
   timingSafeEqual,
 } from 'node:crypto';
 import type { IncomingMessage, ServerResponse } from 'node:http';
-import { handleBillingRequest, resolveBillingOrigin } from './billing-readback-proxy.ts';
+import {
+  billingRetryDelay,
+  handleBillingRequest,
+  resolveBillingOrigin,
+} from './billing-readback-proxy.ts';
 
 const SESSION = '/api/billing/read-session';
 const ACCOUNT = '/api/billing/account';
@@ -101,10 +105,8 @@ function cookie(req: IncomingMessage, name: string): string | undefined {
   return values.length === 1 ? values[0].slice(name.length + 1) : undefined;
 }
 
-function sessionBackoff(res: ServerResponse, response: Response) {
-  // Relay only a bounded decimal duration, never a provider body or timestamp.
-  const value = response.headers.get('retry-after') ?? '';
-  res.setHeader('retry-after', /^(?:[1-9]|[1-5][0-9]|60)$/.test(value) ? value : '60');
+function billingBackoff(res: ServerResponse, delay: string) {
+  res.setHeader('retry-after', delay);
   return respond(res, 429);
 }
 
@@ -339,9 +341,9 @@ export function createBillingReadHandler(c: BillingReadConfig) {
         cache: 'no-store',
         signal,
       });
-      if (issue && auth.status === 429) return sessionBackoff(res, auth);
+      if (auth.status === 429) return billingBackoff(res, billingRetryDelay(auth));
       if (auth.status !== 200) {
-        return respond(res, [401, 403, 429].includes(auth.status) ? auth.status : 503);
+        return respond(res, [401, 403].includes(auth.status) ? auth.status : 503);
       }
       const { user } = await boundedJson(auth);
       signal.throwIfAborted();
@@ -382,7 +384,7 @@ export function createBillingReadHandler(c: BillingReadConfig) {
           },
           body: JSON.stringify({ account_id: b.accountId, email: b.email }),
         });
-        if (response.status === 429) return sessionBackoff(res, response);
+        if (response.status === 429) return billingBackoff(res, billingRetryDelay(response));
         if (response.status !== 201) {
           return respond(res, [403, 404].includes(response.status) ? 403 : 503);
         }
@@ -422,6 +424,7 @@ export function createBillingReadHandler(c: BillingReadConfig) {
         },
       );
       signal.throwIfAborted();
+      if (result.status === 429) return billingBackoff(res, result.headers['retry-after'] ?? '60');
       return respond(
         res,
         result.status,

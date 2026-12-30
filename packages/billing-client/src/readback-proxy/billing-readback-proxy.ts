@@ -19,9 +19,8 @@
  *   - Only GET /api/billing/account can forward one bounded checkout_attempt_id.
  *   - Expected account selectors are local consistency checks, never identity.
  *     Reject ?email= and discard all other query data. A selector is never identity.
- *   - Upstream 401/403/404/405 are preserved. Anything else that is not a valid
- *     200 projection is 503. A failure is never turned into an empty account,
- *     "Free", or an empty invoice list.
+ *   - Preserve upstream 401/403/404 and sanitize 429 with a bounded delay.
+ *     Other failures are 503, never a free plan or an empty invoice list.
  *   - Checkout and portal redirects are checked against BILLING_REDIRECT_ORIGINS
  *     before any upstream call. An unset or malformed allowlist fails closed.
  */
@@ -87,6 +86,13 @@ function jsonResult(
     },
     body,
   };
+}
+
+// Relay only decimal seconds, never a provider body, timestamp or other header.
+export function billingRetryDelay(response: Response): string {
+  const value = response.headers.get('retry-after') ?? '';
+  void response.body?.cancel().catch(() => {});
+  return /^(?:[1-9]|[1-5][0-9]|60)$/.test(value) ? value : '60';
 }
 
 function parseHttpsOrigin(value: string): string | null {
@@ -402,6 +408,9 @@ export async function handleBillingRequest(
     });
   }
 
+  if (response.status === 429) {
+    return jsonResult(429, { error: 'rate_limited' }, { 'retry-after': billingRetryDelay(response) });
+  }
   if ([401, 403, 404].includes(response.status)) {
     let code =
       response.status === 401
