@@ -27,10 +27,13 @@ Author: Yachay <yachay@szlholdings.dev>
 from __future__ import annotations
 
 import base64
+from collections import Counter
 import json
+import math
 import os
 import sys
 import time
+import urllib.error
 import urllib.parse
 import urllib.request
 from typing import Any
@@ -41,6 +44,7 @@ import khipu  # noqa: E402
 AGENT = "readiness-reliability"
 WINDOW_SECONDS = int(os.environ.get("RELIABILITY_WINDOW_SECONDS", "60"))
 P99_THRESHOLD_MS = 800.0
+RED_THRESHOLD_MS = 1500.0
 SUCCESS_THRESHOLD = 0.995
 MAX_RESPONSE_BYTES = 65_536
 _A11OY_AUTH_ORIGINS = {
@@ -69,6 +73,13 @@ class _NoRedirect(urllib.request.HTTPRedirectHandler):
 _OPENER = urllib.request.build_opener(_NoRedirect())
 
 
+def _failure(failures: Counter[str] | None, status: object = None) -> None:
+    """Fixed vocabulary only. Never include a URL, exception, header or body."""
+    if failures is not None:
+        reason = f"http_{status}" if type(status) is int and 100 <= status <= 599 else "transport"
+        failures[reason] += 1
+
+
 def _request(
     url: str,
     *,
@@ -76,6 +87,7 @@ def _request(
     body: bytes | None = None,
     headers: dict[str, str] | None = None,
     timeout: float = 5.0,
+    failures: Counter[str] | None = None,
 ) -> tuple[bool, float, bytes | None]:
     start = time.perf_counter()
     try:
@@ -84,8 +96,18 @@ def _request(
             raw = resp.read(MAX_RESPONSE_BYTES + 1)
             status = getattr(resp, "status", None)
             ok = type(status) is int and 200 <= status < 300 and len(raw) <= MAX_RESPONSE_BYTES
+            if not ok and failures is not None:
+                if type(status) is int and 200 <= status < 300:
+                    failures["oversize"] += 1
+                else:
+                    _failure(failures, status)
             return ok, (time.perf_counter() - start) * 1000.0, raw if ok else None
+    except urllib.error.HTTPError as exc:
+        _failure(failures, exc.code)
+        exc.close()
+        return False, (time.perf_counter() - start) * 1000.0, None
     except Exception:
+        _failure(failures)
         return False, (time.perf_counter() - start) * 1000.0, None
 
 
@@ -161,16 +183,20 @@ def _trusted_a11oy_token(flagship: str, base: str) -> str | None:
     return token
 
 
-def _probe_sign_verify(base: str, token: str | None = None) -> dict[str, tuple[bool, float | None, bool]]:
+def _probe_sign_verify(base: str, token: str | None = None, *,
+                       sign_failures: Counter[str] | None = None) -> dict[str, tuple[bool, float | None, bool]]:
     sign_headers = {"Accept": "application/json", "Content-Type": "application/json"}
     if token:
         sign_headers["Authorization"] = f"Bearer {token}"
     sign_ok, sign_ms, sign_raw = _request(
-        f"{base}/khipu/sign", method="POST", body=PROBE_BYTES, headers=sign_headers
+        f"{base}/khipu/sign", method="POST", body=PROBE_BYTES, headers=sign_headers,
+        failures=sign_failures,
     )
     envelope = _extract_signed_envelope(sign_raw) if sign_ok else None
     structural_ok = envelope is not None
     if not structural_ok:
+        if sign_ok and sign_failures is not None:
+            sign_failures["invalid_envelope"] += 1
         return {
             "khipu_sign": (False, sign_ms, True),
             "khipu_verify": (False, None, False),
@@ -187,6 +213,26 @@ def _probe_sign_verify(base: str, token: str | None = None) -> dict[str, tuple[b
         "khipu_sign": (True, sign_ms, True),
         "khipu_verify": (verified, verify_ms, True),
     }
+
+
+def _latency_counts(samples: list[float]) -> dict[str, int]:
+    """Summarize unrounded signing times without exporting individual samples."""
+    counts = {
+        "under_800_ms": 0,
+        "800_to_under_1500_ms": 0,
+        "at_least_1500_ms": 0,
+        "invalid": 0,
+    }
+    for duration in samples:
+        if not math.isfinite(duration) or duration < 0:
+            counts["invalid"] += 1
+        elif duration < P99_THRESHOLD_MS:
+            counts["under_800_ms"] += 1
+        elif duration < RED_THRESHOLD_MS:
+            counts["800_to_under_1500_ms"] += 1
+        else:
+            counts["at_least_1500_ms"] += 1
+    return counts
 
 
 def _p99(samples: list[float]) -> float | None:
@@ -214,6 +260,7 @@ def probe_flagship(base: str, flagship: str = "") -> dict:
     endpoints = ("healthz", "khipu_sign", "khipu_verify", "metrics")
     counts = {name: [0, 0, 0, []] for name in endpoints}  # ok, samples, attempts, latencies
     token = _trusted_a11oy_token(flagship, base)
+    sign_failures: Counter[str] = Counter()
     deadline = time.time() + WINDOW_SECONDS
     while time.time() < deadline:
         health_ok, health_ms, _ = _request(f"{base}/healthz")
@@ -227,7 +274,7 @@ def probe_flagship(base: str, flagship: str = "") -> dict:
                 "khipu_verify": (False, None, False),
             }
         else:
-            signing = _probe_sign_verify(base, token)
+            signing = _probe_sign_verify(base, token, sign_failures=sign_failures)
         for name, sample in signing.items():
             _record(counts, name, *sample)
         metrics_ok, metrics_ms, _ = _request(f"{base}/metrics")
@@ -242,10 +289,14 @@ def probe_flagship(base: str, flagship: str = "") -> dict:
             "samples": total,
             "attempts": attempts,
         }
+        if name == "khipu_sign" and latencies:
+            results[name]["latency_counts"] = _latency_counts(latencies)
         if flagship == "a11oy" and token is None and name in ("khipu_sign", "khipu_verify"):
             # Explicit absence is not a transport failure, and never counts as
             # successful verification or a skipped/green admission.
             results[name]["state"] = "NOT_ATTEMPTED_AUTH_UNAVAILABLE"
+    if sign_failures:
+        results["khipu_sign"]["failure_counts"] = dict(sign_failures)
     return results
 
 
@@ -260,7 +311,7 @@ def verdict(res: dict) -> str:
     if hz >= SUCCESS_THRESHOLD and sg >= SUCCESS_THRESHOLD and vf >= SUCCESS_THRESHOLD \
             and p99 < P99_THRESHOLD_MS:
         return "GREEN"
-    if hz >= 0.95 and sg >= 0.95 and vf >= 0.95 and p99 < 1500:
+    if hz >= 0.95 and sg >= 0.95 and vf >= 0.95 and p99 < RED_THRESHOLD_MS:
         return "AMBER"
     return "RED"
 
