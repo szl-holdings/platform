@@ -118,6 +118,60 @@ class SecurityReadinessTest(unittest.TestCase):
                 "status": "OBSERVED", "repos": [current], "archived": [REPO],
             })
 
+    def _head_scan(self, responses, *, count=1, elapsed=0):
+        repos = [f"szl-holdings/sample-{i}" for i in range(count)]
+        with (
+            patch.object(security, "list_repos", return_value={"status": "OBSERVED", "repos": repos}),
+            patch.object(security, "gh", side_effect=responses) as api,
+            patch.object(security, "workflow_status", return_value=self._workflows("SUCCESS")) as runs,
+            patch.object(security, "security_md", return_value={"status": "OBSERVED", "has_contact": True}),
+            patch.object(security, "cosign_latest", return_value={"status": "VERIFIED", "verified": True}),
+            patch.object(security.time, "monotonic", side_effect=[0, elapsed] + [elapsed] * 10),
+            patch.object(security.khipu, "emit", return_value={"receipt": {"signed": True}}) as emit,
+        ):
+            self.assertEqual(security.main(), 0)
+        return emit.call_args.args[1], api.call_count, runs.call_count
+
+    def test_transient_initial_read_restarts_identity_once_before_workflows(self):
+        repo = (0, json.dumps({"default_branch": "main"}))
+        head = (0, json.dumps({"commit": {"sha": HEAD}}))
+        for reason in ("GH_READ_TIMEOUT", "gh: private detail (HTTP 500)", "HTTP 502", "HTTP 503", "HTTP 504"):
+            with self.subTest(reason=reason):
+                data, calls, runs = self._head_scan([(1, reason), repo, head])
+                self.assertEqual((calls, runs, data["overall_verdict"]), (3, 1, "GREEN"))
+                self.assertEqual(data["repos"][0]["head_retry"]["stage"], "repository")
+                self.assertNotIn("private detail", json.dumps(data))
+        data, calls, runs = self._head_scan([repo, (1, "HTTP 503"), repo, head])
+        self.assertEqual((calls, runs, data["overall_verdict"]), (4, 1, "GREEN"))
+        self.assertEqual(data["repos"][0]["head_retry"],
+                         {"stage": "branch", "initial": "HTTP_503", "status": "OBSERVED"})
+
+    def test_denied_ambiguous_or_invalid_head_does_not_retry(self):
+        for response in ((1, "HTTP 403"), (1, "HTTP 401"), (1, "HTTP 404"), (1, "HTTP 429"),
+                         (1, "HTTP 503 and HTTP 403"), (1, "private detail"), (0, "bad json")):
+            with self.subTest(response=response):
+                data, calls, runs = self._head_scan([response])
+                self.assertEqual((calls, runs, data["overall_verdict"]), (1, 0, "HOLD"))
+                self.assertNotIn("head_retry", data["repos"][0])
+                self.assertNotIn("private detail", json.dumps(data))
+
+    def test_transient_head_retry_stops_at_branch_change_budget_or_deadline(self):
+        transient = (1, "HTTP 502")
+        listing = [(0, json.dumps({"default_branch": name})) for name in ("main", "another")]
+        data, calls, runs = self._head_scan([listing[0], transient, listing[1],
+                                             (0, json.dumps({"commit": {"sha": OLD}}))])
+        self.assertEqual((calls, runs, data["overall_verdict"]), (4, 0, "HOLD"))
+        self.assertEqual(data["repos"][0]["head"]["status"], "DEFAULT_BRANCH_CHANGED")
+        data, calls, runs = self._head_scan([transient] * 5, count=3)
+        self.assertEqual((calls, runs, data["overall_verdict"]), (5, 0, "HOLD"))
+        self.assertNotIn("head_retry", data["repos"][-1])
+        data, calls, runs = self._head_scan([transient], elapsed=23 * 60)
+        self.assertEqual((calls, runs, data["overall_verdict"]), (1, 0, "HOLD"))
+
+    def test_head_timeout_has_a_fixed_code_and_never_includes_the_command(self):
+        with patch.object(security.subprocess, "run", side_effect=subprocess.TimeoutExpired("private", 30)):
+            self.assertEqual(security.repo_head(REPO), {"status": "READ_FAILED", "reason": "TIMEOUT"})
+
     def test_default_branch_and_exact_head_are_observed(self) -> None:
         responses = {
             f"repos/{REPO}": (0, json.dumps({"default_branch": "main"})),

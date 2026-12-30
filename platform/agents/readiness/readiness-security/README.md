@@ -84,6 +84,19 @@ The agent emits one Khipu receipt; it does not modify the observed repositories.
 A GitHub 403 rate-limit response or HTTP 429 trips a circuit. The remaining
 repositories are marked `NOT_ATTEMPTED_RATE_LIMIT` without more GitHub calls.
 
+## Initial source reads
+
+A CLI timeout or a single HTTP 500, 502, 503 or 504 on the initial source
+lookup permits one fresh repository and branch lookup. The collector has
+a shared budget of two such retries. They must start before minute 23 and
+before any evidence for that repository is collected. An observed default
+branch change keeps the row on hold. The optional `head_retry` record
+contains only the failed stage, a fixed reason and the new status.
+
+Permission failures, throttles, malformed responses, ambiguous errors and
+the source checks around a workflow recheck are ineligible. Raw provider
+errors stay out of the receipt.
+
 ## One follow-up observation during collection
 
 At the end of a complete inventory, revisit up to six AMBER rows. Eligible
@@ -94,8 +107,8 @@ has a successful or in-progress run bound to this head. For example, one
 job can be running before a sibling appears in the listing. An in-progress
 job must keep its original run ID and finish successfully. The second observation
 must independently contain every successful control with the same workflow
-files, positive run IDs and an unchanged head. Previously observed IDs must match. A partial second
-observation stays on hold. No runs are started by this collector.
+files, positive run IDs and an unchanged head. Previously observed IDs must match.
+A partial second observation stays on hold. No runs are started by this collector.
 
 Never retry a failed control, a malformed page, an invalid timestamp or
 an unavailable inventory. No follow-up starts after a rate limit, 60 seconds

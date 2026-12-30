@@ -102,7 +102,9 @@ def gh(*args: str) -> tuple[int, str]:
         p = subprocess.run(
             ["gh", "api", *args], capture_output=True, text=True, env=env, timeout=30,
         )
-    except (OSError, subprocess.TimeoutExpired):
+    except subprocess.TimeoutExpired:
+        return 1, "GH_READ_TIMEOUT"
+    except OSError:
         return 1, "GitHub read unavailable"
     if p.returncode != 0 and _is_rate_limit(p.stderr):
         _RATE_LIMITED = True
@@ -152,10 +154,22 @@ def list_repos() -> dict:
         return {"status": "EMPTY_OR_INVALID", "repos": []}
 
 
+def _head_failure(output: str) -> dict:
+    """Retain fixed categories only; CLI stderr can contain private details."""
+    if output == "RATE_LIMITED" or _is_rate_limit(output):
+        return {"status": "RATE_LIMITED"}
+    if output == "GH_READ_TIMEOUT":
+        return {"status": "READ_FAILED", "reason": "TIMEOUT"}
+    statuses = re.findall(r"\bHTTP ([1-5][0-9]{2})\b", output)
+    if len(statuses) == 1:
+        return {"status": "READ_FAILED", "reason": f"HTTP_{statuses[0]}"}
+    return {"status": "READ_FAILED", "reason": "UNCLASSIFIED"}
+
+
 def repo_head(repo: str) -> dict:
     rc, out = gh(f"repos/{repo}")
     if rc != 0:
-        return {"status": "RATE_LIMITED" if out == "RATE_LIMITED" else "READ_FAILED"}
+        return _head_failure(out)
     try:
         branch = json.loads(out)["default_branch"]
         if not isinstance(branch, str) or not branch:
@@ -164,8 +178,7 @@ def repo_head(repo: str) -> dict:
         return {"status": "INVALID_RESPONSE"}
     rc, out = gh(f"repos/{repo}/branches/{quote(branch, safe='')}")
     if rc != 0:
-        return {"status": "RATE_LIMITED" if out == "RATE_LIMITED" else "READ_FAILED",
-                "default_branch": branch}
+        return {**_head_failure(out), "default_branch": branch}
     try:
         sha = json.loads(out)["commit"]["sha"]
         if not isinstance(sha, str) or not SHA40.fullmatch(sha):
@@ -722,8 +735,10 @@ def main() -> int:
     _RATE_LIMITED = False
     started = time.monotonic()
     inventory = list_repos()
+    head_retries = 2
     report = []
     for repo in inventory["repos"]:
+        head_retry = None
         if _RATE_LIMITED:
             head = {"status": "NOT_ATTEMPTED_RATE_LIMIT"}
             wf = _unavailable_workflows("NOT_ATTEMPTED_RATE_LIMIT")
@@ -733,6 +748,21 @@ def main() -> int:
                   "verified": None}
         else:
             head = repo_head(repo)
+            # Re-read the entire source identity before collecting any evidence.
+            # Never retry the head brackets around a workflow recheck.
+            if (head["status"] == "READ_FAILED"
+                    and head.get("reason") in ("TIMEOUT", "HTTP_500", "HTTP_502", "HTTP_503", "HTTP_504")
+                    and inventory["status"] == "OBSERVED" and not _RATE_LIMITED
+                    and head_retries and time.monotonic() < started + 23 * 60):
+                head_retries -= 1
+                initial = head
+                head = repo_head(repo)
+                head_retry = {"initial": initial["reason"], "status": head["status"],
+                              "stage": "branch" if "default_branch" in initial else "repository"}
+                if ("default_branch" in initial and head["status"] == "OBSERVED"
+                        and head["default_branch"] != initial["default_branch"]):
+                    head = {"status": "DEFAULT_BRANCH_CHANGED"}
+                    head_retry["status"] = head["status"]
             if head["status"] == "OBSERVED":
                 wf = workflow_status(repo, head["default_branch"], head["head_sha"])
                 sec = security_md(repo, head["head_sha"])
@@ -746,6 +776,8 @@ def main() -> int:
                        "evidence_state": "HOLD" if v == "AMBER" else v,
                        "missing_controls": missing,
                        "head": head, "workflows": wf, "security_md": sec, "cosign": cs})
+        if head_retry is not None:
+            report[-1]["head_retry"] = head_retry
     if inventory["status"] == "OBSERVED":
         # No sleep, workflow dispatch or additional publication. Leave time
         # for the ordinary receipt path under the 30-minute job timeout.
