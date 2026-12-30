@@ -322,3 +322,47 @@ test.each([BILLING_ACCOUNT_CHANGED, SESSION_REVOCATION_EVENT])('%s clears checko
   await advance(2500);
   expect(request).toHaveBeenCalledTimes(1);
 });
+
+test('an orphan checkout selector is removed without selecting an invoice or starting a poll', async () => {
+  startClock();
+  const original = window.location.href;
+  try {
+    window.history.replaceState(null, '', '?checkout_attempt_id=selected&view=compact#history');
+    const request = vi.fn().mockResolvedValueOnce(issued()).mockResolvedValueOnce(snapshot('a'));
+    vi.stubGlobal('fetch', request);
+    await act(async () => { render(<PlatformBillingAccess><Page /></PlatformBillingAccess>); });
+    expect(window.location.search + window.location.hash).toBe('?view=compact#history');
+    expect(screen.getByText('No invoices reported.')).toBeTruthy();
+    expect(screen.queryByText(/Check your invoice history before paying again/)).toBeNull();
+    await advance(10_000);
+    expect(request.mock.calls.map(([url]) => url)).toEqual(['/api/billing/read-session', '/api/billing/account']);
+  } finally {
+    window.history.replaceState(null, '', original);
+  }
+});
+
+test.each(['unavailable', 'timeout'])('a %s exchange retires checkout tracking immediately', async stage => {
+  startClock();
+  const original = window.location.href;
+  try {
+    window.history.replaceState(null, '', '?checkout=success&checkout_attempt_id=selected&view=compact#history');
+    const request = vi.fn();
+    if (stage === 'timeout') request.mockImplementationOnce(() => new Promise(() => {}));
+    else request.mockResolvedValueOnce(new Response('private upstream detail', { status: 503 }));
+    request.mockResolvedValueOnce(issued()).mockResolvedValueOnce(snapshot('a'));
+    vi.stubGlobal('fetch', request);
+    await act(async () => { render(<PlatformBillingAccess><Page /></PlatformBillingAccess>); });
+    if (stage === 'timeout') await advance(10_000);
+    expect(window.location.search + window.location.hash).toBe('?view=compact#history');
+    expect(screen.getByText(/Check your invoice history before paying again/)).toBeTruthy();
+    expect(screen.queryByText(/private upstream/)).toBeNull();
+    expect(request).toHaveBeenCalledTimes(1);
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Retry billing session' })); });
+    expect(screen.getByText('No invoices reported.')).toBeTruthy();
+    expect(request.mock.calls.map(([url]) => url)).toEqual([
+      '/api/billing/read-session', '/api/billing/read-session', '/api/billing/account',
+    ]);
+  } finally {
+    window.history.replaceState(null, '', original);
+  }
+});

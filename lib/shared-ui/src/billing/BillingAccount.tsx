@@ -102,7 +102,7 @@ function useBillingReadback(demo: boolean, session: BillingReadSession | undefin
   React.useEffect(() => {
     const url = new URL(window.location.href);
     const info = checkoutReturn(url);
-    if (info.received) {
+    if (info.received || url.searchParams.has('checkout_attempt_id')) {
       url.searchParams.delete('checkout');
       url.searchParams.delete('checkout_attempt_id');
       window.history.replaceState(window.history.state, '', url.href);

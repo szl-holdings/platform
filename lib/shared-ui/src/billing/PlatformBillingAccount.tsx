@@ -86,7 +86,10 @@ function AuthenticatedAccount({ children }: Props) {
       suspend();
       const controller = new AbortController();
       active = controller;
-      timer = window.setTimeout(() => fail('The billing session request timed out.'), 10_000);
+      timer = window.setTimeout(() => {
+        stopTracking();
+        fail('The billing session request timed out.');
+      }, 10_000);
       void exchangeBillingSession(controller.signal, readCsrfTokenFromCookie).then(result => {
         if (controller.signal.aborted) return;
         window.clearTimeout(timer);
@@ -94,8 +97,8 @@ function AuthenticatedAccount({ children }: Props) {
           // An initial denial must retire checkout state just like a rejected read.
           // Wait for an explicit retry or account change before another exchange.
           if (result.status === 401 || result.status === 403) return retire(result.status);
+          stopTracking();
           if (result.status === 429) {
-            stopTracking();
             cooldown.until = performance.now() + (result.retryAfter ?? 60) * 1000;
             return showBackoff(cooldown.until);
           }
