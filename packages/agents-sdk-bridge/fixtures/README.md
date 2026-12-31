@@ -40,3 +40,12 @@ commit. No model files, credentials, remote calls, or execution receipts are
 included. Repository-declared signed receipts establish only the stated key
 continuity scope; Khipu GGUF runtime records remain unsigned. Lambda unconditional
 uniqueness remains Conjecture 1, open and not a theorem.
+
+## Separate declaration projection (candidate)
+
+The historical replay remains pinned. The optional source-lineage-view export
+projects three display rows from a caller-provided source declaration:
+upstream lineage, training implementation, and adapter load base. A caller
+must verify source bytes and identity independently. This pure display helper
+never grants production authority, verifies runtime, or alters replay digests.
+Run the isolated tests with `node --test fixtures/source-lineage-view.node.mjs`.

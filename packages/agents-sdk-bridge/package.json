@@ -45,6 +45,10 @@
       "types": "./src/evidence-steward-core.d.mts",
       "import": "./src/evidence-steward-core.mjs"
     },
+    "./source-lineage-view": {
+      "types": "./src/source-lineage-view.d.mts",
+      "import": "./src/source-lineage-view.mjs"
+    },
     "./behavioral-tracer-bridge": {
       "types": "./dist/behavioral-tracer-bridge.d.ts",
       "import": "./src/behavioral-tracer-bridge.ts"
@@ -70,6 +74,7 @@
     "format": "biome format --write ./src",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "test": "vitest run",
+    "test:source-lineage-view": "node --test ./fixtures/source-lineage-view.node.mjs",
     "demo:evidence-steward": "node ./src/evidence-steward-demo.mjs",
     "test:watch": "vitest"
   }
