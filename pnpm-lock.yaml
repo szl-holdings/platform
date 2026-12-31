@@ -83,7 +83,7 @@ overrides:
   postcss: 8.5.23
   uuid: ^14.0.0
   qs: 6.16.1
-  ws: ^8.23.0
+  ws: ^8.23.4
   hono: 4.13.16
   '@hono/node-server': 2.1.7
   browserslist: 4.28.7
@@ -101,9 +101,9 @@ overrides:
   undici: '>=6.28.1 <7'
   '@grpc/grpc-js': '>=1.14.5'
   adm-zip: '>=0.6.1'
-  js-yaml@>=4.0.0 <4.3.2: 4.3.2
+  js-yaml@>=4.0.0 <4.3.3: 4.3.3
   js-yaml@>=5.0.0 <5.2.2: 5.2.2
-  js-yaml@>=3.0.0 <4.0.0: 3.15.2
+  js-yaml@>=3.0.0 <4.0.0: 3.15.3
   nanoid@<4: 3.3.18
   nanoid@>=4 <5.1.16: 5.1.16
   ip-address: 10.7.4
@@ -221,7 +221,7 @@ importers:
         version: 2.44.0
       '@openai/agents':
         specifier: 0.2.1
-        version: 0.2.1(ws@8.23.1)(zod@4.6.6)
+        version: 0.2.1(ws@8.23.4)(zod@4.6.6)
       '@replit/connectors-sdk':
         specifier: ^0.3.0
         version: 0.3.0
@@ -356,8 +356,8 @@ importers:
         specifier: ^4.1.12
         version: 4.1.12(@opentelemetry/api@1.9.1)(@types/node@25.9.3)(@vitest/coverage-v8@4.1.12)(@vitest/ui@4.1.12)(esbuild@0.28.1)(happy-dom@21.0.4)(jiti@2.7.0)(terser@5.51.3)(tsx@4.22.4)(yaml@2.9.0)
       ws:
-        specifier: ^8.23.0
-        version: 8.23.1
+        specifier: ^8.23.4
+        version: 8.23.4
 
   apps/alloy-embedding-api:
     dependencies:
@@ -570,7 +570,7 @@ importers:
         version: 16.14.2
       graphql-ws:
         specifier: ^6.0.8
-        version: 6.0.8(graphql@16.14.2)(ws@8.23.1)
+        version: 6.0.8(graphql@16.14.2)(ws@8.23.4)
       jspdf:
         specifier: ^4.2.1
         version: 4.2.1
@@ -1336,7 +1336,7 @@ importers:
         version: 0.45.2(@cloudflare/workers-types@5.20261125.1)(@opentelemetry/api@1.9.1)(@types/pg@8.20.0)(pg@8.21.0)(postgres@3.4.9)
       openai:
         specifier: ^6.27.0
-        version: 6.42.0(ws@8.23.1)(zod@4.6.6)
+        version: 6.42.0(ws@8.23.4)(zod@4.6.6)
       p-limit:
         specifier: ^7.3.0
         version: 7.3.0
@@ -1615,13 +1615,13 @@ importers:
     dependencies:
       '@apollo/client':
         specifier: ^3.14.1
-        version: 3.14.1(@types/react@19.2.15)(graphql-ws@6.0.8(graphql@16.14.2)(ws@8.23.1))(graphql@16.14.2)(react-dom@19.1.0(react@19.1.0))(react@19.1.0)
+        version: 3.14.1(@types/react@19.2.15)(graphql-ws@6.0.8(graphql@16.14.2)(ws@8.23.4))(graphql@16.14.2)(react-dom@19.1.0(react@19.1.0))(react@19.1.0)
       graphql:
         specifier: ^16.13.2
         version: 16.14.2
       graphql-ws:
         specifier: ^6.0.8
-        version: 6.0.8(graphql@16.14.2)(ws@8.23.1)
+        version: 6.0.8(graphql@16.14.2)(ws@8.23.4)
     devDependencies:
       '@types/react':
         specifier: 19.2.15
@@ -1645,7 +1645,7 @@ importers:
     dependencies:
       openai:
         specifier: ^6.27.0
-        version: 6.42.0(ws@8.23.1)(zod@4.6.6)
+        version: 6.42.0(ws@8.23.4)(zod@4.6.6)
       p-limit:
         specifier: ^7.3.0
         version: 7.3.0
@@ -2571,7 +2571,7 @@ importers:
     dependencies:
       '@openai/agents':
         specifier: 0.2.1
-        version: 0.2.1(ws@8.23.1)(zod@4.6.6)
+        version: 0.2.1(ws@8.23.4)(zod@4.6.6)
       '@szl-holdings/ai-control-plane':
         specifier: workspace:*
         version: link:../ai-control-plane
@@ -9683,7 +9683,7 @@ packages:
       '@fastify/websocket': ^10 || ^11
       crossws: ~0.3
       graphql: ^15.10.1 || ^16
-      ws: ^8.23.0
+      ws: ^8.23.4
     peerDependenciesMeta:
       '@fastify/websocket':
         optional: true
@@ -10099,12 +10099,12 @@ packages:
   js-tokens@4.0.0:
     resolution: {integrity: sha512-RdJUflcE3cUzKiMqQgsCu06FPu9UdIJO0beYbPhHN4k6apgJtifcoCtT9bcxOpYBtpD2kCM6Sbzg4CausW/PKQ==}
 
-  js-yaml@3.15.2:
-    resolution: {integrity: sha512-6EuL879VkRA+1Cz578mKMiKvjPNEuk6+r1JaFzoSWejZmtf7xWbIyw1e3KkxlkzTIt9Taw6JBhEppG7utc1P+w==}
+  js-yaml@3.15.3:
+    resolution: {integrity: sha512-QsPdBRWuIiRWy9ig+QjZEKaDTc89F1q8fvfiT2ZKPEm0iZbIxsL3zeivFQY0qyGNIartbFz2UEm8RGgMU5mVBQ==}
     hasBin: true
 
-  js-yaml@4.3.2:
-    resolution: {integrity: sha512-SFNOvSJ+Dgf/9An904Yx+CgSlIPCkIpao4qo51lpee25TIRejdH3rhR4EZMGoNx3/TP3O+wzWuiTFl4sqbltzA==}
+  js-yaml@4.3.3:
+    resolution: {integrity: sha512-Ba8qCsNXxvfnGJyExbqwstn5IFwq8XC2HkzWmJasttDy0B+wDPhZ6CfwcSpSUcgjChic8VBPQG0yumFhofT0rQ==}
     hasBin: true
 
   jsc-safe-url@0.2.4:
@@ -10699,7 +10699,7 @@ packages:
   openai@6.42.0:
     resolution: {integrity: sha512-1WFEt/uXMXOLhYRNkgJWo08Y2YNvNwpVU72K7ibrWgWpNOXd4VojXLbe6SQ4bLiUQ3Y8jz4IiyVkylJCL1DtZg==}
     peerDependencies:
-      ws: ^8.23.0
+      ws: ^8.23.4
       zod: 4.6.6
     peerDependenciesMeta:
       ws:
@@ -12304,8 +12304,8 @@ packages:
     resolution: {integrity: sha512-7KxauUdBmSdWnmpaGFg+ppNjKF8uNLry8LyzjauQDOVONfFLNKrKvQOxZ/VuTIcS/gge/YNahf5RIIQWTSarlg==}
     engines: {node: ^12.13.0 || ^14.15.0 || >=16.0.0}
 
-  ws@8.23.1:
-    resolution: {integrity: sha512-1rzWDSN0NOi3tpwgHsQExjWRoKUGtjCkJ2gZRaaRtzhYLboMytOI9pj9PU7yCgY37auqdd4OyLofZDbkeuZmPA==}
+  ws@8.23.4:
+    resolution: {integrity: sha512-fCvBW950sCPQdxt9hnxMvBNfEuoVX+yoX47AfFV1lrNkH2UVa51ek9M44MbNYqJ8yL6akB3JNdzSYGjeDv3DMw==}
     engines: {node: '>=10.0.0'}
     peerDependencies:
       bufferutil: ^4.0.1
@@ -12502,7 +12502,7 @@ snapshots:
     optionalDependencies:
       zod: 4.6.6
 
-  '@apollo/client@3.14.1(@types/react@19.2.15)(graphql-ws@6.0.8(graphql@16.14.2)(ws@8.23.1))(graphql@16.14.2)(react-dom@19.1.0(react@19.1.0))(react@19.1.0)':
+  '@apollo/client@3.14.1(@types/react@19.2.15)(graphql-ws@6.0.8(graphql@16.14.2)(ws@8.23.4))(graphql@16.14.2)(react-dom@19.1.0(react@19.1.0))(react@19.1.0)':
     dependencies:
       '@graphql-typed-document-node/core': 3.2.0(graphql@16.14.2)
       '@wry/caches': 1.0.1
@@ -12519,7 +12519,7 @@ snapshots:
       tslib: 2.8.1
       zen-observable-ts: 1.2.5
     optionalDependencies:
-      graphql-ws: 6.0.8(graphql@16.14.2)(ws@8.23.1)
+      graphql-ws: 6.0.8(graphql@16.14.2)(ws@8.23.4)
       react: 19.1.0
       react-dom: 19.1.0(react@19.1.0)
     transitivePeerDependencies:
@@ -13105,7 +13105,7 @@ snapshots:
       google-auth-library: 10.7.0
       p-retry: 4.6.2
       protobufjs: 7.6.6
-      ws: 8.23.1
+      ws: 8.23.4
     optionalDependencies:
       '@modelcontextprotocol/sdk': 1.32.0
     transitivePeerDependencies:
@@ -13264,7 +13264,7 @@ snapshots:
       camelcase: 5.3.1
       find-up: 4.1.0
       get-package-type: 0.1.0
-      js-yaml: 3.15.2
+      js-yaml: 3.15.3
       resolve-from: 5.0.0
 
   '@istanbuljs/schema@0.1.6': {}
@@ -13414,10 +13414,10 @@ snapshots:
 
   '@nodable/entities@3.1.0': {}
 
-  '@openai/agents-core@0.2.1(ws@8.23.1)(zod@4.6.6)':
+  '@openai/agents-core@0.2.1(ws@8.23.4)(zod@4.6.6)':
     dependencies:
       debug: 4.4.3
-      openai: 6.42.0(ws@8.23.1)(zod@4.6.6)
+      openai: 6.42.0(ws@8.23.4)(zod@4.6.6)
     optionalDependencies:
       '@modelcontextprotocol/sdk': 1.32.0
       zod: 4.6.6
@@ -13426,11 +13426,11 @@ snapshots:
       - supports-color
       - ws
 
-  '@openai/agents-openai@0.2.1(ws@8.23.1)(zod@4.6.6)':
+  '@openai/agents-openai@0.2.1(ws@8.23.4)(zod@4.6.6)':
     dependencies:
-      '@openai/agents-core': 0.2.1(ws@8.23.1)(zod@4.6.6)
+      '@openai/agents-core': 0.2.1(ws@8.23.4)(zod@4.6.6)
       debug: 4.4.3
-      openai: 6.42.0(ws@8.23.1)(zod@4.6.6)
+      openai: 6.42.0(ws@8.23.4)(zod@4.6.6)
       zod: 4.6.6
     transitivePeerDependencies:
       - '@cfworker/json-schema'
@@ -13439,10 +13439,10 @@ snapshots:
 
   '@openai/agents-realtime@0.2.1(zod@4.6.6)':
     dependencies:
-      '@openai/agents-core': 0.2.1(ws@8.23.1)(zod@4.6.6)
+      '@openai/agents-core': 0.2.1(ws@8.23.4)(zod@4.6.6)
       '@types/ws': 8.18.1
       debug: 4.4.3
-      ws: 8.23.1
+      ws: 8.23.4
       zod: 4.6.6
     transitivePeerDependencies:
       - '@cfworker/json-schema'
@@ -13450,13 +13450,13 @@ snapshots:
       - supports-color
       - utf-8-validate
 
-  '@openai/agents@0.2.1(ws@8.23.1)(zod@4.6.6)':
+  '@openai/agents@0.2.1(ws@8.23.4)(zod@4.6.6)':
     dependencies:
-      '@openai/agents-core': 0.2.1(ws@8.23.1)(zod@4.6.6)
-      '@openai/agents-openai': 0.2.1(ws@8.23.1)(zod@4.6.6)
+      '@openai/agents-core': 0.2.1(ws@8.23.4)(zod@4.6.6)
+      '@openai/agents-openai': 0.2.1(ws@8.23.4)(zod@4.6.6)
       '@openai/agents-realtime': 0.2.1(zod@4.6.6)
       debug: 4.4.3
-      openai: 6.42.0(ws@8.23.1)(zod@4.6.6)
+      openai: 6.42.0(ws@8.23.4)(zod@4.6.6)
       zod: 4.6.6
     transitivePeerDependencies:
       - '@cfworker/json-schema'
@@ -15208,7 +15208,7 @@ snapshots:
       nullthrows: 1.1.1
       open: 7.4.2
       serve-static: 1.16.3
-      ws: 8.23.1
+      ws: 8.23.4
     transitivePeerDependencies:
       - bufferutil
       - supports-color
@@ -15525,7 +15525,7 @@ snapshots:
       recast: 0.23.11
       semver: 7.8.5
       util: 0.12.5
-      ws: 8.23.1
+      ws: 8.23.4
     optionalDependencies:
       prettier: 3.8.4
     transitivePeerDependencies:
@@ -17033,7 +17033,7 @@ snapshots:
     dependencies:
       env-paths: 2.2.1
       import-fresh: 3.3.1
-      js-yaml: 4.3.2
+      js-yaml: 4.3.3
       parse-json: 5.2.0
     optionalDependencies:
       typescript: 6.0.3
@@ -17877,11 +17877,11 @@ snapshots:
       graphql: 16.14.2
       tslib: 2.8.1
 
-  graphql-ws@6.0.8(graphql@16.14.2)(ws@8.23.1):
+  graphql-ws@6.0.8(graphql@16.14.2)(ws@8.23.4):
     dependencies:
       graphql: 16.14.2
     optionalDependencies:
-      ws: 8.23.1
+      ws: 8.23.4
 
   graphql@16.14.2: {}
 
@@ -17903,7 +17903,7 @@ snapshots:
       buffer-image-size: 0.6.4
       entities: 7.0.1
       whatwg-mimetype: 3.0.0
-      ws: 8.23.1
+      ws: 8.23.4
     transitivePeerDependencies:
       - bufferutil
       - utf-8-validate
@@ -18284,12 +18284,12 @@ snapshots:
 
   js-tokens@4.0.0: {}
 
-  js-yaml@3.15.2:
+  js-yaml@3.15.3:
     dependencies:
       argparse: 1.0.10
       esprima: 4.0.1
 
-  js-yaml@4.3.2:
+  js-yaml@4.3.3:
     dependencies:
       argparse: 2.0.1
 
@@ -18700,7 +18700,7 @@ snapshots:
       serialize-error: 2.1.0
       source-map: 0.5.7
       throat: 5.0.0
-      ws: 8.23.1
+      ws: 8.23.4
       yargs: 17.7.2
     transitivePeerDependencies:
       - bufferutil
@@ -18750,7 +18750,7 @@ snapshots:
       sharp: 0.35.5(@types/node@25.9.3)
       undici: 6.29.1
       workerd: 1.20261123.1
-      ws: 8.23.1
+      ws: 8.23.4
       youch: 4.1.0-beta.10
     transitivePeerDependencies:
       - '@types/node'
@@ -18930,9 +18930,9 @@ snapshots:
       is-docker: 2.2.1
       is-wsl: 2.2.0
 
-  openai@6.42.0(ws@8.23.1)(zod@4.6.6):
+  openai@6.42.0(ws@8.23.4)(zod@4.6.6):
     optionalDependencies:
-      ws: 8.23.1
+      ws: 8.23.4
       zod: 4.6.6
 
   optics-ts@2.4.1: {}
@@ -18969,7 +18969,7 @@ snapshots:
       fs-extra: 11.4.0
       get-tsconfig: 4.14.3
       jiti: 2.7.0
-      js-yaml: 4.3.2
+      js-yaml: 4.3.3
       remeda: 2.45.0
       string-argv: 0.3.2
       typedoc: 0.28.20(patch_hash=1d70bf95b6c774b0acc70a0e90daf72f8ada953928c2835fce045c5d123fa41d)(typescript@6.0.3)
@@ -19391,7 +19391,7 @@ snapshots:
   react-devtools-core@6.1.5:
     dependencies:
       shell-quote: 1.11.0
-      ws: 8.23.1
+      ws: 8.23.4
     transitivePeerDependencies:
       - bufferutil
       - utf-8-validate
@@ -19493,7 +19493,7 @@ snapshots:
       semver: 7.8.5
       stacktrace-parser: 0.1.11
       whatwg-fetch: 3.6.20
-      ws: 8.23.1
+      ws: 8.23.4
       yargs: 17.7.2
     optionalDependencies:
       '@types/react': 19.2.15
@@ -20933,7 +20933,7 @@ snapshots:
       imurmurhash: 0.1.4
       signal-exit: 3.0.7
 
-  ws@8.23.1: {}
+  ws@8.23.4: {}
 
   xcode@3.0.1:
     dependencies:
