@@ -201,7 +201,7 @@ function getDurableQueuePool(): Pool | null {
   return _queuePool;
 }
 
-async function resetDurableQueuePool(): Promise<void> => {
+async function resetDurableQueuePool(): Promise<void> {
   const pool = _queuePool;
   _queuePool = null;
   if (pool) {

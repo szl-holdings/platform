@@ -49,7 +49,7 @@ function httpJson(
           resolve({
             status: res.statusCode ?? 0,
             contentType: res.headers['content-type'],
-            retryAfter: res.headers['retry-after'],
+            retryAfter: typeof res.headers['retry-after'] === 'string' ? res.headers['retry-after'] : undefined,
             json,
           });
         });
