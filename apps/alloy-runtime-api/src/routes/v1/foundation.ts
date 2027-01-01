@@ -142,7 +142,7 @@ async function loadReleaseManifest(): Promise<ReleaseManifestState> {
   }
 }
 
-export const versionRouter = Router();
+export const versionRouter: Router = Router();
 
 versionRouter.get('/', async (_req: Request, res: Response): Promise<void> => {
   const health = buildHealthReport();
@@ -260,7 +260,7 @@ function isoOrNull(value: Date | null): string | null {
   return value === null ? null : new Date(value).toISOString();
 }
 
-export const foundationRouter = Router();
+export const foundationRouter: Router = Router();
 
 foundationRouter.get('/jobs/:id', async (req: Request, res: Response): Promise<void> => {
   const jobId = req.params.id;
@@ -387,7 +387,7 @@ function evidenceStoreDurability(): { backend: string; durability: string } {
 }
 
 foundationRouter.get('/evidence/:id', async (req: Request, res: Response): Promise<void> => {
-  const entryId = req.params.id;
+  const entryId = String(req.params.id);
   try {
     const entry: LedgerEntry | null = await defaultEvidenceLedgerStore.getById(entryId);
     if (!entry) {

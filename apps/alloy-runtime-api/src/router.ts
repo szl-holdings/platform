@@ -53,7 +53,7 @@ import {
 import atelierRouter from './routes/v1/atelier.js';
 import embedRouter from './routes/v1/embed.js';
 import evalsRouter from './routes/v1/evals.js';
-import foundationRouter, { versionRouter } from './routes/v1/foundation.js';
+import { foundationRouter, versionRouter } from './routes/v1/foundation.js';
 import indexRouter from './routes/v1/index.js';
 import lutarRouter from './routes/v1/lutar.js';
 import memoryRouter from './routes/v1/memory.js';
