@@ -48,9 +48,17 @@ The agent emits one Khipu receipt; it does not modify the observed repositories.
    `total_count`, unique positive integer IDs, and complete pages. Read errors,
    rate limits, malformed pages, duplicate IDs, changing counts and short
    incomplete pages discard partial results and leave required evidence `HOLD`.
-   A count reaching 1,000 is `RUN_LIST_LIMIT_REACHED` or
-   `JOB_LIST_LIMIT_REACHED`/`HOLD`; the filtered Actions API ceiling must not be
-   confused with a complete result. Count/ID checks detect common page drift,
+   A count reaching 1,000 on the whole head-bound run query continues
+   collection as disjoint single-day `created` windows from the head commit's
+   own day (a head-bound run cannot predate its commit) to the observation
+   day, bounded by a window budget; each window is held to the same
+   page/count/ID checks and the union is `OBSERVED` only when every window
+   is complete and no ID repeats across the disjoint windows. A day window
+   at the ceiling, a budget exhaustion, a commit-read failure or count drift
+   keeps `RUN_LIST_LIMIT_REACHED`/fail-closed `HOLD`. The Platform jobs
+   query keeps its single-query ceiling: `JOB_LIST_LIMIT_REACHED` remains
+   honest HOLD; the filtered Actions API ceiling must not be confused with
+   a complete result. Count/ID checks detect common page drift,
    but do not create an atomic API snapshot or prove that no run changed after
    observation. No previous-head success is substituted for missing evidence.
    The admitted step identity is recorded in `PLATFORM_SCANNER_STEP_SHA256`
@@ -75,6 +83,45 @@ The agent emits one Khipu receipt; it does not modify the observed repositories.
 
 A GitHub 403 rate-limit response or HTTP 429 trips a circuit. The remaining
 repositories are marked `NOT_ATTEMPTED_RATE_LIMIT` without more GitHub calls.
+
+## Initial source reads
+
+A CLI timeout or a single HTTP 500, 502, 503 or 504 on the initial source
+lookup permits one fresh repository and branch lookup. The collector has
+a shared budget of two such retries. They must start before minute 23 and
+before any evidence for that repository is collected. An observed default
+branch change keeps the row on hold. The optional `head_retry` record
+contains only the failed stage, a fixed reason and the new status.
+
+Permission failures, throttles, malformed responses, ambiguous errors and
+the source checks around a workflow recheck are ineligible. Raw provider
+errors stay out of the receipt.
+
+## One follow-up observation during collection
+
+At the end of a complete inventory, revisit up to six AMBER rows. Eligible
+rows have only `RUN_IN_PROGRESS` or `RUN_LIST_CHANGED` reasons. One other
+case is a complete workflow discovery and run listing where at least one
+required control reports `NO_CURRENT_HEAD_RUN` and every other control
+has a successful or in-progress run bound to this head. For example, one
+job can be running before a sibling appears in the listing. An in-progress
+job must keep its original run ID and finish successfully. The second observation
+must independently contain every successful control with the same workflow
+files, positive run IDs and an unchanged head. Previously observed IDs must match.
+A partial second observation stays on hold. No runs are started by this collector.
+
+Never retry a failed control, a malformed page, an invalid timestamp or
+an unavailable inventory. No follow-up starts after a rate limit, 60 seconds
+of follow-up work or minute 23 of collection. An in-flight provider call can
+still run up to its own timeout. There is no sleep or second publication.
+
+Read the default branch and head again before and after a full, independent
+workflow observation. A changed head or a different previously observed run
+ID cannot replace a hold with a pass. A newly observed failure is RED.
+The optional `workflow_recheck` field retains initial reason codes and
+the follow-up outcome. Rows outside the budget keep their first result.
+All first-pass policy, release, signature and inventory requirements still
+apply. This is a bounded observation, not an atomic estate snapshot.
 
 ## Verdict and receipt contract
 

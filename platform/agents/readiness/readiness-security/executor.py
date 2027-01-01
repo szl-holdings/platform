@@ -22,7 +22,8 @@ import re
 import subprocess
 import sys
 import tempfile
-from datetime import datetime, timedelta, timezone
+import time
+from datetime import date, datetime, timedelta, timezone
 from urllib.parse import quote
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "_lib"))
@@ -36,7 +37,14 @@ REQUIRED_WORKFLOWS = {"sbom": ["sbom"], "trivy": ["trivy"], "gitleaks": ["gitlea
 SECRET_SCANNER_NAME = re.compile(r"(?:^|[-_.])(?:gitleaks|secrets?[-_]scan(?:ning)?)(?:[-_.]|$)")
 API_PAGE_SIZE = 100
 API_LIST_LIMIT = 1000
+# GitHub caps filtered Actions run queries at 1,000 results. When the
+# whole head-bound run query reaches that ceiling, collection continues
+# as disjoint single-day `created` windows bounded by this budget; a day
+# window at the ceiling or budget exhaustion keeps the fail-closed
+# RUN_LIST_LIMIT_REACHED/HOLD instead of passing partial evidence.
+RUN_WINDOW_MAX_DAYS = 45
 PLATFORM_REPO = "szl-holdings/platform"
+REPO_NAME = re.compile(r"szl-holdings/[a-z0-9_.-]+", re.ASCII | re.IGNORECASE)
 PLATFORM_SECRET_WORKFLOW = "security.yml"
 PLATFORM_SECRET_JOB = "Secret Scan (Gitleaks)"
 PLATFORM_SECRET_STEP = "Run Gitleaks — detect committed secrets"
@@ -94,7 +102,9 @@ def gh(*args: str) -> tuple[int, str]:
         p = subprocess.run(
             ["gh", "api", *args], capture_output=True, text=True, env=env, timeout=30,
         )
-    except (OSError, subprocess.TimeoutExpired):
+    except subprocess.TimeoutExpired:
+        return 1, "GH_READ_TIMEOUT"
+    except OSError:
         return 1, "GitHub read unavailable"
     if p.returncode != 0 and _is_rate_limit(p.stderr):
         _RATE_LIMITED = True
@@ -125,10 +135,10 @@ def list_repos() -> dict:
         if len(rows) >= INVENTORY_LIMIT:
             return {"status": "LIMIT_REACHED", "repos": []}
         names = [row["nameWithOwner"] for row in rows]
-        if any(not isinstance(name, str) or not name.lower().startswith("szl-holdings/")
-               or name.count("/") != 1 for name in names):
+        if any(not isinstance(name, str) or not REPO_NAME.fullmatch(name) for name in names):
             return {"status": "EMPTY_OR_INVALID", "repos": []}
-        if len(set(names)) != len(names):
+        # GitHub identities are case-insensitive, including across archive states.
+        if len({name.lower() for name in names}) != len(names):
             return {"status": "EMPTY_OR_INVALID", "repos": []}
         # Archived repositories can never run workflow controls (GitHub freezes
         # Actions for archived repositories), so they are excluded from the
@@ -144,10 +154,22 @@ def list_repos() -> dict:
         return {"status": "EMPTY_OR_INVALID", "repos": []}
 
 
+def _head_failure(output: str) -> dict:
+    """Retain fixed categories only; CLI stderr can contain private details."""
+    if output == "RATE_LIMITED" or _is_rate_limit(output):
+        return {"status": "RATE_LIMITED"}
+    if output == "GH_READ_TIMEOUT":
+        return {"status": "READ_FAILED", "reason": "TIMEOUT"}
+    statuses = re.findall(r"\bHTTP ([1-5][0-9]{2})\b", output)
+    if len(statuses) == 1:
+        return {"status": "READ_FAILED", "reason": f"HTTP_{statuses[0]}"}
+    return {"status": "READ_FAILED", "reason": "UNCLASSIFIED"}
+
+
 def repo_head(repo: str) -> dict:
     rc, out = gh(f"repos/{repo}")
     if rc != 0:
-        return {"status": "RATE_LIMITED" if out == "RATE_LIMITED" else "READ_FAILED"}
+        return _head_failure(out)
     try:
         branch = json.loads(out)["default_branch"]
         if not isinstance(branch, str) or not branch:
@@ -156,8 +178,7 @@ def repo_head(repo: str) -> dict:
         return {"status": "INVALID_RESPONSE"}
     rc, out = gh(f"repos/{repo}/branches/{quote(branch, safe='')}")
     if rc != 0:
-        return {"status": "RATE_LIMITED" if out == "RATE_LIMITED" else "READ_FAILED",
-                "default_branch": branch}
+        return {**_head_failure(out), "default_branch": branch}
     try:
         sha = json.loads(out)["commit"]["sha"]
         if not isinstance(sha, str) or not SHA40.fullmatch(sha):
@@ -225,8 +246,10 @@ def _platform_secret_workflow_status(repo: str, head_sha: str, names: list[str])
     return "SUCCESS"
 
 
-def _paged_github_list(endpoint: str, key: str, prefix: str) -> tuple[str, list[dict]]:
+def _paged_github_list(endpoint: str, key: str, prefix: str) -> tuple[str, list[dict], int]:
     """Read a bounded, complete list; never return affirmative partial evidence.
+    Returns the last observed total_count as the third element (-1 when
+    no count was observed).
 
     Actions filtered run queries expose at most 1,000 results. Reaching that
     ceiling is ambiguous, even if total_count is exactly the ceiling. Stable
@@ -239,7 +262,7 @@ def _paged_github_list(endpoint: str, key: str, prefix: str) -> tuple[str, list[
         url = endpoint if page == 1 else f"{endpoint}&page={page}"
         rc, out = gh(url)
         if rc != 0:
-            return ("RATE_LIMITED" if out == "RATE_LIMITED" else "READ_FAILED"), []
+            return ("RATE_LIMITED" if out == "RATE_LIMITED" else "READ_FAILED"), [], -1
         try:
             response = json.loads(out)
             batch = response[key]
@@ -250,29 +273,29 @@ def _paged_github_list(endpoint: str, key: str, prefix: str) -> tuple[str, list[
                            or row["id"] <= 0 for row in batch)):
                 raise ValueError("invalid page")
             if expected is not None and count != expected:
-                return f"{prefix}_CHANGED", []
+                return f"{prefix}_CHANGED", [], -1
             expected = count
             if count >= API_LIST_LIMIT:
-                return f"{prefix}_LIMIT_REACHED", []
+                return f"{prefix}_LIMIT_REACHED", [], count
             for row in batch:
                 if row["id"] in seen:
-                    return f"{prefix}_DUPLICATE", []
+                    return f"{prefix}_DUPLICATE", [], -1
                 seen.add(row["id"])
             rows.extend(batch)
             if len(rows) > count:
                 raise ValueError("page exceeds total count")
             if len(rows) == count:
-                return "OBSERVED", rows
+                return "OBSERVED", rows, count
             if len(batch) != API_PAGE_SIZE:
-                return f"{prefix}_INCOMPLETE", []
+                return f"{prefix}_INCOMPLETE", [], -1
         except (KeyError, TypeError, ValueError):
-            return "INVALID_RESPONSE", []
-    return f"{prefix}_LIMIT_REACHED", []
+            return "INVALID_RESPONSE", [], -1
+    return f"{prefix}_LIMIT_REACHED", [], -1
 
 
 def _platform_secret_job_status(repo: str, run_id: int) -> tuple[str, dict]:
     """Require the named Gitleaks job and its scan step to finish successfully."""
-    status, jobs = _paged_github_list(
+    status, jobs, _ = _paged_github_list(
         f"repos/{repo}/actions/runs/{run_id}/jobs?per_page={API_PAGE_SIZE}",
         "jobs", "JOB_LIST")
     if status != "OBSERVED":
@@ -296,6 +319,78 @@ def _platform_secret_job_status(repo: str, run_id: int) -> tuple[str, dict]:
                            "scan_step": PLATFORM_SECRET_STEP}
     except (KeyError, TypeError, ValueError):
         return "INVALID_RESPONSE", {}
+
+
+def _head_commit_day(repo: str, head_sha: str, now: datetime) -> tuple[str, date | None]:
+    """Provable lower bound for head-bound runs: the head commit's own day.
+
+    A workflow run bound to this head SHA cannot predate the commit, so day
+    windows from the commit's day to the observation day cover every
+    head-bound run. The committer date is read through the same gh() helper;
+    any read failure, rate limit or malformed timestamp is fail-closed.
+    """
+    rc, out = gh(f"repos/{repo}/commits/{head_sha}")
+    if rc != 0:
+        return ("RATE_LIMITED" if out == "RATE_LIMITED" else "READ_FAILED"), None
+    try:
+        committed = json.loads(out)["commit"]["committer"]["date"]
+    except (KeyError, TypeError, ValueError):
+        return "INVALID_RESPONSE", None
+    created = _run_created_at(committed, now)
+    if created is None:
+        return "INVALID_RESPONSE", None
+    return "OBSERVED", created.date()
+
+
+def _head_bound_runs(repo: str, branch: str, head_sha: str) -> tuple[str, list[dict]]:
+    """Collect the complete head-bound run list, windowed at the API ceiling.
+
+    The whole-query read stays exactly as before: branch and observed head
+    SHA, pages of 100, stable counts, unique IDs. Only when its total_count
+    reaches API_LIST_LIMIT -- where GitHub's filtered Actions queries cannot
+    prove completeness -- collection continues as disjoint single-day
+    `created` windows from the head commit's own day to the observation day.
+    Each window must independently pass the same page/count/ID checks; the
+    union is OBSERVED only when every window is complete, no run ID repeats
+    across the disjoint windows, and the collected size is not below the
+    whole-query count. A day window at the ceiling, a window-budget
+    exhaustion, a commit-read failure, or any count drift returns the same
+    fail-closed status as before; partial evidence is never observed.
+    """
+    endpoint = (f"repos/{repo}/actions/runs?branch={quote(branch, safe='')}"
+                f"&head_sha={head_sha}&per_page={API_PAGE_SIZE}")
+    status, runs, unwindowed_count = _paged_github_list(
+        endpoint, "workflow_runs", "RUN_LIST")
+    if status != "RUN_LIST_LIMIT_REACHED":
+        return status, runs
+    now = _utcnow()
+    commit_status, first_day = _head_commit_day(repo, head_sha, now)
+    if commit_status != "OBSERVED":
+        return commit_status, []
+    last_day = now.date()
+    if last_day < first_day:
+        return "INVALID_RESPONSE", []
+    if (last_day - first_day).days + 1 > RUN_WINDOW_MAX_DAYS:
+        return "RUN_LIST_LIMIT_REACHED", []
+    collected: list[dict] = []
+    seen: set[int] = set()
+    day = first_day
+    while day <= last_day:
+        window = (f"repos/{repo}/actions/runs?branch={quote(branch, safe='')}"
+                  f"&head_sha={head_sha}&created={day.isoformat()}..{day.isoformat()}"
+                  f"&per_page={API_PAGE_SIZE}")
+        status, batch, _ = _paged_github_list(window, "workflow_runs", "RUN_LIST")
+        if status != "OBSERVED":
+            return status, []
+        for row in batch:
+            if row["id"] in seen:
+                return "RUN_LIST_DUPLICATE", []
+            seen.add(row["id"])
+        collected.extend(batch)
+        day += timedelta(days=1)
+    if unwindowed_count >= 0 and len(collected) < unwindowed_count:
+        return "RUN_LIST_CHANGED", []
+    return "OBSERVED", collected
 
 
 def workflow_status(repo: str, branch: str, head_sha: str) -> dict:
@@ -324,9 +419,7 @@ def workflow_status(repo: str, branch: str, head_sha: str) -> dict:
     present = {ctrl: (True if discovery_status[ctrl] == "SUCCESS" else
                       False if discovery_status[ctrl] == "MISSING_WORKFLOW" else None)
                for ctrl in REQUIRED_WORKFLOWS}
-    read_status, runs = _paged_github_list(
-        f"repos/{repo}/actions/runs?branch={quote(branch, safe='')}&head_sha={head_sha}"
-        f"&per_page={API_PAGE_SIZE}", "workflow_runs", "RUN_LIST")
+    read_status, runs = _head_bound_runs(repo, branch, head_sha)
     if read_status != "OBSERVED":
         return {
             "listing_status": "OBSERVED", "runs_status": read_status, "present": present,
@@ -553,12 +646,99 @@ def repo_verdict(head: dict, wf: dict, sec: dict, cs: dict) -> tuple[str, list[s
     return ("RED" if red else "AMBER" if missing else "GREEN"), missing
 
 
+def _awaiting_first_runs(wf: dict, head_sha: str) -> set[str]:
+    """Return absent controls only after complete, unambiguous discovery."""
+    absent = set()
+    if wf.get("listing_status") != "OBSERVED" or wf.get("runs_status") != "OBSERVED":
+        return set()
+    for name in REQUIRED_WORKFLOWS:
+        control = wf.get("controls", {}).get(name, {})
+        if wf.get("present", {}).get(name) is not True or not control.get("workflow_files"):
+            return set()
+        if control.get("status") == "NO_CURRENT_HEAD_RUN" and "run_id" not in control:
+            absent.add(name)
+        elif (control.get("status") not in ("SUCCESS", "RUN_IN_PROGRESS")
+              or control.get("run_head_sha") != head_sha
+              or type(control.get("run_id")) is not int or control["run_id"] <= 0):
+            return set()
+    return absent
+
+
+def _recheck_unsettled(report: list[dict], deadline: float) -> None:
+    """One bounded second observation, never a retry of failed controls."""
+    eligible = {f"workflow:{name}:{state}" for name in REQUIRED_WORKFLOWS
+                for state in ("RUN_IN_PROGRESS", "RUN_LIST_CHANGED")}
+    remaining = 6
+    for row in report:
+        if _RATE_LIMITED or not remaining or time.monotonic() >= deadline:
+            break
+        reasons = row["missing_controls"]
+        if row["verdict"] != "AMBER" or not reasons:
+            continue
+        first_runs = _awaiting_first_runs(row["workflows"], row.get("head", {}).get("head_sha"))
+        if first_runs:
+            # An absent first run can coexist with visible, still-running
+            # siblings. Keep every observed ID bound across both reads.
+            expected = {f"workflow:{name}:NO_CURRENT_HEAD_RUN" for name in first_runs}
+            expected.update(f"workflow:{name}:RUN_IN_PROGRESS" for name in REQUIRED_WORKFLOWS
+                            if row["workflows"]["controls"][name]["status"] == "RUN_IN_PROGRESS")
+            if set(reasons) != expected:
+                continue
+        elif not eligible.issuperset(reasons):
+            continue
+
+        remaining -= 1
+        repo, head = row["repo"], row["head"]
+        audit = {"initial": reasons, "status": "HEAD_UNCONFIRMED"}
+        row["workflow_recheck"] = audit
+        if repo_head(repo) != head or _RATE_LIMITED or time.monotonic() >= deadline:
+            continue
+        # Start over at page one. Never combine partial pages or copy an
+        # earlier success into this observation.
+        fresh = workflow_status(repo, head["default_branch"], head["head_sha"])
+        verdict, missing = repo_verdict(head, fresh, row["security_md"], row["cosign"])
+        if verdict == "RED":
+            audit["status"] = "FAILURE_OBSERVED"
+        elif _RATE_LIMITED or time.monotonic() >= deadline or repo_head(repo) != head:
+            continue
+        elif verdict == "GREEN":
+            # A disappearing run must not let an older success win. Never
+            # substitute another ID for a run seen in the first observation.
+            previous = row["workflows"]["controls"]
+            if first_runs:
+                # Each late run needs independently bound evidence. Existing
+                # IDs must also survive the comparison below.
+                controls = fresh["controls"]
+                if (fresh.get("listing_status") != "OBSERVED"
+                        or fresh.get("runs_status") != "OBSERVED"
+                        or any(fresh.get("present", {}).get(name) is not True
+                               or controls[name].get("run_head_sha") != head["head_sha"]
+                               or type(controls[name].get("run_id")) is not int
+                               or controls[name]["run_id"] <= 0
+                               or controls[name].get("workflow_files") != previous[name]["workflow_files"]
+                               for name in REQUIRED_WORKFLOWS)):
+                    audit["status"] = "FIRST_RUNS_UNCONFIRMED"
+                    continue
+            if any("run_id" in old and old["run_id"] != fresh["controls"][name].get("run_id")
+                   for name, old in previous.items()):
+                audit["status"] = "RUN_ID_CHANGED"
+                continue
+            audit["status"] = "CONFIRMED"
+        else:
+            audit["status"] = "UNSETTLED"
+        row.update(workflows=fresh, verdict=verdict, missing_controls=missing,
+                   evidence_state="HOLD" if verdict == "AMBER" else verdict)
+
+
 def main() -> int:
     global _RATE_LIMITED
     _RATE_LIMITED = False
+    started = time.monotonic()
     inventory = list_repos()
+    head_retries = 2
     report = []
     for repo in inventory["repos"]:
+        head_retry = None
         if _RATE_LIMITED:
             head = {"status": "NOT_ATTEMPTED_RATE_LIMIT"}
             wf = _unavailable_workflows("NOT_ATTEMPTED_RATE_LIMIT")
@@ -568,6 +748,21 @@ def main() -> int:
                   "verified": None}
         else:
             head = repo_head(repo)
+            # Re-read the entire source identity before collecting any evidence.
+            # Never retry the head brackets around a workflow recheck.
+            if (head["status"] == "READ_FAILED"
+                    and head.get("reason") in ("TIMEOUT", "HTTP_500", "HTTP_502", "HTTP_503", "HTTP_504")
+                    and inventory["status"] == "OBSERVED" and not _RATE_LIMITED
+                    and head_retries and time.monotonic() < started + 23 * 60):
+                head_retries -= 1
+                initial = head
+                head = repo_head(repo)
+                head_retry = {"initial": initial["reason"], "status": head["status"],
+                              "stage": "branch" if "default_branch" in initial else "repository"}
+                if ("default_branch" in initial and head["status"] == "OBSERVED"
+                        and head["default_branch"] != initial["default_branch"]):
+                    head = {"status": "DEFAULT_BRANCH_CHANGED"}
+                    head_retry["status"] = head["status"]
             if head["status"] == "OBSERVED":
                 wf = workflow_status(repo, head["default_branch"], head["head_sha"])
                 sec = security_md(repo, head["head_sha"])
@@ -581,6 +776,12 @@ def main() -> int:
                        "evidence_state": "HOLD" if v == "AMBER" else v,
                        "missing_controls": missing,
                        "head": head, "workflows": wf, "security_md": sec, "cosign": cs})
+        if head_retry is not None:
+            report[-1]["head_retry"] = head_retry
+    if inventory["status"] == "OBSERVED":
+        # No sleep, workflow dispatch or additional publication. Leave time
+        # for the ordinary receipt path under the 30-minute job timeout.
+        _recheck_unsettled(report, min(started + 23 * 60, time.monotonic() + 60))
     if any(row["verdict"] == "RED" for row in report):
         meta_verdict = "RED"
     elif inventory["status"] != "OBSERVED" or not report or any(

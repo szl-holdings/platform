@@ -1,4 +1,6 @@
+import { sql } from 'drizzle-orm';
 import {
+  bigserial,
   bigint,
   boolean,
   index,
@@ -8,6 +10,7 @@ import {
   serial,
   text,
   timestamp,
+  unique,
 } from 'drizzle-orm/pg-core';
 
 export const durableJobsTable = pgTable(
@@ -34,6 +37,10 @@ export const durableJobsTable = pgTable(
     error: text('error'),
     result: jsonb('result'),
     workerId: text('worker_id'),
+    // Lease fence (0147): lease_epoch increases on every claim; heartbeat,
+    // completion, retry and dead-letter writes must match owner and epoch.
+    leaseEpoch: integer('lease_epoch').notNull().default(0),
+    leaseExpiresAt: timestamp('lease_expires_at'),
     parentJobId: text('parent_job_id'),
     dependsOn: jsonb('depends_on').notNull().default([]),
     metadata: jsonb('metadata').notNull().default({}),
@@ -64,6 +71,7 @@ export const jobRunsTable = pgTable(
     error: text('error'),
     durationMs: bigint('duration_ms', { mode: 'number' }),
     metadata: jsonb('metadata').notNull().default({}),
+    leaseEpoch: integer('lease_epoch'),
   },
   (t) => [
     index('job_runs_job_id_idx').on(t.jobId),
@@ -138,9 +146,33 @@ export const agentExecutionContextsTable = pgTable(
   (t) => [index('agent_exec_agent_id_idx').on(t.agentId)],
 );
 
+// Transactional terminal outbox (0147). Completion, retry and dead-letter
+// writes insert one row per (job_id, lease_epoch, event_type) in the same
+// statement that records the terminal state.
+export const jobOutboxTable = pgTable(
+  'job_outbox',
+  {
+    id: bigserial('id', { mode: 'number' }).primaryKey(),
+    jobId: text('job_id').notNull(),
+    leaseEpoch: integer('lease_epoch').notNull(),
+    eventType: text('event_type').notNull(),
+    payload: jsonb('payload').notNull().default({}),
+    createdAt: timestamp('created_at').notNull().defaultNow(),
+    publishedAt: timestamp('published_at'),
+    publishClaim: text('publish_claim'),
+    publishClaimedAt: timestamp('publish_claimed_at'),
+    publishAttempts: integer('publish_attempts').notNull().default(0),
+  },
+  (t) => [
+    unique('job_outbox_job_id_lease_epoch_event_type_key').on(t.jobId, t.leaseEpoch, t.eventType),
+    index('job_outbox_unpublished_idx').on(t.createdAt).where(sql`published_at IS NULL`),
+  ],
+);
+
 export type DurableJob = typeof durableJobsTable.$inferSelect;
 export type InsertDurableJob = typeof durableJobsTable.$inferInsert;
 export type JobRun = typeof jobRunsTable.$inferSelect;
 export type JobSchedule = typeof jobSchedulesTable.$inferSelect;
 export type DeadLetterEntry = typeof deadLetterQueueTable.$inferSelect;
 export type AgentExecutionContext = typeof agentExecutionContextsTable.$inferSelect;
+export type JobOutboxEntry = typeof jobOutboxTable.$inferSelect;

@@ -5,7 +5,9 @@ import hashlib
 import importlib.util
 import json
 from pathlib import Path
+import tempfile
 import unittest
+from unittest import mock
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 from cryptography.hazmat.primitives.serialization import Encoding, PublicFormat
 
@@ -44,6 +46,9 @@ class ReceiptAdmissionTest(unittest.TestCase):
 
     def signed(self, body):
         data = json.dumps(body, sort_keys=True, separators=(",", ":")).encode()
+        return self.signed_bytes(data)
+
+    def signed_bytes(self, data):
         return {"signed": True, "payloadType": "application/vnd.szl.khipu+json",
                 "payload": base64.b64encode(data).decode(),
                 "payloadSha256": hashlib.sha256(data).hexdigest(),
@@ -117,6 +122,147 @@ class ReceiptAdmissionTest(unittest.TestCase):
                 return [{"type": "directory", "path": day}]
             return [{"type": "file", "path": old}, {"type": "file", "path": new}]
         self.assertEqual(gate.latest_receipt_path("readiness-security", fetch), new)
+
+    def _verify_uploaded_fixture(self, envelope, *, agent="readiness-security",
+                                 raw=None, digest=None, day="2026-12-02", base_sha=BASE):
+        # Producer's exact filename contract: digest serialized uploaded envelope
+        # bytes (not canonical payload JSON or a reserialization after parsing).
+        if raw is None:
+            raw = json.dumps(envelope, indent=2).encode()
+        if digest is None:
+            digest = hashlib.sha256(raw).hexdigest()
+        root = f"receipts/{agent}"
+        dated = root + "/" + day
+        path = dated + "/2026-12-02T00-30-01Z-" + digest + ".json"
+
+        def fake_listing(url):
+            if url == gate.API + root + "?recursive=false&limit=1000":
+                return [{"type": "directory", "path": dated}]
+            if url == gate.API + dated + "?recursive=false&limit=1000":
+                return [{"type": "file", "path": path}]
+            raise AssertionError("unexpected listing fetch")
+
+        def fake_receipt(url):
+            self.assertEqual(url, gate.RAW + path)
+            return raw
+
+        with tempfile.TemporaryDirectory() as temp:
+            pin = Path(temp) / "pin.json"
+            pin.write_text(json.dumps({
+                "public_key_b64": base64.b64encode(self.public).decode(),
+                "keyid": hashlib.sha256(self.public).hexdigest()[:16]}))
+            with mock.patch.object(gate, "PIN", pin):
+                return gate.verify(agent, base_sha, fetch=fake_listing,
+                                   fetch_receipt_bytes=fake_receipt, now=NOW)
+
+    def test_exact_uploaded_bytes_preserve_both_signed_green_agents(self):
+        for agent in gate.AGENTS:
+            with self.subTest(agent=agent):
+                self.assertEqual(self._verify_uploaded_fixture(
+                    self.signed(self.body(agent)), agent=agent),
+                    "2026-12-02T00:30:00Z")
+
+    def test_wrong_filename_for_otherwise_authentic_green_receipt_holds(self):
+        # Previously authenticate/admit succeeded for this valid signed receipt;
+        # changing only its content-addressed filename must now refuse.
+        env = self.signed(self.body())
+        admitted = gate.authenticate(env, "readiness-security", self.public, NOW)
+        gate.admit("readiness-security", admitted, BASE)
+        with self.assertRaisesRegex(gate.Hold, "filename digest mismatch"):
+            self._verify_uploaded_fixture(env, digest="f" * 64)
+
+    def test_reserialization_does_not_match_exact_uploaded_bytes(self):
+        env = self.signed(self.body())
+        original = json.dumps(env, indent=2).encode()
+        equivalent = json.dumps(env, separators=(",", ":")).encode()
+        self.assertEqual(json.loads(original), json.loads(equivalent))
+        with self.assertRaisesRegex(gate.Hold, "filename digest mismatch"):
+            self._verify_uploaded_fixture(env, raw=equivalent,
+                                          digest=hashlib.sha256(original).hexdigest())
+
+    def test_exact_digest_does_not_override_wrong_signer_or_stale_receipt(self):
+        env = self.signed(self.body())
+        tampered = {**env, "publicKeyB64": base64.b64encode(b"x" * 32).decode()}
+        with self.assertRaisesRegex(gate.Hold, "identity or digest mismatch"):
+            self._verify_uploaded_fixture(tampered)
+        stale = self.signed(self.body(emitted_at_utc="2026-12-01T20:00:00Z"))
+        with self.assertRaisesRegex(gate.Hold, "future or expired"):
+            self._verify_uploaded_fixture(stale)
+
+    def test_exact_digest_does_not_override_signed_date_base_or_red_inventory(self):
+        with self.assertRaisesRegex(gate.Hold, "directory disagrees"):
+            self._verify_uploaded_fixture(self.signed(self.body()), day="2026-12-01")
+        with self.assertRaisesRegex(gate.Hold, "does not match protected PR base"):
+            self._verify_uploaded_fixture(self.signed(self.body()), base_sha="b" * 40)
+        payload = self.payload("readiness-security")
+        payload["meta_verdict"] = "RED"
+        with self.assertRaisesRegex(gate.Hold, "inventory not GREEN"):
+            self._verify_uploaded_fixture(self.signed(self.body(payload=payload)))
+
+    def test_raw_receipt_bytes_are_bounded_and_valid_json(self):
+        for raw, reason in ((b"x" * (gate.MAX_PUBLIC_BYTES + 1), "oversized"),
+                            (b"not-json", "invalid public receipt JSON")):
+            with self.subTest(reason=reason), self.assertRaisesRegex(gate.Hold, reason):
+                self._verify_uploaded_fixture(None, raw=raw)
+        with self.assertRaisesRegex(gate.Hold, "invalid or oversized"):
+            gate.fetch_bound_receipt(
+                "receipts/readiness-security/2026-12-02/2026-12-02T00-30-01Z-" + "a" * 64 + ".json",
+                lambda _: {"wrong_type": True})
+
+    def test_malformed_signed_identities_have_explicit_holds(self):
+        for agent, field, key in (("readiness-security", "repos", "repo"),
+                                  ("readiness-reliability", "flagships", "flagship")):
+            for value in (None, [], {}, "", "  "):
+                payload = self.payload(agent)
+                row = payload[field][0]
+                if value is None:
+                    del row[key]
+                else:
+                    row[key] = value
+                env = self.signed(self.body(agent, payload=payload))
+                with self.subTest(agent=agent, value=value), self.assertRaises(gate.Hold):
+                    self._verify_uploaded_fixture(env, agent=agent)
+
+    def test_non_platform_repos_require_distinct_named_identities(self):
+        other = "szl-holdings/other"
+        for names in ((None,), ("  ",), ("wrong/owner",), ("szl-holdings/",),
+                      (other, other), (other, other.upper())):
+            payload = self.payload("readiness-security")
+            for name in names:
+                payload["repos"].append({**payload["repos"][0], "repo": name})
+            payload["repo_count"] = len(payload["repos"])
+            with self.subTest(names=names), self.assertRaises(gate.Hold):
+                self._verify_uploaded_fixture(self.signed(self.body(payload=payload)))
+
+        payload = self.payload("readiness-security")
+        payload["repos"].append({**payload["repos"][0], "repo": other})
+        payload["repo_count"] = 2
+        self.assertEqual(self._verify_uploaded_fixture(self.signed(self.body(payload=payload))),
+                         "2026-12-02T00:30:00Z")
+
+    @staticmethod
+    def malformed_json(obj):
+        text = json.dumps(obj)
+        yield "UTF-16", text.encode("utf-16")
+        yield "duplicate member", ('{"meta":{"a":1,"a":2},' + text[1:]).encode()
+        for token in ("NaN", "Infinity", "-Infinity", "1e999"):
+            yield token, ('{"number":' + token + ',' + text[1:]).encode()
+
+    def test_receipt_and_signed_body_require_unambiguous_utf8_json(self):
+        body = self.body()
+        for target, obj in (("envelope", self.signed(body)), ("body", body)):
+            for case, raw in self.malformed_json(obj):
+                with self.subTest(target=target, case=case), self.assertRaises(gate.Hold):
+                    if target == "envelope":
+                        self._verify_uploaded_fixture(None, raw=raw)
+                    else:
+                        self._verify_uploaded_fixture(self.signed_bytes(raw))
+
+    def test_invalid_path_never_calls_fetch(self):
+        for path in ("../receipt", "receipts/unknown/2026-12-02/" + "a" * 64 + ".json",
+                     "receipts/readiness-security/2026-12-02/../../file.json"):
+            with self.subTest(path=path), self.assertRaises(gate.Hold):
+                gate.fetch_bound_receipt(path, lambda _: self.fail("invalid path fetched"))
 
     def test_github_pr_jobs_are_read_only_and_named_exactly(self):
         text = (ROOT / ".github/workflows/readiness-pr-admission.yml").read_text()
