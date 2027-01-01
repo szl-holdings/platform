@@ -110,7 +110,7 @@ afterAll(async () => {
 describe('GET /api/v1/version', () => {
   it('reports the build identity honestly without a manifest and needs no credentials', async () => {
     const saved: Record<string, string | undefined> = {};
-    for (const key of ['RELEASE_MANIFEST_JSON', 'RELEASE_MANIFEST_PATH', 'COMMIT_SHA', 'BUILD_VERSION']) {
+    for (const key of ['RELEASE_MANIFEST_JSON', 'RELEASE_MANIFEST_PATH', 'COMMIT_SHA', 'BUILD_VERSION', 'GIT_SHA', 'SOURCE_COMMIT', 'GITHUB_SHA']) {
       saved[key] = process.env[key];
       delete process.env[key];
     }
@@ -251,9 +251,10 @@ describe('GET /api/v1/capabilities', () => {
     try {
       process.env.ALLOY_RUNTIME_ENV = 'production';
       process.env.ALLOY_API_KEY = 'foundation-test-secret';
-      delete process.env.ALLOY_API_TENANT_ID;
+      process.env.ALLOY_API_TENANT_ID = 'foundation-test-tenant';
       const res = await httpJson('GET', '/api/v1/capabilities', {
         'x-api-key': 'foundation-test-secret',
+        'x-tenant-id': 'foundation-test-tenant',
       });
       expect(res.status).toBe(503);
       expect(res.json.code).toBe('PRODUCTION_CAPABILITY_UNAVAILABLE');
