@@ -78,8 +78,8 @@ separately recorded measurement dates.
 | Services (`services/`) | 11 | Tracked top-level `services/` children |
 | Workers (`workers/`) | 6 | `ls workers/ \| wc -l` |
 | DB schema files | 197 | Tracked `lib/db/src/schema/**/*.ts` files |
-| DB `pgTable` call sites | 1,067 | Static source call sites; not provisioned-table count |
-| DB migrations (SQL files) | 149 | Tracked `lib/db/drizzle/*.sql` files |
+| DB `pgTable` call sites | 1,068 | Static source call sites; not provisioned-table count |
+| DB migrations (SQL files) | 151 | Tracked `lib/db/drizzle/*.sql` files |
 | API route source files | 45 | Non-test files with detected Express route declarations across current runtime roots |
 | API handler declarations | 340 | Static non-test method declarations on `app`, `router`, and named Express Router receivers |
 | CI workflows | 54 | Permanent workflows including exact-head screenshot evidence, hosted observability proof, public npm release paths, the frontier receipt-chain gate, and locked Ovis CPU contracts; excludes the retired DCO compatibility workflow |
