@@ -34,10 +34,14 @@
 import { readFile } from 'node:fs/promises';
 import { defaultEvidenceLedgerStore } from '@szl-holdings/evidence-ledger';
 import type { LedgerEntry } from '@szl-holdings/shared-contracts';
-import { Router, type Request, type Response } from 'express';
+import { Router, type Request, type RequestHandler, type Response } from 'express';
+import rateLimit from 'express-rate-limit';
 import { Pool } from 'pg';
 import { buildHealthReport } from '../../health.js';
-import { isProductionRuntime, UNWIRED_PRODUCTION_CAPABILITIES } from '../../runtime-capabilities.js';
+import {
+  isProductionRuntime,
+  UNWIRED_PRODUCTION_CAPABILITIES,
+} from '../../runtime-capabilities.js';
 
 const PROBLEM_MEDIA_TYPE = 'application/problem+json';
 
@@ -144,16 +148,35 @@ async function loadReleaseManifest(): Promise<ReleaseManifestState> {
 
 export const versionRouter: Router = Router();
 
+// Rate-limit every version route (IP-scoped, defence-in-depth on top of
+// apiKeyGuard) so the identity endpoint cannot be driven into resource
+// exhaustion. Matches the ouroboros/atelier router-level convention.
+const versionRateLimit = rateLimit({
+  windowMs: Number(process.env.VERSION_RATE_LIMIT_WINDOW_MS ?? 60_000),
+  limit: Number(process.env.VERSION_RATE_LIMIT_MAX ?? 120),
+  standardHeaders: 'draft-7',
+  legacyHeaders: false,
+  message: { error: 'RATE_LIMITED', detail: 'Too many requests; retry after the window resets.' },
+});
+versionRouter.use(versionRateLimit as RequestHandler);
+
 versionRouter.get('/', async (_req: Request, res: Response): Promise<void> => {
   const health = buildHealthReport();
   const manifestState = await loadReleaseManifest();
   if (manifestState.state === 'invalid') {
     // Fail closed: a configured-but-invalid release identity is a defect,
     // never something to paper over with the build fallbacks.
-    problem(res, 503, 'RELEASE_MANIFEST_INVALID', 'Release manifest is invalid', manifestState.reason, {
-      headers: { 'Retry-After': '60' },
-      extra: { evidenceState: 'UNAVAILABLE' },
-    });
+    problem(
+      res,
+      503,
+      'RELEASE_MANIFEST_INVALID',
+      'Release manifest is invalid',
+      manifestState.reason,
+      {
+        headers: { 'Retry-After': '60' },
+        extra: { evidenceState: 'UNAVAILABLE' },
+      },
+    );
     return;
   }
   res.status(200).json({
@@ -234,7 +257,7 @@ type DurableJobRow = {
   metadata: unknown;
   created_at: Date;
   updated_at: Date;
-}
+};
 
 type JobAttemptRow = {
   attempt_number: number;
@@ -244,7 +267,7 @@ type JobAttemptRow = {
   status: string;
   error: string | null;
   duration_ms: number | null;
-}
+};
 
 type DeadLetterRow = {
   original_job_id: string;
@@ -254,13 +277,26 @@ type DeadLetterRow = {
   resolved_at: Date | null;
   resolved_by: string | null;
   resolution: string | null;
-}
+};
 
 function isoOrNull(value: Date | null): string | null {
   return value === null ? null : new Date(value).toISOString();
 }
 
 export const foundationRouter: Router = Router();
+
+// Rate-limit every foundation route (IP-scoped, defence-in-depth on top of
+// apiKeyGuard) so the durable-queue reader and evidence lookups cannot be
+// driven into resource exhaustion. Matches the ouroboros/atelier
+// router-level convention.
+const foundationRateLimit = rateLimit({
+  windowMs: Number(process.env.FOUNDATION_RATE_LIMIT_WINDOW_MS ?? 60_000),
+  limit: Number(process.env.FOUNDATION_RATE_LIMIT_MAX ?? 120),
+  standardHeaders: 'draft-7',
+  legacyHeaders: false,
+  message: { error: 'RATE_LIMITED', detail: 'Too many requests; retry after the window resets.' },
+});
+foundationRouter.use(foundationRateLimit as RequestHandler);
 
 foundationRouter.get('/jobs/:id', async (req: Request, res: Response): Promise<void> => {
   const jobId = req.params.id;
@@ -491,7 +527,9 @@ foundationRouter.get('/capabilities', (_req: Request, res: Response): void => {
     available: Boolean(databaseUrl),
     checkedAt,
     basis: 'database-url-configured',
-    ...(databaseUrl ? {} : { reason: 'DATABASE_URL is not configured, so the durable job queue cannot be read' }),
+    ...(databaseUrl
+      ? {}
+      : { reason: 'DATABASE_URL is not configured, so the durable job queue cannot be read' }),
   });
 
   const store = evidenceStoreDurability();
