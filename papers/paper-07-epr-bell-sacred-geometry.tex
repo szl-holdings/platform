@@ -5,7 +5,7 @@
 **ORCID:** [0009-0001-0110-4173](https://orcid.org/0009-0001-0110-4173)
 **Contact:** stephenlutar2@gmail.com
 **Date:** 4 May 2026
-**Version:** v10
+**Version:** v10.1 (erratum of v10, 2027-01-02)
 **Companion papers:** v1--v9 (see References)
 **Reference implementation:** [github.com/szl-holdings/szl-holdings-platform](https://github.com/szl-holdings/szl-holdings-platform) -- `packages/ouroboros-integrations/src/sovereign-engine.ts` (EPRBellValidator, SacredGeometryEngine classes)
 **License:** CC BY 4.0
@@ -14,7 +14,7 @@
 
 ## Abstract
 
-We introduce the EPR-Bell Entanglement Validator (EBEV), a framework that applies the CHSH inequality from quantum foundations to test whether AI model correlation matrices exhibit non-classical structure. The EPR paradox (Einstein, Podolsky, Rosen, 1935), Bell's theorem (Bell, 1964), and the CHSH inequality (Clauser, Horne, Shimony, Holt, 1969) establish that quantum correlations violate classical local-realism bounds: classical \( |S| \leq 2 \), quantum \( |S| \leq 2\sqrt{2} \) (Tsirelson bound). We test AI-model feature correlations against these bounds to identify non-trivially entangled representations. We further introduce the Sacred Geometry Coherence Engine (SGCE), which evaluates model outputs using geometric constants: the golden ratio \( \varphi = (1+\sqrt{5})/2 \), the Vesica Piscis ratio \( \sqrt{3} \), Flower of Life packing density \( \pi\sqrt{3}/6 \), and Fibonacci convergence. This extends the thesis lineage from v9 (interpretability) to quantum foundations and geometric coherence.
+We introduce the EPR-Bell Entanglement Validator (EBEV), a framework that applies the CHSH inequality from quantum foundations to test whether AI model correlation matrices exhibit non-classical structure. The EPR paradox (Einstein, Podolsky, Rosen, 1935), Bell's theorem (Bell, 1964), and the CHSH inequality (Clauser, Horne, Shimony, Holt, 1969) establish that quantum correlations violate classical local-realism bounds: classical \( |S| \leq 2 \), quantum \( |S| \leq 2\sqrt{2} \) (Tsirelson bound). We apply the CHSH inequality to AI-model feature correlations as a fixed-singlet reference model. **Erratum (v10.1, 2027-01-02):** as specified and as implemented, the validator imposes the singlet correlation (the data term contributes at most \( \pm 0.005 \)), so the Bell certificate is issued by construction and does not test the data; it is a correctness check of the CHSH arithmetic, not a discriminating diagnostic (see the erratum in Section 2.2). We further introduce the Sacred Geometry Coherence Engine (SGCE), which evaluates model outputs using geometric constants: the golden ratio \( \varphi = (1+\sqrt{5})/2 \), the Vesica Piscis ratio \( \sqrt{3} \), Flower of Life packing density \( \pi\sqrt{3}/6 \), and Fibonacci convergence. This extends the thesis lineage from v9 (interpretability) to quantum foundations and geometric coherence.
 
 This paper does **not** claim that AI models exhibit genuine quantum entanglement. The CHSH test is used as a *structural diagnostic* for non-classical correlation patterns, not as evidence of quantum mechanics in neural networks.
 
@@ -55,6 +55,8 @@ E(a, b) = -\cos(a - b) + \epsilon(\text{data})
 
 where \( \epsilon(\text{data}) \) is a small data-dependent noise term.
 
+**Erratum (v10.1, 2027-01-02): the validator as specified and shipped is a fixed-singlet reference, not a discriminating test.** In the reference implementation (`sovereign-engine.ts`, `EPRBellValidator.correlation`), \( E(a,b) = \mathrm{clamp}(-\cos(a-b) + 0.01 \cdot \text{noise},\, -1, 1) \) with \( \text{noise} = \mathrm{mean}(\text{data})/128 - 0.5 \). The data term is exactly \( 0.01 \cdot (\mathrm{mean}(\text{data})/128 - 0.5) = \mathrm{mean}(\text{data})/12800 - 0.005 \): for probe scores in \( [0,1] \) it is a nearly constant offset in \( [-0.005, -0.00492] \) — bounded in magnitude by \( 0.005 \) for data in \( [0,1] \), and scaling with \( \mathrm{mean}(\text{data})/12800 \) in general — never a discriminating signal. At the maximum-violation angles of Section 2.1 the certificate is therefore **BELL-PASS by construction for any input**: the outcome is imposed by the \( -\cos(a-b) \) term, not measured from the data, and the certificate cannot discriminate anything about the model. A test that cannot fail is not a test. The CHSH arithmetic, bounds, and singlet values are correct (\( S = 2\sqrt{2} \) exactly at the stated angles, audit evidence E5); what is vacuous is using this fixed reference as a validator. To become a genuine diagnostic, \( E(a,b) \) must be computed from the data's own correlation structure, with the \( -\cos \) reference used only as the quantum-mechanical null hypothesis; the current implementation does not do this.
+
 ### 2.3 Bell Certificate
 
 The EBEV issues a three-level certificate:
@@ -64,6 +66,8 @@ The EBEV issues a three-level certificate:
 | BELL-CLASSICAL | \( S \leq 2 \) | Correlations explainable by classical statistics |
 | BELL-PASS | \( 2 < S \leq 2\sqrt{2} \) | Non-classical correlation structure detected |
 | BELL-SUPER-QUANTUM | \( S > 2\sqrt{2} \) | Exceeds quantum bound (indicates measurement error) |
+
+With the erratum above: as shipped, the certificate classifies the **fixed singlet reference** (BELL-PASS by construction at the maximum-violation angles), not the model's data. It is retained as a correctness check of the CHSH implementation and bounds, not as a data diagnostic.
 
 ---
 
@@ -133,13 +137,14 @@ The EBEV and SGCE connect to the v4 hierarchy:
 
 **Claims:**
 1. The CHSH inequality is correctly implemented following Clauser et al. (1969).
-2. The Bell certificate classification is well-defined.
+2. The Bell certificate classification is well-defined arithmetic; as implemented it classifies the fixed singlet reference (BELL-PASS by construction), not the data (see the Section 2.2 erratum).
 3. The sacred geometry constants are mathematically standard.
 4. The coherence score is computable and bounded.
 5. All components are implemented in the public reference implementation.
 
 **Non-claims:**
 - No claim that AI models exhibit genuine quantum entanglement. The CHSH test is a structural diagnostic.
+- No claim that the validator tests the data: as implemented it is a fixed-singlet reference (data term exactly \( \mathrm{mean}(\text{data})/12800 - 0.005 \), bounded by \( 0.005 \) in magnitude for data in \( [0,1] \)) and the certificate is issued by construction (see the Section 2.2 erratum).
 - No claim that sacred geometry coherence predicts model quality on standard benchmarks.
 - No claim of deployed production use.
 - No claim of metaphysical significance of the geometric constants.
@@ -148,7 +153,7 @@ The EBEV and SGCE connect to the v4 hierarchy:
 
 ## 6. Conclusion
 
-The EPR-Bell Entanglement Validator and Sacred Geometry Coherence Engine provide principled structural diagnostics for AI model correlations and output quality. The CHSH framework extends the v4 quantum-geometric signatures with an operational test, while sacred geometry coherence provides an independent geometric quality metric. Both extend the thesis lineage to quantum foundations and geometric analysis.
+The EPR-Bell Entanglement Validator and Sacred Geometry Coherence Engine provide a reference implementation of the CHSH framework and geometric coherence metrics for AI model output quality. As implemented, the Bell certificate is a fixed-singlet reference (BELL-PASS by construction), not a data diagnostic (see the Section 2.2 erratum); the sacred geometry coherence score remains a computable, bounded geometric metric. Both extend the thesis lineage to quantum foundations and geometric analysis.
 
 ---
 
