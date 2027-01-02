@@ -186,6 +186,79 @@ function resolveOverallFreshness(levels: FreshnessLevel[]): FreshnessLevel {
 // ─── Durable store infrastructure ────────────────────────────────────────────
 
 /**
+ * Thrown when a payload read back from durable storage fails runtime
+ * validation. The row key and the stored payload are separate things; a
+ * payload that disagrees with its key — or is not a well-formed entry — is
+ * corruption, and must never be surfaced as evidence for the requested id.
+ */
+export class EvidencePayloadCorruptError extends Error {
+  readonly entryId: string;
+  readonly reason: string;
+
+  constructor(entryId: string, reason: string) {
+    super(`Evidence payload for entry ${entryId} is corrupt: ${reason}`);
+    this.name = 'EvidencePayloadCorruptError';
+    this.entryId = entryId;
+    this.reason = reason;
+  }
+}
+
+/**
+ * Runtime validation for a payload read back from a durable store.
+ *
+ * JSONB (or any JSON serialization) round-trips without TypeScript: the
+ * `as LedgerEntry` cast proves nothing at runtime. This validator enforces the
+ * LedgerEntry contract at the read boundary and pins the payload's entryId to
+ * the requested key, so a wrong-id or malformed payload can never be returned
+ * as evidence for the id a client asked for. Fail closed: throw
+ * EvidencePayloadCorruptError rather than return fabricated evidence.
+ */
+export function assertValidLedgerEntryPayload(
+  entryId: string,
+  payload: unknown,
+): asserts payload is LedgerEntry {
+  if (typeof payload !== 'object' || payload === null || Array.isArray(payload)) {
+    throw new EvidencePayloadCorruptError(entryId, 'payload is not a JSON object');
+  }
+  const entry = payload as Record<string, unknown>;
+  if (typeof entry.entryId !== 'string' || entry.entryId !== entryId) {
+    throw new EvidencePayloadCorruptError(
+      entryId,
+      `payload entryId ${JSON.stringify(entry.entryId ?? null)} does not match the requested entry key`,
+    );
+  }
+  for (const field of ['traceId', 'entityType', 'entityId', 'action', 'timestamp'] as const) {
+    const value = entry[field];
+    if (typeof value !== 'string' || value.length === 0) {
+      throw new EvidencePayloadCorruptError(
+        entryId,
+        `${field} is missing or not a non-empty string`,
+      );
+    }
+  }
+  if (entry.immutable !== true) {
+    throw new EvidencePayloadCorruptError(entryId, 'immutable is not true');
+  }
+  const envelope = entry.envelope;
+  if (typeof envelope !== 'object' || envelope === null || Array.isArray(envelope)) {
+    throw new EvidencePayloadCorruptError(entryId, 'envelope is missing or not an object');
+  }
+  const envelopeTraceId = (envelope as Record<string, unknown>).traceId;
+  if (typeof envelopeTraceId !== 'string' || envelopeTraceId !== entry.traceId) {
+    throw new EvidencePayloadCorruptError(
+      entryId,
+      'envelope traceId is missing or disagrees with the entry traceId',
+    );
+  }
+  for (const optional of ['actor', 'actorRole'] as const) {
+    const value = entry[optional];
+    if (value !== undefined && typeof value !== 'string') {
+      throw new EvidencePayloadCorruptError(entryId, `${optional} is present but not a string`);
+    }
+  }
+}
+
+/**
  * Durable store interface for evidence ledger entries.
  * Implementations must guarantee append-only semantics (no updates, no deletes).
  */
@@ -194,6 +267,7 @@ export interface EvidenceLedgerStore {
   getByTrace(traceId: string): Promise<LedgerEntry[]> | LedgerEntry[];
   getByEntity(entityType: string, entityId: string): Promise<LedgerEntry[]> | LedgerEntry[];
   getByWorkflowRun(workflowRunId: string): Promise<LedgerEntry[]> | LedgerEntry[];
+  getById(entryId: string): Promise<LedgerEntry | null> | LedgerEntry | null;
   list(filter?: { limit?: number; offset?: number }): Promise<LedgerEntry[]> | LedgerEntry[];
   count(): Promise<number> | number;
 }
@@ -207,6 +281,10 @@ export class InMemoryEvidenceLedgerStore implements EvidenceLedgerStore {
 
   save(entry: LedgerEntry): void {
     this.entries.push(entry);
+  }
+
+  getById(entryId: string): LedgerEntry | null {
+    return this.entries.find((e) => e.entryId === entryId) ?? null;
   }
 
   getByTrace(traceId: string): LedgerEntry[] {
@@ -252,7 +330,9 @@ export class InMemoryEvidenceLedgerStore implements EvidenceLedgerStore {
  * ```
  */
 export class PostgresEvidenceLedgerStore implements EvidenceLedgerStore {
-  private readonly pool: { query: (sql: string, params?: unknown[]) => Promise<{ rows: unknown[] }> };
+  private readonly pool: {
+    query: (sql: string, params?: unknown[]) => Promise<{ rows: unknown[] }>;
+  };
 
   constructor(pool: { query: (sql: string, params?: unknown[]) => Promise<{ rows: unknown[] }> }) {
     this.pool = pool;
@@ -312,6 +392,24 @@ export class PostgresEvidenceLedgerStore implements EvidenceLedgerStore {
       [traceId],
     );
     return (result.rows as { payload: LedgerEntry }[]).map((r) => r.payload);
+  }
+
+  async getById(entryId: string): Promise<LedgerEntry | null> {
+    const result = await this.pool.query(
+      `SELECT payload FROM evidence_ledger_entries WHERE entry_id = $1 LIMIT 1`,
+      [entryId],
+    );
+    const row = (result.rows as { payload: unknown }[])[0];
+    if (!row) {
+      return null;
+    }
+    // The stored payload — not the row key — is the identity of record, and a
+    // JSONB round-trip carries no type guarantee. Validate at the read
+    // boundary: a missing, malformed, or wrong-id payload is corruption and
+    // throws EvidencePayloadCorruptError rather than returning fabricated
+    // evidence (and a NULL payload is corruption too, never "absent").
+    assertValidLedgerEntryPayload(entryId, row.payload);
+    return row.payload;
   }
 
   async getByEntity(entityType: string, entityId: string): Promise<LedgerEntry[]> {
@@ -396,6 +494,10 @@ export class MutableEvidenceLedgerStore implements EvidenceLedgerStore {
 
   count(): Promise<number> | number {
     return this.backend.count();
+  }
+
+  getById(entryId: string): Promise<LedgerEntry | null> | LedgerEntry | null {
+    return this.backend.getById(entryId);
   }
 }
 

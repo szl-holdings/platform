@@ -10,6 +10,13 @@
  *   GET  /metrics            — runtime metrics (JSON)
  *   GET  /docs               — API surface summary
  *
+ *   Payload-04 section-2 foundation surface (liveness/readiness stay at
+ *   /healthz and /readyz; see src/routes/v1/foundation.ts):
+ *   GET  /api/v1/version        — deployed immutable source
+ *   GET  /api/v1/capabilities   — authorized checked-only capabilities
+ *   GET  /api/v1/jobs/:id       — durable job state (read-only, existing queue)
+ *   GET  /api/v1/evidence/:id   — authorized verification evidence
+ *
  *   POST   /v1/tasks/plan              — decompose a goal into a workflow plan
  *   POST   /v1/tasks/execute           — dispatch a validated task plan as a run
  *
@@ -46,6 +53,7 @@ import {
 import atelierRouter from './routes/v1/atelier.js';
 import embedRouter from './routes/v1/embed.js';
 import evalsRouter from './routes/v1/evals.js';
+import { foundationRouter, versionRouter } from './routes/v1/foundation.js';
 import indexRouter from './routes/v1/index.js';
 import lutarRouter from './routes/v1/lutar.js';
 import memoryRouter from './routes/v1/memory.js';
@@ -77,6 +85,12 @@ const V1_ENDPOINTS = {
   embeddings: ['POST /v1/embed', 'POST /v1/rerank', 'POST /v1/openai/embeddings'],
   index: ['POST /v1/index/rebuild', 'GET /v1/index/verify'],
   evals: ['POST /v1/evals/run'],
+  foundation: [
+    'GET /api/v1/version',
+    'GET /api/v1/capabilities',
+    'GET /api/v1/jobs/:id',
+    'GET /api/v1/evidence/:id',
+  ],
   ouroboros: [
     'POST /v1/ouroboros/a11oy/reconcile-handoff',
     'POST /v1/ouroboros/a11oy/audit-fleet',
@@ -172,6 +186,10 @@ export function createRouter(): Router {
   });
 
   router.use('/api/a11oy/v1/atelier', apiKeyGuard, productionRuntimeHoldMiddleware, atelierRouter);
+  // Payload-04 section-2 foundation surface: version is public; the rest
+  // are authorized (and production-held) like every other v1 route.
+  router.use('/api/v1/version', versionRouter);
+  router.use('/api/v1', apiKeyGuard, productionRuntimeHoldMiddleware, foundationRouter);
   router.use('/v1', apiKeyGuard, productionRuntimeHoldMiddleware);
   router.use('/v1/tasks', tasksRouter);
   router.use('/v1/memory', memoryRouter);
