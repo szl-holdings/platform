@@ -2762,6 +2762,9 @@ importers:
 
   packages/billing-client:
     devDependencies:
+      '@types/node':
+        specifier: 'catalog:'
+        version: 25.3.5
       '@types/react':
         specifier: 19.2.15
         version: 19.2.15

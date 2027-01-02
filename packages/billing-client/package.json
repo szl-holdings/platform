@@ -11,13 +11,16 @@
   "files": ["src", "dist"],
   "scripts": {
     "build": "tsc",
-    "dev": "tsc --watch"
+    "dev": "tsc --watch",
+    "typecheck": "tsc --noEmit && tsc -p src/readback-proxy/tsconfig.json",
+    "test": "node --test src/readback-proxy/billing-readback-proxy.test.ts"
   },
   "license": "UNLICENSED",
   "peerDependencies": {
     "react": ">=18"
   },
   "devDependencies": {
+    "@types/node": "catalog:",
     "@types/react": "^19",
     "typescript": "^6.0.3"
   }
