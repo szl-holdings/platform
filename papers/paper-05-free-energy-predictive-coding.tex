@@ -5,7 +5,7 @@
 **ORCID:** [0009-0001-0110-4173](https://orcid.org/0009-0001-0110-4173)
 **Contact:** stephenlutar2@gmail.com
 **Date:** 4 May 2026
-**Version:** v8
+**Version:** v8.1 (erratum of v8, 2027-01-02)
 **Companion papers:** v1--v7 (see References)
 **Reference implementation:** [github.com/szl-holdings/szl-holdings-platform](https://github.com/szl-holdings/szl-holdings-platform) -- `packages/ouroboros-integrations/src/sovereign-engine.ts` (FELAI, PCEM, CMN classes)
 **License:** CC BY 4.0
@@ -33,12 +33,14 @@ The Free Energy Principle (Friston, 2010) proposes that biological systems minim
 ### 2.1 Lutar Free Energy
 
 \[
-F_{\text{Lutar}} = L_\Omega \cdot D_{KL}[q(\theta) \| p(\theta)] + H[q(\theta)] - L_\Omega \cdot \mathbb{E}_q[\ln p(y | \theta)]
+F_{\text{Lutar}} = L_\Omega \cdot D_{KL}[q(\theta) \| p(\theta)] - L_\Omega \cdot \mathbb{E}_q[\ln p(y | \theta)]
 \]
 
-where \( L_\Omega \) is the v4 Lutar Omega composite signature and \( H[\cdot] \) is entropy.
+where \( L_\Omega \) is the v4 Lutar Omega composite signature.
 
-When \( L_\Omega = 1 \): FELAI reduces to standard FEP. When \( L_\Omega < 1 \): KL penalty attenuated, broader exploration. When \( L_\Omega > 1 \): penalty amplified, tighter inference.
+When \( L_\Omega = 1 \): \( F_{\text{Lutar}} = D_{KL}[q(\theta) \| p(\theta)] - \mathbb{E}_q[\ln p(y | \theta)] \), which is exactly the standard variational free energy of Section 1 (equivalently \( D_{KL}[q(\theta) \| p(\theta | y)] - \ln p(y) \)), so FELAI reduces to standard FEP. When \( L_\Omega < 1 \): KL penalty attenuated, broader exploration. When \( L_\Omega > 1 \): penalty amplified, tighter inference.
+
+**Erratum (v8.1, 2027-01-02).** The previously published form of this equation carried an additional standalone \( +H[q(\theta)] \) term. That form does **not** reduce to standard FEP at \( L_\Omega = 1 \): since \( D_{KL}[q \| p(\theta)] = -H[q] - \mathbb{E}_q[\ln p(\theta)] \), it collapses to \( -\mathbb{E}_q[\ln p(y, \theta)] \), which exceeds the standard variational free energy by exactly \( H[q] \). Measured example (szl-papers audit 2027-01-02, evidence E6): \( F_{\text{std}} = 1.666988 \) vs. the old form \( 2.340000 \); the difference is exactly \( H[q] = 0.673012 \). The abstract's definition \( D_\Omega = D_{KL} \cdot L_\Omega \) was always correct; this section now agrees with it. The reference implementation (`sovereign-engine.ts`, `fristonFreeEnergy`) computes the plain KL divergence and was never affected by the error.
 
 ### 2.2 Active Inference Policy Selection
 
@@ -111,7 +113,7 @@ A cognitive map \( G_{\text{cog}} = (V, E, \tau, \mathbf{p}) \) consists of:
 g(x, y) = \frac{1}{3} \sum_{k=0}^{2} \cos\left(\frac{2\pi f}{\lambda} (x \cos\theta_k + y \sin\theta_k)\right)
 \]
 
-where \( f \) is spatial frequency, \( \lambda \) is grid spacing, and \( \theta_k = k \cdot \pi/3 \) are the three hexagonal orientations.
+where \( f \) is spatial frequency, \( \lambda \) is the wavelength of each cosine component, and \( \theta_k = k \cdot \pi/3 \) are the three hexagonal orientations. Naming note (szl-papers audit 2027-01-02, evidence E11): the resulting field's period along the x-axis is \( 2\lambda \) (for \( f = 1 \)), so \( \lambda \) is a component wavelength, not the lattice spacing; the 60\( ^\circ \)-rotation invariance of the field itself is confirmed numerically to \( 1.4 \times 10^{-14} \).
 
 ### 4.3 Path Integration and Spatial Coherence
 
