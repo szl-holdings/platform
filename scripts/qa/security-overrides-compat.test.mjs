@@ -152,7 +152,7 @@ test('security override floors retire critical cross-spawn and high ws releases'
   const expected = {
     'cross-spawn@>=7.0.0 <7.1.1': '7.1.1',
     'terser@>=5.0.0 <5.51.3': '5.51.3',
-    ws: '^8.23.0',
+    ws: '^8.23.4',
   };
   for (const [selector, version] of Object.entries(expected)) {
     assert.equal(workspace.overrides[selector], version);
