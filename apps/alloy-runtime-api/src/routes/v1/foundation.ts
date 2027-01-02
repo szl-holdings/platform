@@ -32,7 +32,10 @@
  * internal runtime surface; reviewers should confirm that reading.
  */
 import { readFile } from 'node:fs/promises';
-import { defaultEvidenceLedgerStore } from '@szl-holdings/evidence-ledger';
+import {
+  defaultEvidenceLedgerStore,
+  EvidencePayloadCorruptError,
+} from '@szl-holdings/evidence-ledger';
 import type { LedgerEntry } from '@szl-holdings/shared-contracts';
 import { Router, type Request, type RequestHandler, type Response } from 'express';
 import rateLimit from 'express-rate-limit';
@@ -97,24 +100,62 @@ type ReleaseManifestState =
 
 const RELEASE_MANIFEST_SCHEMA = 'szl.release-manifest/v1';
 const SHA_40 = /^[0-9a-f]{40}$/;
-const TAG_NAME = /^v[^\s]*$/;
+// Release-sign writes tags as GITHUB_REF_NAME of the tag push (v…), so a
+// release tag is 'v' followed by at least one non-whitespace character.
+const TAG_NAME = /^v\S+$/;
+// release-sign emits datetime.now(timezone.utc).isoformat(timespec='seconds')
+// with +00:00 replaced by Z — accept exactly that shape, then require it to
+// parse as a real calendar date (rejects month 13, hour 25, …).
+const MANIFEST_TIMESTAMP = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$/;
 
-function validateReleaseManifest(value: unknown): ReleaseManifest | null {
-  if (typeof value !== 'object' || value === null) return null;
+type ManifestValidation = { ok: true; manifest: ReleaseManifest } | { ok: false; reason: string };
+
+/**
+ * Validate a candidate release manifest against the schema release-sign.yml
+ * actually emits (szl.release-manifest/v1). Every field is checked against
+ * the writer's real output format — not merely for "is a non-empty string" —
+ * so contradictory or degenerate identities cannot reach HTTP 200.
+ */
+function validateReleaseManifest(value: unknown): ManifestValidation {
+  if (typeof value !== 'object' || value === null) {
+    return { ok: false, reason: 'manifest is not a JSON object' };
+  }
   const candidate = value as Record<string, unknown>;
-  if (candidate.schema !== RELEASE_MANIFEST_SCHEMA) return null;
-  if (typeof candidate.repo !== 'string' || candidate.repo.length === 0) return null;
-  if (typeof candidate.tag !== 'string' || !TAG_NAME.test(candidate.tag)) return null;
-  if (typeof candidate.head_sha !== 'string' || !SHA_40.test(candidate.head_sha)) return null;
-  if (typeof candidate.generated_at_utc !== 'string' || candidate.generated_at_utc.length === 0) {
-    return null;
+  if (candidate.schema !== RELEASE_MANIFEST_SCHEMA) {
+    return { ok: false, reason: `schema is not ${RELEASE_MANIFEST_SCHEMA}` };
+  }
+  if (typeof candidate.repo !== 'string' || candidate.repo.trim().length === 0) {
+    return { ok: false, reason: 'repo is missing, empty, or whitespace-only' };
+  }
+  if (typeof candidate.tag !== 'string' || !TAG_NAME.test(candidate.tag)) {
+    return { ok: false, reason: 'tag is missing or not a non-empty v-prefixed release tag' };
+  }
+  if (typeof candidate.head_sha !== 'string' || !SHA_40.test(candidate.head_sha)) {
+    return {
+      ok: false,
+      reason: 'head_sha is missing or not a 40-character lowercase hex commit id',
+    };
+  }
+  if (
+    typeof candidate.generated_at_utc !== 'string' ||
+    !MANIFEST_TIMESTAMP.test(candidate.generated_at_utc) ||
+    Number.isNaN(Date.parse(candidate.generated_at_utc))
+  ) {
+    return {
+      ok: false,
+      reason:
+        'generated_at_utc is missing or not a valid ISO-8601 UTC timestamp (YYYY-MM-DDTHH:MM:SSZ)',
+    };
   }
   return {
-    schema: RELEASE_MANIFEST_SCHEMA,
-    repo: candidate.repo,
-    tag: candidate.tag,
-    head_sha: candidate.head_sha,
-    generated_at_utc: candidate.generated_at_utc,
+    ok: true,
+    manifest: {
+      schema: RELEASE_MANIFEST_SCHEMA,
+      repo: candidate.repo,
+      tag: candidate.tag,
+      head_sha: candidate.head_sha,
+      generated_at_utc: candidate.generated_at_utc,
+    },
   };
 }
 
@@ -130,14 +171,14 @@ async function loadReleaseManifest(): Promise<ReleaseManifestState> {
   try {
     const raw = inline ? inline : await readFile(path as string, 'utf8');
     const parsed: unknown = JSON.parse(raw);
-    const manifest = validateReleaseManifest(parsed);
-    if (!manifest) {
+    const validation = validateReleaseManifest(parsed);
+    if (!validation.ok) {
       return {
         state: 'invalid',
-        reason: 'manifest does not satisfy schema szl.release-manifest/v1',
+        reason: `manifest does not satisfy schema szl.release-manifest/v1: ${validation.reason}`,
       };
     }
-    return { state: 'configured', manifest };
+    return { state: 'configured', manifest: validation.manifest };
   } catch (error) {
     return {
       state: 'invalid',
@@ -148,6 +189,20 @@ async function loadReleaseManifest(): Promise<ReleaseManifestState> {
 
 export const versionRouter: Router = Router();
 
+// Rate-limit errors carry the same RFC 9457 problem+json contract as every
+// other error these endpoints produce (type/title/status/detail/code), not a
+// bespoke body shape.
+function rateLimitProblemResponse(res: Response, windowSeconds: number): void {
+  res.setHeader('Retry-After', String(windowSeconds));
+  res.status(429).type(PROBLEM_MEDIA_TYPE).json({
+    type: 'tag:szl-holdings,2026:problems/RATE_LIMITED',
+    title: 'Too many requests',
+    status: 429,
+    detail: 'Too many requests; retry after the rate-limit window resets.',
+    code: 'RATE_LIMITED',
+  });
+}
+
 // Rate-limit every version route (IP-scoped, defence-in-depth on top of
 // apiKeyGuard) so the identity endpoint cannot be driven into resource
 // exhaustion. Matches the ouroboros/atelier router-level convention.
@@ -156,7 +211,9 @@ const versionRateLimit = rateLimit({
   limit: Number(process.env.VERSION_RATE_LIMIT_MAX ?? 120),
   standardHeaders: 'draft-7',
   legacyHeaders: false,
-  message: { error: 'RATE_LIMITED', detail: 'Too many requests; retry after the window resets.' },
+  handler: (_req: Request, res: Response, _next, options) => {
+    rateLimitProblemResponse(res, Math.ceil(options.windowMs / 1000));
+  },
 });
 versionRouter.use(versionRateLimit as RequestHandler);
 
@@ -175,6 +232,30 @@ versionRouter.get('/', async (_req: Request, res: Response): Promise<void> => {
       {
         headers: { 'Retry-After': '60' },
         extra: { evidenceState: 'UNAVAILABLE' },
+      },
+    );
+    return;
+  }
+  if (
+    manifestState.state === 'configured' &&
+    SHA_40.test(health.gitSha) &&
+    manifestState.manifest.head_sha !== health.gitSha
+  ) {
+    // Fail closed: the manifest and the deployed build claim different
+    // immutable sources. Serving either as-is would fabricate provenance.
+    problem(
+      res,
+      503,
+      'RELEASE_IDENTITY_MISMATCH',
+      'Release identity contradicts the deployed build',
+      `The configured release manifest declares head_sha ${manifestState.manifest.head_sha}, but this process was built from ${health.gitSha}.`,
+      {
+        headers: { 'Retry-After': '60' },
+        extra: {
+          evidenceState: 'UNAVAILABLE',
+          manifestHeadSha: manifestState.manifest.head_sha,
+          buildGitSha: health.gitSha,
+        },
       },
     );
     return;
@@ -294,7 +375,9 @@ const foundationRateLimit = rateLimit({
   limit: Number(process.env.FOUNDATION_RATE_LIMIT_MAX ?? 120),
   standardHeaders: 'draft-7',
   legacyHeaders: false,
-  message: { error: 'RATE_LIMITED', detail: 'Too many requests; retry after the window resets.' },
+  handler: (_req: Request, res: Response, _next, options) => {
+    rateLimitProblemResponse(res, Math.ceil(options.windowMs / 1000));
+  },
 });
 foundationRouter.use(foundationRateLimit as RequestHandler);
 
@@ -455,6 +538,22 @@ foundationRouter.get('/evidence/:id', async (req: Request, res: Response): Promi
       },
     });
   } catch (error) {
+    if (error instanceof EvidencePayloadCorruptError) {
+      // The stored payload failed runtime validation: this is corruption,
+      // not absence. Report it as such — never as a clean 404.
+      problem(
+        res,
+        503,
+        'EVIDENCE_RECORD_CORRUPT',
+        'Evidence record is corrupt',
+        `The stored evidence payload for entry ${entryId} failed runtime validation: ${error.reason}.`,
+        {
+          headers: { 'Retry-After': '30' },
+          extra: { evidenceState: 'UNAVAILABLE', entryId },
+        },
+      );
+      return;
+    }
     problem(
       res,
       503,
@@ -473,17 +572,21 @@ foundationRouter.get('/evidence/:id', async (req: Request, res: Response): Promi
 // GET /api/v1/capabilities - authorized, checked-capable items only
 // ---------------------------------------------------------------------------
 
-const MOUNTED_ROUTE_GROUPS = [
-  'tasks',
-  'memory',
-  'workflows',
-  'search',
-  'embeddings',
-  'index',
-  'evals',
-  'ouroboros',
-  'lutar',
-  'atelier',
+// The route groups this service is expected to mount under the v1 API, with
+// the live mount path each group is served from. The array names WHAT to
+// check; availability below is derived from the assembled Express stack at
+// request time — never from the array itself.
+const EXPECTED_ROUTE_GROUPS = [
+  { group: 'tasks', probe: '/v1/tasks' },
+  { group: 'memory', probe: '/v1/memory' },
+  { group: 'workflows', probe: '/v1/workflows' },
+  { group: 'search', probe: '/v1/search' },
+  { group: 'embeddings', probe: '/v1' },
+  { group: 'index', probe: '/v1/index' },
+  { group: 'evals', probe: '/v1/evals' },
+  { group: 'ouroboros', probe: '/v1/ouroboros' },
+  { group: 'lutar', probe: '/v1/ouroboros' },
+  { group: 'atelier', probe: '/api/a11oy/v1/atelier' },
 ] as const;
 
 interface CapabilityReport {
@@ -494,20 +597,132 @@ interface CapabilityReport {
   reason?: string;
 }
 
-foundationRouter.get('/capabilities', (_req: Request, res: Response): void => {
+/**
+ * Collect a live mount-path matcher for every layer in the assembled Express
+ * router stack (app routers and nested sub-routers). A route group is
+ * reported available only when a layer matching its mount path is actually
+ * present in this process — a real check, never a config-presence
+ * assertion. Express 5 layers carry compiled path-to-regexp `matchers`;
+ * Express 4 layers carry a `regexp` instead, so both shapes are honored.
+ */
+function collectMountedRouteMatchers(app: unknown): Array<(probe: string) => boolean> {
+  const matchers: Array<(probe: string) => boolean> = [];
+  const visited = new Set<unknown>();
+  const walk = (node: unknown): void => {
+    if (!node || (typeof node !== 'object' && typeof node !== 'function')) return;
+    if (visited.has(node)) return;
+    visited.add(node);
+    const stack = (node as { stack?: unknown }).stack;
+    if (!Array.isArray(stack)) return;
+    for (const layer of stack) {
+      const record = layer as { matchers?: unknown; regexp?: unknown; handle?: unknown };
+      if (Array.isArray(record.matchers)) {
+        const compiled = record.matchers as unknown[];
+        matchers.push((probe: string) =>
+          compiled.some((matcher) => {
+            try {
+              const result = (matcher as (path: string) => unknown)(probe);
+              return result !== false && result !== null && result !== undefined;
+            } catch {
+              return false;
+            }
+          }),
+        );
+      } else if (record.regexp instanceof RegExp) {
+        const regexp = record.regexp;
+        matchers.push((probe: string) => {
+          try {
+            return regexp.test(probe);
+          } catch {
+            return false;
+          }
+        });
+      }
+      walk(record.handle);
+    }
+  };
+  const appRecord = app as { router?: unknown; _router?: unknown };
+  walk(appRecord.router ?? appRecord._router);
+  return matchers;
+}
+
+async function checkDurableJobsRead(checkedAt: string): Promise<CapabilityReport> {
+  const pool = getDurableQueuePool();
+  if (!pool) {
+    return {
+      id: 'durable-jobs-read',
+      available: false,
+      checkedAt,
+      basis: 'database-connectivity-check',
+      reason: 'DATABASE_URL is not configured, so the durable job queue cannot be read',
+    };
+  }
+  try {
+    await pool.query('SELECT 1 AS ok');
+    return {
+      id: 'durable-jobs-read',
+      available: true,
+      checkedAt,
+      basis: 'database-connectivity-check',
+    };
+  } catch (error) {
+    await resetDurableQueuePool();
+    return {
+      id: 'durable-jobs-read',
+      available: false,
+      checkedAt,
+      basis: 'database-connectivity-check',
+      reason: `live database check failed: ${error instanceof Error ? error.name : 'unknown error'}`,
+    };
+  }
+}
+
+async function checkEvidenceLedgerRead(checkedAt: string): Promise<CapabilityReport> {
+  try {
+    // Probe read against the active backend on an id no writer can produce:
+    // a clean miss proves the read path executes; a hit or a throw proves it
+    // does not. This is a check, not an unconditional assertion.
+    const probe = await defaultEvidenceLedgerStore.getById('__foundation_capability_probe__');
+    if (probe !== null) {
+      return {
+        id: 'evidence-ledger-read',
+        available: false,
+        checkedAt,
+        basis: 'evidence-ledger-probe-read',
+        reason: 'the probe id returned a record, so the ledger read path failed its sanity check',
+      };
+    }
+    return {
+      id: 'evidence-ledger-read',
+      available: true,
+      checkedAt,
+      basis: 'evidence-ledger-probe-read',
+    };
+  } catch (error) {
+    return {
+      id: 'evidence-ledger-read',
+      available: false,
+      checkedAt,
+      basis: 'evidence-ledger-probe-read',
+      reason: `ledger probe read failed: ${error instanceof Error ? error.name : 'unknown error'}`,
+    };
+  }
+}
+
+foundationRouter.get('/capabilities', async (req: Request, res: Response): Promise<void> => {
   const production = isProductionRuntime();
   const checkedAt = new Date().toISOString();
   const capabilities: CapabilityReport[] = [];
 
-  for (const group of MOUNTED_ROUTE_GROUPS) {
+  const mountMatchers = collectMountedRouteMatchers(req.app);
+  for (const { group, probe } of EXPECTED_ROUTE_GROUPS) {
+    const mounted = mountMatchers.some((matches) => matches(probe));
     capabilities.push({
       id: `route-group:${group}`,
-      available: !production,
+      available: mounted,
       checkedAt,
-      basis: 'route-group-mounted-in-process',
-      ...(production
-        ? { reason: 'production runtime is on hold until qualified backends are wired' }
-        : {}),
+      basis: 'router-stack-mount-check',
+      ...(mounted ? {} : { reason: `route group ${group} is not mounted in this process` }),
     });
   }
 
@@ -521,25 +736,10 @@ foundationRouter.get('/capabilities', (_req: Request, res: Response): void => {
     });
   }
 
-  const databaseUrl = process.env.DATABASE_URL?.trim();
-  capabilities.push({
-    id: 'durable-jobs-read',
-    available: Boolean(databaseUrl),
-    checkedAt,
-    basis: 'database-url-configured',
-    ...(databaseUrl
-      ? {}
-      : { reason: 'DATABASE_URL is not configured, so the durable job queue cannot be read' }),
-  });
+  capabilities.push(await checkDurableJobsRead(checkedAt));
+  capabilities.push(await checkEvidenceLedgerRead(checkedAt));
 
   const store = evidenceStoreDurability();
-  capabilities.push({
-    id: 'evidence-ledger-read',
-    available: true,
-    checkedAt,
-    basis: 'evidence-ledger-store-in-process',
-  });
-
   res.status(200).json({
     service: 'alloy-runtime-api',
     environment: production ? 'production' : 'development',

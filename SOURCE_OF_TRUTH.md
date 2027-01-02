@@ -21,8 +21,8 @@ obsolete legacy DCO compatibility workflow was retired. They do not claim that
 the inspected baseline is already on protected `main`. The validator recomputes
 the current-tree metrics from whichever commit is checked out.
 
-> **Candidate measurement (2026-10-11):** The integrated frontier candidate measures
-> 45 route source files, 340 handler declarations, and 247 root example
+> **Candidate measurement (2027-01-01):** The integrated frontier candidate measures
+> 45 route source files, 342 handler declarations, and 247 root example
 > environment variables. Source counts require a passing validator and do not
 > establish hosted availability or production readiness.
 
