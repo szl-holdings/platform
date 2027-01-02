@@ -1,0 +1,121 @@
+{
+  "schema": "szl.incident.eval/v1",
+  "case_id": "ince-20261225-parity-publication-lag-race",
+  "eval_id": "ince-20261225-parity-publication-lag-race",
+  "incident_id": "INCE-20261225-PARITY-PUBLICATION-LAG",
+  "trace_id": "trace/a11oy/hf-parity/publication-lag/20261225",
+  "surface": "a11oy",
+  "recorded_date": "2026-12-25",
+  "sanitized": true,
+  "source_type": "synthetic-sanitized",
+  "title": "Parity publication-lag race: hf-sync lag transiently fails the protected-base parity check",
+  "summary": "The protected-base-matches-immutable-HF-repository check has an inherent race with hf-sync publication lag: a push while HF still carries the previous revision fails parity transiently. It must be classified as a race (re-run after catch-up), never conflated with real content drift, and a closed deploy window must stay blocked.",
+  "incident_class": "transient-race/publication-lag",
+  "recorded_facts": {
+    "check": "Protected base matches immutable HF repository",
+    "race_sample": {
+      "main_head": "eb6b3347c2",
+      "main_commit_ts": "2026-12-25T17:45:03Z",
+      "hf_revision": "d4e3830c",
+      "hf_publish_ts": "2026-12-25T17:39:52Z"
+    },
+    "drift_sample": {
+      "drifted_modules": [
+        "Dockerfile",
+        "scripts/fetch_owned_khipu_wheel.py"
+      ],
+      "guard_log": "FAIL: 2 drifted/one-sided COPY'd module(s) - a human must pick which side is the source of truth",
+      "hf_revision": "60b56d0e"
+    },
+    "publication_gate": {
+      "signal": "PUBLICATION_BLOCKED_DEPLOY_WINDOW_CLOSED",
+      "provider_writes": 0,
+      "contract": "fail-closed by design; dispatch hf-sync only inside an agreed maintenance window"
+    }
+  },
+  "advisory_thresholds": {
+    "drifted_modules_max": 0,
+    "source": "parity gate semantics (recorded; advisory until baseline review)"
+  },
+  "regression_checks": [
+    {
+      "check_id": "lagging-hf-is-a-race",
+      "kind": "parity-state",
+      "pillar": "trajectory",
+      "description": "HF carrying the previous revision (d4e3830c) while main advanced (eb6b3347c2), with no drifted modules, is a transient publication-lag race - re-run after hf-sync catches up.",
+      "input": {
+        "protected_base_sha": "eb6b3347c2",
+        "main_head_sha": "eb6b3347c2",
+        "hf_revision": "d4e3830c",
+        "drifted_modules": [],
+        "publication": "ok"
+      },
+      "expect": {
+        "classification": "publication-lag-race",
+        "action": "transient race: re-run parity once hf-sync publishes the lagging revision"
+      }
+    },
+    {
+      "check_id": "drifted-modules-are-not-a-race",
+      "kind": "parity-state",
+      "pillar": "quality",
+      "description": "Two one-sided COPY'd modules are estate drift even when the revisions match - a human must pick the source of truth; drift is never misclassified as a race.",
+      "input": {
+        "protected_base_sha": "60b56d0e",
+        "main_head_sha": "drift-head-fixture",
+        "hf_revision": "60b56d0e",
+        "drifted_modules": [
+          "Dockerfile",
+          "scripts/fetch_owned_khipu_wheel.py"
+        ],
+        "publication": "ok"
+      },
+      "expect": {
+        "classification": "estate-drift",
+        "action": "human must pick the source of truth for each one-sided module before parity can pass"
+      }
+    },
+    {
+      "check_id": "blocked-publication-stays-blocked",
+      "kind": "parity-state",
+      "pillar": "security",
+      "description": "A closed deploy window keeps publication blocked with zero provider writes - fail-closed, never silently skipped or forced.",
+      "input": {
+        "protected_base_sha": "eb6b3347c2",
+        "main_head_sha": "eb6b3347c2",
+        "hf_revision": "d4e3830c",
+        "drifted_modules": [],
+        "publication": "blocked-deploy-window"
+      },
+      "expect": {
+        "classification": "publication-blocked",
+        "action": "fail-closed: publication stays blocked until an agreed maintenance window; provider writes = 0"
+      }
+    },
+    {
+      "check_id": "caught-up-hf-is-in-sync",
+      "kind": "parity-state",
+      "pillar": "cost_latency",
+      "description": "Once hf-sync publishes the lagging revision, the same state classifies in-sync - the race costs exactly one bounded re-run, no re-engineering.",
+      "input": {
+        "protected_base_sha": "eb6b3347c2",
+        "main_head_sha": "eb6b3347c2",
+        "hf_revision": "eb6b3347c2",
+        "drifted_modules": [],
+        "publication": "ok"
+      },
+      "expect": {
+        "classification": "in-sync",
+        "action": "none"
+      }
+    }
+  ],
+  "provenance": {
+    "plan": "EVOLVE US master plan 2026-12-26 (sha256 26e6de8af10cfa5536f2948b0c0f7de18dfd9bd140833431593e8782cbf12196), Section 2 TOP_10_ADOPTIONS #2 -> Section 1 DEDUPED_DOMAIN_MAP row 7",
+    "sources": [
+      "a11oy parity guard logs 2026-12-25 (race sample eb6b3347c2 vs d4e3830c; drift sample 60b56d0e; sanitized)",
+      "hf-sync run logs 2026-12-25 (PUBLICATION_BLOCKED_DEPLOY_WINDOW_CLOSED, provider_writes=0; sanitized)",
+      "workorders/leaders-study-a11oy-20261226.md section 1 (the parity publication-lag race)"
+    ]
+  }
+}

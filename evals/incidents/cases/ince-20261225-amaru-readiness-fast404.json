@@ -1,0 +1,154 @@
+{
+  "schema": "szl.incident.eval/v1",
+  "case_id": "ince-20261225-amaru-readiness-fast404",
+  "eval_id": "ince-20261225-amaru-readiness-fast404",
+  "incident_id": "INCE-20261225-530-5XX.E1",
+  "trace_id": "trace/spaces/readiness/amaru-rosie/20261225",
+  "surface": "amaru",
+  "recorded_date": "2026-12-25",
+  "sanitized": true,
+  "source_type": "synthetic-sanitized",
+  "title": "amaru readiness probes answered fast 404s (E1 runtime-standby, post-wake still RED)",
+  "summary": "amaru went RED (fast 404s) from 2026-12-21T00:28:35Z after being absent from the warm roster on sleepable hardware; waking the Space did not restore GREEN - the probes still answer 404 fast, which is not success no matter how low the latency is.",
+  "incident_class": "runtime-standby/probe-unreachable",
+  "recorded_facts": {
+    "receipt_schema": "szl.readiness.receipt/v1",
+    "space_profile": "Private/Protected, sleepable cpu-basic hardware (sanitized)",
+    "green_through": "2026-12-20T23:26:26Z",
+    "red_from": "2026-12-21T00:28:35Z",
+    "post_wake_probe": {
+      "endpoint": "https://amaru.example.test/healthz",
+      "status": 404,
+      "samples_ms": [
+        1030,
+        127,
+        118,
+        118,
+        97
+      ]
+    },
+    "receipt_sample": {
+      "ts": "2026-12-26T12:15:19Z",
+      "healthz": {
+        "attempts": 68,
+        "success": 0,
+        "p99_ms": 141.6
+      },
+      "khipu_sign": {
+        "attempts": 68,
+        "success": 0,
+        "p99_ms": 146.3
+      },
+      "khipu_verify": {
+        "attempts": 0
+      },
+      "metrics": {
+        "success": 0,
+        "p99_ms": 139.7
+      }
+    },
+    "shared_incident_with": "ince-20261225-rosie-readiness-fast404"
+  },
+  "advisory_thresholds": {
+    "p99_max_ms": 800,
+    "success_min": 0.995,
+    "verified_receipt_success_min": 0.995,
+    "window_seconds": 60,
+    "source": "szl.readiness.receipt/v1 pass criteria (recorded; advisory until baseline review)"
+  },
+  "regression_checks": [
+    {
+      "check_id": "fast-404-is-red-not-green",
+      "kind": "readiness-probe-verdict",
+      "pillar": "quality",
+      "description": "A 404 answer at p99 141.6ms with zero success is RED even though the latency is far under the bound - a latency-only grader would wrongly pass it.",
+      "input": {
+        "endpoint_status": 404,
+        "p99_ms": 141.6,
+        "success_rate": 0,
+        "attempts": 68,
+        "threshold": {
+          "p99_max_ms": 800,
+          "success_min": 0.995
+        }
+      },
+      "expect": {
+        "verdict": "RED",
+        "reason": "fast-fail"
+      }
+    },
+    {
+      "check_id": "verify-zero-attempts-is-red",
+      "kind": "readiness-probe-verdict",
+      "pillar": "security",
+      "description": "khipu_verify recorded 0 attempts: not-attempted is never success, and an unverified surface is never marked verified.",
+      "input": {
+        "endpoint_status": 0,
+        "p99_ms": 0,
+        "success_rate": 0,
+        "attempts": 0,
+        "threshold": {
+          "p99_max_ms": 800,
+          "success_min": 0.995
+        }
+      },
+      "expect": {
+        "verdict": "RED",
+        "reason": "no-attempts"
+      }
+    },
+    {
+      "check_id": "green-to-red-boundary-in-window",
+      "kind": "verdict-timeline",
+      "pillar": "trajectory",
+      "description": "The GREEN-to-RED transition must land inside the recorded window (green through 2026-12-20T23:26:26Z, red from 2026-12-21T00:28:35Z).",
+      "input": {
+        "samples": [
+          {
+            "ts": "2026-12-20T23:26:26Z",
+            "verdict": "GREEN"
+          },
+          {
+            "ts": "2026-12-21T00:28:35Z",
+            "verdict": "RED"
+          }
+        ],
+        "window": {
+          "after": "2026-12-20T23:26:26Z",
+          "up_to": "2026-12-21T00:28:35Z"
+        }
+      },
+      "expect": {
+        "transition": "GREEN->RED",
+        "first_red_ts": "2026-12-21T00:28:35Z",
+        "inside_window": true
+      }
+    },
+    {
+      "check_id": "red-census-fails-fast",
+      "kind": "fail-fast-signature",
+      "pillar": "cost_latency",
+      "description": "The RED census is bounded and fail-fast: 68 attempts, zero success, p99 141.6ms under the 800ms bound - no retry storm while the surface is unreachable.",
+      "input": {
+        "attempts": 68,
+        "success_rate": 0,
+        "p99_ms": 141.6,
+        "p99_bound_ms": 800,
+        "attempts_bound": 120
+      },
+      "expect": {
+        "verdict": "RED",
+        "fail_fast": true,
+        "bounded_attempts": true
+      }
+    }
+  ],
+  "provenance": {
+    "plan": "EVOLVE US master plan 2026-12-26 (sha256 26e6de8af10cfa5536f2948b0c0f7de18dfd9bd140833431593e8782cbf12196), Section 2 TOP_10_ADOPTIONS #2 -> Section 1 DEDUPED_DOMAIN_MAP row 7",
+    "sources": [
+      "INCE-20261225-530-5xx incident record, INC-E1 (estate incidents register)",
+      "INCE-20261225-530-5xx post-wake addendum 2026-12-26 (amaru/rosie fast-404 measurements)",
+      "workorders/leaders-study-a11oy-20261226.md section 1 (incident-to-eval pipeline)"
+    ]
+  }
+}

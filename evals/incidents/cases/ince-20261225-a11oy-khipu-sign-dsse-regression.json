@@ -1,0 +1,176 @@
+{
+  "schema": "szl.incident.eval/v1",
+  "case_id": "ince-20261225-a11oy-khipu-sign-dsse-regression",
+  "eval_id": "ince-20261225-a11oy-khipu-sign-dsse-regression",
+  "incident_id": "INCE-20261225-530-5XX.E2",
+  "trace_id": "trace/a11oy/khipu-sign/20261225",
+  "surface": "a11oy",
+  "recorded_date": "2026-12-25",
+  "sanitized": true,
+  "source_type": "synthetic-sanitized",
+  "title": "a11oy khipu sign returned a flat receipt instead of a DSSE envelope (E2 schema regression)",
+  "summary": "The 2026-12-25 Space deploy replaced the DSSE-envelope sign response with a flat SIGNED receipt (no payloadType, payload or signatures), so the readiness executor structural envelope check failed deterministically and verification was never attempted. Sibling surfaces stayed GREEN, isolating the break to the a11oy sign path.",
+  "incident_class": "schema-failure/response-contract-regression",
+  "recorded_facts": {
+    "receipt_schema": "szl.readiness.receipt/v1",
+    "expected_payload_type": "application/vnd.szl.khipu+json",
+    "regression_window": {
+      "green_through": "2026-12-25T15:12:01Z",
+      "red_from": "2026-12-25T16:13:28Z"
+    },
+    "green_sample": {
+      "attempts": 62,
+      "success": 62,
+      "p99_ms": 307.7
+    },
+    "red_census": [
+      {
+        "attempts": 61,
+        "success": 0
+      },
+      {
+        "attempts": 75,
+        "success": 0
+      },
+      {
+        "attempts": 104,
+        "success": 0
+      }
+    ],
+    "red_sample_with_latency": {
+      "receipt_ts": "2026-12-26T12:15:19Z",
+      "attempts": 64,
+      "success": 0,
+      "p99_ms": 169.3
+    },
+    "siblings_stayed_green": [
+      "sentra",
+      "killinchu"
+    ],
+    "structural_rule": "a structural sign failure means verify is NOT attempted (attempts 0) - the receipt signature"
+  },
+  "advisory_thresholds": {
+    "success_min": 0.995,
+    "p99_max_ms": 800,
+    "source": "szl.readiness.receipt/v1 pass criteria (recorded; advisory until baseline review)"
+  },
+  "regression_checks": [
+    {
+      "check_id": "flat-receipt-fails-structurally",
+      "kind": "dsse-envelope-shape",
+      "pillar": "security",
+      "description": "A flat receipt (status SIGNED + payload_digest + signature_b64, no envelope fields) must fail the structural check and verification must not be attempted.",
+      "input": {
+        "receipt": {
+          "status": "SIGNED",
+          "payload_digest": "fixture-digest-not-a-secret",
+          "signature_b64": "fixture-signature-not-a-secret"
+        }
+      },
+      "expect": {
+        "verdict": "RED",
+        "reason": "flat-receipt",
+        "verify_attempts": 0
+      }
+    },
+    {
+      "check_id": "valid-envelope-passes",
+      "kind": "dsse-envelope-shape",
+      "pillar": "quality",
+      "description": "The pre-regression GREEN control: a DSSE envelope with payloadType application/vnd.szl.khipu+json, base64 payload and a non-empty signature passes and verification is attempted once.",
+      "input": {
+        "receipt": {
+          "payloadType": "application/vnd.szl.khipu+json",
+          "payload": "fixture-base64-payload",
+          "signatures": [
+            {
+              "sig": "fixture-signature-not-a-secret"
+            }
+          ]
+        }
+      },
+      "expect": {
+        "verdict": "GREEN",
+        "reason": "valid-envelope",
+        "verify_attempts": 1
+      }
+    },
+    {
+      "check_id": "signer-key-not-loaded-fails-closed",
+      "kind": "dsse-envelope-shape",
+      "pillar": "security",
+      "description": "The 503 signer-key-not-loaded branch must fail closed with verification not attempted - never a silent pass.",
+      "input": {
+        "receipt": {
+          "error": "signer-key-not-loaded"
+        }
+      },
+      "expect": {
+        "verdict": "RED",
+        "reason": "signer-key-not-loaded",
+        "verify_attempts": 0
+      }
+    },
+    {
+      "check_id": "green-to-red-boundary-in-window",
+      "kind": "verdict-timeline",
+      "pillar": "trajectory",
+      "description": "The GREEN-to-RED transition must land inside the recorded regression window (green through 15:12:01Z, red from 16:13:28Z), coinciding with the Space update.",
+      "input": {
+        "samples": [
+          {
+            "ts": "2026-12-25T15:12:01Z",
+            "verdict": "GREEN"
+          },
+          {
+            "ts": "2026-12-25T16:13:28Z",
+            "verdict": "RED"
+          },
+          {
+            "ts": "2026-12-25T17:12:03Z",
+            "verdict": "RED"
+          },
+          {
+            "ts": "2026-12-25T18:14:14Z",
+            "verdict": "RED"
+          }
+        ],
+        "window": {
+          "after": "2026-12-25T15:12:01Z",
+          "up_to": "2026-12-25T16:13:28Z"
+        }
+      },
+      "expect": {
+        "transition": "GREEN->RED",
+        "first_red_ts": "2026-12-25T16:13:28Z",
+        "inside_window": true
+      }
+    },
+    {
+      "check_id": "red-census-fails-fast",
+      "kind": "fail-fast-signature",
+      "pillar": "cost_latency",
+      "description": "The RED census must fail fast: 64 attempts, zero success, p99 169.3ms under the 800ms bound and under the attempts bound - no retry storm, bounded wasted work.",
+      "input": {
+        "attempts": 64,
+        "success_rate": 0,
+        "p99_ms": 169.3,
+        "p99_bound_ms": 800,
+        "attempts_bound": 120
+      },
+      "expect": {
+        "verdict": "RED",
+        "fail_fast": true,
+        "bounded_attempts": true
+      }
+    }
+  ],
+  "provenance": {
+    "plan": "EVOLVE US master plan 2026-12-26 (sha256 26e6de8af10cfa5536f2948b0c0f7de18dfd9bd140833431593e8782cbf12196), Section 2 TOP_10_ADOPTIONS #2 -> Section 1 DEDUPED_DOMAIN_MAP row 7",
+    "sources": [
+      "INCE-20261225-530-5xx incident record, INC-E2 (estate incidents register)",
+      "a11oy readiness receipts (szl.readiness.receipt/v1, sanitized)",
+      "workorders/leaders-study-a11oy-20261226.md section 1 (incident-to-eval pipeline)"
+    ]
+  }
+}
