@@ -300,6 +300,35 @@ class HfSpaceBearerTests(unittest.TestCase):
             else:
                 self.assertEqual(row["reason"], reason)
 
+    def test_unavailable_bearer_forces_red_even_when_measurements_are_green(self) -> None:
+        # Adjudicated finding 1: the RED verdict must be FORCED by the
+        # unavailable bearer — a configuration hold with zero probe
+        # attempts — never derived from endpoint measurements. Patch the
+        # probe to all-GREEN and assert the hold still wins.
+        all_green = {
+            "healthz": {"success_rate": 1.0, "p99_ms": 10.0, "samples": 4, "attempts": 4},
+            "khipu_sign": {"success_rate": 1.0, "p99_ms": 20.0, "samples": 4, "attempts": 4},
+            "khipu_verify": {"success_rate": 1.0, "p99_ms": 30.0, "samples": 4, "attempts": 4},
+            "metrics": {"success_rate": 1.0, "p99_ms": 40.0, "samples": 4, "attempts": 4},
+        }
+        with patch.dict(os.environ, {}, clear=True), \
+                patch.object(reliability.khipu, "FLAGSHIPS",
+                             [{"name": "amaru", "url_env": "AMARU_URL"}]), \
+                patch.object(reliability.khipu, "flagship_url",
+                             return_value="https://szlholdings-amaru.hf.space"), \
+                patch.object(reliability, "probe_flagship", return_value=all_green) as probed, \
+                patch.object(reliability.khipu, "emit") as emitted:
+            self.assertEqual(reliability.main(), 0)
+        # Zero authenticated attempts: the probe never executes.
+        probed.assert_not_called()
+        row = emitted.call_args.args[1]["flagships"][0]
+        self.assertEqual(row["verdict"], "RED")
+        self.assertEqual(row["reason"], "HF_SPACE_AUTH_UNAVAILABLE")
+        for name in ("healthz", "khipu_sign", "khipu_verify", "metrics"):
+            self.assertEqual(row["endpoints"][name]["samples"], 0)
+            self.assertEqual(row["endpoints"][name]["attempts"], 0)
+            self.assertEqual(row["endpoints"][name]["state"], "NOT_ATTEMPTED_AUTH_UNAVAILABLE")
+
 
 class SamplingTest(unittest.TestCase):
     def test_one_iteration_preserves_four_result_rows_and_fail_closed_verdict(self) -> None:

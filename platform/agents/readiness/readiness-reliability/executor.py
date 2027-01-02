@@ -21,8 +21,13 @@ it does not send repeated unauthenticated signing POSTs. The amaru/rosie
 flagships are Hugging Face Protected Spaces whose gate concealment-404s
 unauthenticated probes before the origin, so their healthz/sign/verify/
 metrics probes authenticate at the HF layer with the org HF_TOKEN bearer;
-a missing, malformed, or origin-unbound token withholds the bearer and the
-probes fail closed exactly as they do today.
+a missing, malformed, or origin-unbound token forces a RED configuration
+hold with zero probe attempts — no measurement can turn a Protected
+flagship GREEN while its credential is unavailable, and the verdict never
+depends on the remote gate's anonymous behavior. A configured token that
+under-scopes at the HF gate is not locally distinguishable from endpoint
+failure: its probes authenticate and their failures are recorded as
+ordinary failed measurements, without an auth-unavailable reason.
 
 Honest behaviour: if a flagship URL is not configured (no *_URL env), the
 flagship is reported as SKIPPED (not GREEN). No fabricated metrics.
@@ -329,16 +334,33 @@ def main() -> int:
         hf_space_auth_unavailable = (
             fl["name"] in _HF_SPACE_BEARER_ORIGINS and _hf_space_bearer(fl["name"], base) is None
         )
+        if hf_space_auth_unavailable:
+            # Fail closed on configuration: the Protected-Space bearer is
+            # missing, malformed, or unbound to this origin. Force a RED
+            # configuration hold with zero probe attempts — the verdict never
+            # depends on the remote gate's anonymous behavior, and no
+            # measurement can turn this flagship GREEN.
+            per_flagship.append({
+                "flagship": fl["name"],
+                "verdict": "RED",
+                "reason": "HF_SPACE_AUTH_UNAVAILABLE",
+                "endpoints": {
+                    name: {
+                        "success_rate": 0.0,
+                        "p99_ms": None,
+                        "samples": 0,
+                        "attempts": 0,
+                        "state": "NOT_ATTEMPTED_AUTH_UNAVAILABLE",
+                    }
+                    for name in ("healthz", "khipu_sign", "khipu_verify", "metrics")
+                },
+            })
+            continue
         res = probe_flagship(base, flagship=fl["name"])
         observation = {"flagship": fl["name"], "verdict": verdict(res),
                        "endpoints": res}
         if operator_auth_unavailable:
             observation["reason"] = "OPERATOR_AUTH_UNAVAILABLE"
-        elif hf_space_auth_unavailable:
-            # The Protected-Space bearer is missing, malformed, or unbound to
-            # this origin: probes stay anonymous, the concealment-404s keep
-            # the verdict RED, and the receipt says why.
-            observation["reason"] = "HF_SPACE_AUTH_UNAVAILABLE"
         per_flagship.append(observation)
     payload = {
         "window_seconds": WINDOW_SECONDS,
