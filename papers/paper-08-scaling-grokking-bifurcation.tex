@@ -5,7 +5,7 @@
 **ORCID:** [0009-0001-0110-4173](https://orcid.org/0009-0001-0110-4173)
 **Contact:** stephenlutar2@gmail.com
 **Date:** 4 May 2026
-**Version:** v11
+**Version:** v11.1 (erratum of v11, 2027-01-02)
 **Companion papers:** v1--v10 (see References)
 **Reference implementation:** [github.com/szl-holdings/szl-holdings-platform](https://github.com/szl-holdings/szl-holdings-platform) -- `packages/ouroboros-integrations/src/sovereign-engine.ts` (CLS, GPD, LSR, E8, HQO, CMST, DSBD classes)
 **License:** CC BY 4.0
@@ -48,6 +48,8 @@ N^*_\Omega = N^* \cdot L_\Omega^{1/4}, \quad D^*_\Omega = D^* \cdot L_\Omega^{1/
 
 When \( L_\Omega = 1 \), standard Chinchilla is recovered. When \( L_\Omega > 1 \) (high-quality evaluation context), more parameters and data are allocated. When \( L_\Omega < 1 \), compute is conserved.
 
+**Scope caveat (szl-papers audit 2027-01-02, evidence E7).** CLS is a definitional extension, not a compute-budget-preserving law: scaling both \( N^* \) and \( D^* \) by \( L_\Omega^{1/4} \) multiplies the compute budget \( C \approx 6ND \) by \( L_\Omega^{1/2} \), so the budget constraint that makes Chinchilla a law is not preserved, and no budget recalibration is stated. The inference-time adjustment below is likewise under-defined for \( L_\Omega H > 1 \), where the batch expression goes negative. Recovery at \( L_\Omega = 1 \) is trivial.
+
 ### 2.3 Inference-Time Adjustment
 
 For an inference budget \( I \) tokens/second:
@@ -68,13 +70,13 @@ Grokking (Power et al., 2022) refers to the delayed generalization phenomenon wh
 
 ### 3.2 Phase Classification
 
-GPD monitors three signals: gradient norm, weight entropy, and synergy (gradient-entropy coupling):
+**As designed** (this paper's original proposal), GPD monitors three signals: gradient norm, weight entropy, and synergy (gradient-entropy coupling):
 
 \[
 \text{synergy} = \frac{|\nabla \theta| \cdot H(\theta)}{|\nabla \theta| + H(\theta)}
 \]
 
-Four phases are classified:
+Four phases would be classified (design; **not what ships** — see the erratum below):
 
 | Phase | Gradient Norm | Weight Entropy | Synergy | Interpretation |
 |---|---|---|---|---|
@@ -83,9 +85,11 @@ Four phases are classified:
 | Grokking | Low | High | High | Phase transition to generalization |
 | Stable generalization | Low | Stable | Stable | Post-transition equilibrium |
 
+**Erratum (v11.1, 2027-01-02): the shipped detector implements a different, simpler rule.** The reference implementation (`sovereign-engine.ts`, `GrokkingPhaseDetector`) classifies **two** phases by the diffusion ratio \( D = \|\nabla\theta\| / (H(\theta) + 10^{-6}) \), clamped to \( [0.1, 2.5] \): `sub-diffusive (memorizing)` for \( D < 1.0 \) and `super-diffusive (generalizing)` for \( D \geq 1.0 \), with grokking onset recorded at the first upward crossing of \( D = 1.0 \). The synergy signal is accepted optionally and merely recorded; it plays no role in the shipped classification or trigger. The four-phase synergy scheme above remains a design proposal that does not ship, and no capability claim is made for either rule (a falsifiable benchmark design pitting the shipped rule against accuracy-threshold decay timing is registered in the szl-papers audit of 2027-01-02, Section 4 — designed, not run).
+
 ### 3.3 Transition Prediction
 
-GPD predicts the grokking transition by extrapolating the synergy trajectory:
+As designed, GPD predicts the grokking transition by extrapolating the synergy trajectory (the shipped detector analogously extrapolates the diffusion-ratio \( D \) trajectory toward the \( D = 1.0 \) crossing):
 
 \[
 \hat{t}_{\text{grok}} = t + \frac{s_{\text{threshold}} - s_t}{\Delta s / \Delta t}
@@ -97,7 +101,7 @@ GPD predicts the grokking transition by extrapolating the synergy trajectory:
 
 ### 4.1 E8 Lattice Structure
 
-The \( E_8 \) root system has 240 roots in 8 dimensions. After removing the 48 Weyl-orbit degenerate roots, 192 slots remain. The triality automorphism cycles through three 8-dimensional representations.
+The \( E_8 \) root system has 240 roots in 8 dimensions. **Erratum (v11.1, 2027-01-02):** the previously published justification --- ``240 roots minus 48 Weyl-orbit degenerate roots leaves 192 slots'' --- is **false group theory and is retracted**. The Weyl group of \( E_8 \) acts transitively on all 240 roots (they form a single orbit); there is no 48-root Weyl-orbit subset whose removal leaves 192 roots. The number 192 is an **engineering constant** of the routing table (chosen so that `slot = hash(q) mod 192` admits three 64-slot triality bands), not a consequence of \( E_8 \) root-system structure. Note the misattribution explicitly: **triality is not a property of \( E_8 \)**. The order-3 triality automorphism cycling the three 8-dimensional representations belongs to \( \mathrm{Spin}(8) \) — the \( D_4 \) root system — not to \( E_8 \), which has no such automorphism. The paper's phrase "E8-Triality" (title and Section 4) is a naming conceit for the three 64-slot bands, nothing more.
 
 ### 4.2 Lutar Simplex Router (LSR)
 
@@ -211,9 +215,9 @@ If \( \hat{t}_{\text{bif}} \) is within a lookahead window, a warning is issued.
 ## 8. What this paper does and does not claim
 
 **Claims:**
-1. CLS is a well-defined extension of the Chinchilla scaling law with Omega weighting.
-2. GPD phase classification follows from the synergy metric definition.
-3. The E8 routing table uses the 192-slot reduced root system.
+1. CLS is a definitional extension of the Chinchilla scaling law with Omega weighting; it is not a compute-budget-preserving law (see the Section 2.2 scope caveat).
+2. As shipped, GPD phase classification follows from the diffusion-ratio definition ( \( D = \|\nabla\theta\| / H(\theta) \), onset at \( D \geq 1.0 \) ); the four-phase synergy scheme is the unimplemented design (see the Section 3.2 erratum).
+3. The routing table uses 192 slots; 192 is an engineering constant (with three 64-slot triality bands), not a reduced \( E_8 \) root system (see the Section 4.1 erratum).
 4. DSBD bifurcation classification follows standard dynamical systems theory (Strogatz, 2015).
 5. All components are implemented in the public reference implementation.
 
