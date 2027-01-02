@@ -109,6 +109,66 @@ test('non-example.test URLs are rejected', () => {
   });
 });
 
+test('F2: escape-smuggled URLs are caught on the canonical surface', () => {
+  const candidate = cloneCase(0);
+  const record = candidate as { summary?: string };
+  record.summary = 'probe target https://amaru.hf.space/healthz answered 404';
+  // Raw text hides the URL behind escaped solidus (https:\/\/), which the
+  // raw-text scan cannot match; the canonical scan of the parsed value
+  // resolves the escapes and must reject it.
+  const smuggled = JSON.stringify(candidate).replaceAll('https://', 'https:\\/\\/');
+  withCasesDir({ 'smuggled-url.json': smuggled }, (dir) => {
+    assert.throws(
+      () => loadBattery(dir),
+      /sanitization violation \(url-policy\) \[surface=canonical\]/,
+    );
+  });
+});
+
+test('F2: escape-smuggled UUIDs are caught on the canonical surface', () => {
+  const candidate = cloneCase(0);
+  const record = candidate as { summary?: string };
+  record.summary = 'device 12345678-1234-1234-1234-123456789abc appears here';
+  const smuggled = JSON.stringify(candidate).replaceAll(
+    '12345678',
+    '\\u0031\\u0032\\u0033\\u0034\\u0035\\u0036\\u0037\\u0038',
+  );
+  withCasesDir({ 'smuggled-uuid.json': smuggled }, (dir) => {
+    assert.throws(
+      () => loadBattery(dir),
+      /sanitization violation \(uuid-shaped\) \[surface=canonical\]/,
+    );
+  });
+});
+
+test('F3: url-policy diagnostics never echo the rejected URL', () => {
+  const candidate = cloneCase(0);
+  const record = candidate as { summary?: string };
+  record.summary = 'probe target https://amaru.hf.space/healthz answered 404';
+  withCasesDir({ 'no-echo.json': JSON.stringify(candidate) }, (dir) => {
+    assert.throws(() => loadBattery(dir), (error: unknown) => {
+      const message = error instanceof Error ? error.message : String(error);
+      return (
+        !message.includes('amaru.hf.space') &&
+        /sanitization violation \(url-policy\)/.test(message)
+      );
+    });
+  });
+});
+
+test('F3: shape rejections report a digest instead of the value', () => {
+  const candidate = cloneCase(0);
+  const record = candidate as { case_id?: string; eval_id?: string };
+  record.case_id = 'UPPER-CASE-ID';
+  record.eval_id = 'UPPER-CASE-ID';
+  withCasesDir({ 'shape.json': JSON.stringify(candidate) }, (dir) => {
+    assert.throws(() => loadBattery(dir), (error: unknown) => {
+      const message = error instanceof Error ? error.message : String(error);
+      return !message.includes('UPPER-CASE-ID') && /case_id must be a lowercase slug/.test(message);
+    });
+  });
+});
+
 test('a case that is not marked sanitized is rejected', () => {
   const candidate = cloneCase(0);
   (candidate as { sanitized?: boolean }).sanitized = false;

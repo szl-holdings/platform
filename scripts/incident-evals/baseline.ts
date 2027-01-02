@@ -13,6 +13,10 @@
 //   nothing is silently skipped
 // - no suppression: every failed check is reported with its expected and
 //   actual result, never filtered
+// - no-echo diagnostics: validator rejections never echo the rejected
+//   material back into logs; they report the rule plus a length and a
+//   sha-256 digest of the rejected value (adjudication F3). The fixture
+//   author reads the fixture itself for the content.
 // - non-enforcing: battery verdicts are recorded as evidence; thresholds
 //   stay advisory until the baseline review ratifies them
 //
@@ -231,6 +235,21 @@ function asOptionalString(value: unknown): string | undefined {
   return typeof value === 'string' && value.length > 0 ? value : undefined;
 }
 
+/**
+ * F3 (adjudicated): a bounded, content-free digest of a rejected value.
+ * Diagnostics may name the field and the broken rule, but never echo the
+ * rejected material itself into logs.
+ */
+export function rejectedDigest(value: string): string {
+  return (
+    'value withheld (len=' +
+    value.length +
+    ', sha256=' +
+    createHash('sha256').update(value).digest('hex').slice(0, 12) +
+    ')'
+  );
+}
+
 export function deepEqual(a: unknown, b: unknown): boolean {
   if (a === b) {
     return true;
@@ -268,48 +287,61 @@ export function validateCase(value: unknown, file: string, rawText: string): Inc
     throw new Error('[incident-eval] ' + file + ': ' + message);
   };
   const label = (field: string): string => file + ': ' + field;
-  for (const banned of BANNED_PATTERNS) {
-    if (banned.pattern.test(rawText)) {
-      fail('sanitization violation (' + banned.id + '): ' + banned.message);
-    }
-  }
-  const urls = rawText.match(ANY_URL);
-  if (urls !== null) {
-    for (const url of urls) {
-      if (!ALLOWED_URL.test(url)) {
+  // F2 (adjudicated): a raw-text scan alone is escapable - JSON escapes
+  // such as \/ or \u00XX hide banned material from a raw regex. The same
+  // policy therefore also scans the canonical re-serialization of the
+  // parsed value, where every escape is resolved to its true character.
+  // Both surfaces fail closed; neither ever echoes the rejected material.
+  const scanSanitization = (text: string, surface: 'raw' | 'canonical'): void => {
+    for (const banned of BANNED_PATTERNS) {
+      if (banned.pattern.test(text)) {
         fail(
-          'sanitization violation (url-policy): ' + url +
-            ' - only localhost and *.example.test URLs are allowed in fixtures',
+          'sanitization violation (' + banned.id + ') [surface=' + surface + ']: ' +
+            banned.message,
         );
       }
     }
-  }
+    const urls = text.match(ANY_URL);
+    if (urls !== null) {
+      for (const url of urls) {
+        if (!ALLOWED_URL.test(url)) {
+          fail(
+            'sanitization violation (url-policy) [surface=' + surface +
+              ']: only localhost and *.example.test URLs are allowed in fixtures; rejected ' +
+              rejectedDigest(url),
+          );
+        }
+      }
+    }
+  };
+  scanSanitization(rawText, 'raw');
+  scanSanitization(JSON.stringify(value), 'canonical');
   const caseRecord = asRecord(value, file + ': case');
   if (caseRecord.schema !== CASE_SCHEMA) {
     fail('schema must be ' + CASE_SCHEMA);
   }
   const caseId = asString(caseRecord.case_id, label('case_id'));
   if (!/^[a-z0-9][a-z0-9-]*$/.test(caseId)) {
-    fail('case_id must be a lowercase slug: ' + caseId);
+    fail('case_id must be a lowercase slug; rejected ' + rejectedDigest(caseId));
   }
   if (caseRecord.eval_id !== caseId) {
     fail('eval_id must equal case_id at schema v1 (shared identifier contract)');
   }
   const incidentId = asString(caseRecord.incident_id, label('incident_id'));
   if (!/^[A-Z0-9][A-Z0-9._-]*$/.test(incidentId)) {
-    fail('incident_id must be an uppercase identifier: ' + incidentId);
+    fail('incident_id must be an uppercase identifier; rejected ' + rejectedDigest(incidentId));
   }
   const traceId = asString(caseRecord.trace_id, label('trace_id'));
   if (!/^trace\/[a-z0-9][a-z0-9./-]*$/.test(traceId)) {
-    fail('trace_id must look like trace/<slug>: ' + traceId);
+    fail('trace_id must look like trace/<slug>; rejected ' + rejectedDigest(traceId));
   }
   const surface = asString(caseRecord.surface, label('surface'));
   if (!(SURFACES as readonly string[]).includes(surface)) {
-    fail('surface must be one of ' + SURFACES.join(', ') + ': ' + surface);
+    fail('surface must be one of ' + SURFACES.join(', ') + '; rejected ' + rejectedDigest(surface));
   }
   const recordedDate = asString(caseRecord.recorded_date, label('recorded_date'));
   if (!/^\d{4}-\d{2}-\d{2}$/.test(recordedDate)) {
-    fail('recorded_date must be YYYY-MM-DD: ' + recordedDate);
+    fail('recorded_date must be YYYY-MM-DD; rejected ' + rejectedDigest(recordedDate));
   }
   if (caseRecord.sanitized !== true) {
     fail('sanitized must be true');
@@ -330,16 +362,16 @@ export function validateCase(value: unknown, file: string, rawText: string): Inc
     const check = asRecord(entry, file + ': regression_check');
     const checkId = asString(check.check_id, file + ': check_id');
     if (seenCheckIds.has(checkId)) {
-      fail('duplicate check_id: ' + checkId);
+      fail('duplicate check_id; rejected ' + rejectedDigest(checkId));
     }
     seenCheckIds.add(checkId);
     const kind = asString(check.kind, file + ': ' + checkId + ' kind');
     if (!(CHECK_KINDS as readonly string[]).includes(kind)) {
-      fail('unknown check kind: ' + kind);
+      fail('unknown check kind; rejected ' + rejectedDigest(kind));
     }
     const pillar = asString(check.pillar, file + ': ' + checkId + ' pillar');
     if (!(FOUR_PILLARS as readonly string[]).includes(pillar)) {
-      fail('unknown pillar: ' + pillar);
+      fail('unknown pillar; rejected ' + rejectedDigest(pillar));
     }
     asString(check.description, file + ': ' + checkId + ' description');
     asRecord(check.input, file + ': ' + checkId + ' input');
@@ -360,7 +392,12 @@ export function validateCase(value: unknown, file: string, rawText: string): Inc
 function compareVersions(a: string, b: string): number {
   const versionPattern = /^\d+(\.\d+)*$/;
   if (!versionPattern.test(a) || !versionPattern.test(b)) {
-    throw new Error('[incident-eval] versions must be dot-separated integers: ' + a + ' vs ' + b);
+    throw new Error(
+      '[incident-eval] versions must be dot-separated integers; left ' +
+        rejectedDigest(a) +
+        ', right ' +
+        rejectedDigest(b),
+    );
   }
   const aParts = a.split('.').map((part) => Number.parseInt(part, 10));
   const bParts = b.split('.').map((part) => Number.parseInt(part, 10));
@@ -478,8 +515,9 @@ export function runCheck(kind: CheckKind, input: unknown): Record<string, unknow
       const publication = asString(i.publication, 'parity-state.publication');
       if (publication !== 'ok' && publication !== 'blocked-deploy-window') {
         throw new Error(
-          '[incident-eval] parity-state.publication must be ok or blocked-deploy-window: ' +
-            publication,
+          '[incident-eval] parity-state.publication must be ok or blocked-deploy-window; ' +
+            'rejected ' +
+            rejectedDigest(publication),
         );
       }
       const drifted = asArray(i.drifted_modules, 'parity-state.drifted_modules');
@@ -560,7 +598,11 @@ export function runCheck(kind: CheckKind, input: unknown): Record<string, unknow
         previousTs = ts;
         const verdict = asString(sample.verdict, 'verdict-timeline.sample.verdict');
         if (verdict !== 'GREEN' && verdict !== 'RED') {
-          throw new Error('[incident-eval] verdict-timeline sample verdict must be GREEN or RED: ' + verdict);
+          throw new Error(
+            '[incident-eval] verdict-timeline sample verdict must be GREEN or RED; ' +
+              'rejected ' +
+              rejectedDigest(verdict),
+          );
         }
         if (verdict === 'GREEN' && firstRedTs === null) {
           lastGreenTs = ts;
@@ -618,10 +660,14 @@ export function loadBattery(casesDir: string): Battery {
     let parsed: unknown;
     try {
       parsed = JSON.parse(raw);
-    } catch (error) {
+    } catch {
+      // F3 (adjudicated): the parser error echoes a raw-text snippet of
+      // unvalidated material; report the failure without it instead.
       throw new Error(
-        '[incident-eval] ' + file + ': malformed JSON (' +
-          (error instanceof Error ? error.message : String(error)) + ')',
+        '[incident-eval] ' + file + ': malformed JSON (parse rejected, detail withheld; ' +
+          'inspect the fixture; raw sha256=' +
+          rawDigest.slice(0, 12) +
+          ')',
       );
     }
     const caseData = validateCase(parsed, file, raw);
