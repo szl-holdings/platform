@@ -2,7 +2,7 @@
   "title": "SZL Holdings Standalone Papers Corpus (paper-01 through paper-08)",
   "upload_type": "publication",
   "publication_type": "report",
-  "description": "8-paper corpus of the SZL Holdings Ouroboros Thesis. Each paper carries its own Zenodo sub-DOI (linked under the umbrella concept DOI 10.5281/zenodo.19944926). Honest disclosure: Lambda-uniqueness = Conjecture 1, NOT a theorem; 163 sorries outstanding in Lutar Lean 4 kernel @ c7c0ba17. Compute on Hugging Face Spaces with bit-exact Codex-Kernel v1.0.0 replay.",
+  "description": "8-paper corpus of the SZL Holdings Ouroboros Thesis. Each paper carries its own Zenodo sub-DOI (linked under the umbrella concept DOI 10.5281/zenodo.19944926). Honest disclosure: Lambda-uniqueness = Conjecture 1, NOT a theorem; 421 sorries at commit 0629e96e in the Lutar Lean 4 kernel (canonical word-boundary count over Lutar/*.lean, MEASURED 2027-01-02; the method reproduces the v18.0.0 baseline of 163 exactly at c7c0ba17; the count at the newer head is pending re-derivation). Compute on Hugging Face Spaces with bit-exact Codex-Kernel v1.0.0 replay.",
   "creators": [
     {
       "name": "Lutar Jr., Stephen P.",

@@ -18,8 +18,8 @@ Each paper exists in its original `.tex` source and now carries:
    clean `pdflatex + bibtex` build), pending arXiv endorsement.
 
 > **Honest disclosure (non-negotiable).** The Λ-uniqueness claim (Conjecture 1) is **NOT** a proven
-> theorem. 163 sorries remain outstanding in the Lutar Lean 4 kernel at commit `c7c0ba17`,
-> `lutar-lean v18.0.0`. Compute was performed on Hugging Face Spaces with bit-exact replay via
+> theorem. **421 sorries** were outstanding in the Lutar Lean 4 kernel at commit `0629e96e` (the 2026-12-31 head, superseded same-day by the #452/#454 merges; a fresh canonical count at the new head is being re-derived by the audit lane and is deliberately not asserted here) — MEASURED 2027-01-02, 421 canonical (word-boundary `sorry` matches over `Lutar/*.lean`, the method that reproduces the v18.0.0 baseline of 163 exactly at `c7c0ba17`; recount receipt `sorry_recount_matrix_20270102.json`). (The earlier same-day figure of
+> 346 was a non-canonical token count and is retracted.) Compute was performed on Hugging Face Spaces with bit-exact replay via
 > Codex-Kernel v1.0.0. These papers present formal frameworks, mathematical properties, and a
 > public reference implementation; they do not claim deployed products or fielded validation.
 
@@ -94,7 +94,7 @@ Bundles ready at `papers/arxiv/paper-NN/`. Once endorsement clears, each bundle 
 ### Honest disclosures (verbatim, non-negotiable)
 
 - **Λ-uniqueness = Conjecture 1**, NOT a proven theorem.
-- **163 sorries** outstanding in Lutar Lean 4 kernel @ `c7c0ba17`, `lutar-lean v18.0.0`.
+- **421 sorries** at commit `0629e96e` in Lutar Lean 4 kernel (MEASURED 2027-01-02; the count at the current head is pending re-derivation — see the pin note above; 421 canonical (word-boundary `sorry` matches over `Lutar/*.lean`, the method that reproduces the v18.0.0 baseline of 163 exactly at `c7c0ba17`; recount receipt `sorry_recount_matrix_20270102.json`)).
 - **SLSA L1 honest** — real cosign-signed provenance, Sigstore Rekor anchored.
 - **Compute** performed on Hugging Face Spaces with bit-exact replay via Codex-Kernel v1.0.0 ([release](https://github.com/szl-holdings/platform/releases/tag/v1.0.0-codex-kernel)).
 - **License**: Apache-2.0 across all 8 papers.
